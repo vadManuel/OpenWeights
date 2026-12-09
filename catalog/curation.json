@@ -1,0 +1,1120 @@
+{
+ "_comment": "Curation for free-exercise-db entries. 'entries' rename/alias/mark staples and may carry an 'override' object (any catalog field). 'exclude' drops source entries; cardio machines map to a cardio modality instead. 'deprecated' keeps retired IDs resolvable.",
+ "entries": [
+  {
+   "source_id": "Barbell_Squat",
+   "id": "barbell_back_squat",
+   "staple": true,
+   "name": "Barbell Back Squat",
+   "aliases": [
+    "back squat",
+    "squat"
+   ]
+  },
+  {
+   "source_id": "Front_Barbell_Squat",
+   "id": "barbell_front_squat",
+   "staple": true,
+   "name": "Barbell Front Squat",
+   "aliases": [
+    "front squat"
+   ]
+  },
+  {
+   "source_id": "Box_Squat",
+   "id": "box_squat",
+   "staple": true
+  },
+  {
+   "source_id": "Goblet_Squat",
+   "id": "goblet_squat",
+   "staple": true,
+   "aliases": [
+    "kettlebell goblet squat",
+    "dumbbell goblet squat"
+   ],
+   "override": {
+    "equipment_alternatives": [
+     [
+      "dumbbells"
+     ]
+    ]
+   }
+  },
+  {
+   "source_id": "Bodyweight_Squat",
+   "id": "bodyweight_squat",
+   "staple": true,
+   "aliases": [
+    "air squat"
+   ]
+  },
+  {
+   "source_id": "Leg_Press",
+   "id": "leg_press",
+   "staple": true
+  },
+  {
+   "source_id": "Hack_Squat",
+   "id": "hack_squat",
+   "staple": true,
+   "name": "Hack Squat (Machine)"
+  },
+  {
+   "source_id": "Split_Squat_with_Dumbbells",
+   "id": "dumbbell_split_squat",
+   "staple": true,
+   "name": "Dumbbell Split Squat",
+   "aliases": [
+    "split squat"
+   ]
+  },
+  {
+   "source_id": "Dumbbell_Lunges",
+   "id": "dumbbell_lunge",
+   "staple": true,
+   "name": "Dumbbell Lunge",
+   "aliases": [
+    "lunge"
+   ]
+  },
+  {
+   "source_id": "Dumbbell_Rear_Lunge",
+   "id": "dumbbell_reverse_lunge",
+   "staple": true,
+   "name": "Dumbbell Reverse Lunge",
+   "aliases": [
+    "reverse lunge",
+    "rear lunge"
+   ]
+  },
+  {
+   "source_id": "Barbell_Lunge",
+   "id": "barbell_lunge",
+   "staple": true
+  },
+  {
+   "source_id": "Barbell_Walking_Lunge",
+   "id": "barbell_walking_lunge",
+   "staple": true
+  },
+  {
+   "source_id": "Bodyweight_Walking_Lunge",
+   "id": "bodyweight_walking_lunge",
+   "staple": true,
+   "aliases": [
+    "walking lunge"
+   ]
+  },
+  {
+   "source_id": "Dumbbell_Step_Ups",
+   "id": "dumbbell_step_up",
+   "staple": true,
+   "name": "Dumbbell Step-Up",
+   "aliases": [
+    "step up"
+   ],
+   "override": {
+    "equipment": [
+     "dumbbells",
+     "bench"
+    ],
+    "equipment_alternatives": [
+     [
+      "dumbbells",
+      "plyo_box"
+     ]
+    ]
+   }
+  },
+  {
+   "source_id": "Barbell_Deadlift",
+   "id": "barbell_deadlift",
+   "staple": true,
+   "name": "Barbell Deadlift",
+   "aliases": [
+    "deadlift",
+    "conventional deadlift"
+   ],
+   "override": {
+    "primary_muscles": [
+     "glutes",
+     "hamstrings"
+    ],
+    "secondary_muscles": [
+     "lower_back",
+     "quads",
+     "traps",
+     "upper_back",
+     "lats",
+     "forearms"
+    ]
+   }
+  },
+  {
+   "source_id": "Romanian_Deadlift",
+   "id": "romanian_deadlift",
+   "staple": true,
+   "name": "Barbell Romanian Deadlift",
+   "aliases": [
+    "rdl",
+    "romanian deadlift"
+   ]
+  },
+  {
+   "source_id": "Sumo_Deadlift",
+   "id": "sumo_deadlift",
+   "staple": true
+  },
+  {
+   "source_id": "Trap_Bar_Deadlift",
+   "id": "trap_bar_deadlift",
+   "staple": true,
+   "aliases": [
+    "hex bar deadlift"
+   ]
+  },
+  {
+   "source_id": "Stiff-Legged_Barbell_Deadlift",
+   "id": "stiff_legged_barbell_deadlift",
+   "staple": true,
+   "aliases": [
+    "sldl"
+   ]
+  },
+  {
+   "source_id": "Good_Morning",
+   "id": "good_morning",
+   "staple": true
+  },
+  {
+   "source_id": "Rack_Pulls",
+   "id": "rack_pull",
+   "staple": true,
+   "name": "Rack Pull",
+   "aliases": [
+    "block pull"
+   ]
+  },
+  {
+   "source_id": "Kettlebell_One-Legged_Deadlift",
+   "id": "single_leg_romanian_deadlift",
+   "staple": true,
+   "name": "Single-Leg Romanian Deadlift (Kettlebell)",
+   "aliases": [
+    "single leg rdl",
+    "sl rdl"
+   ],
+   "override": {
+    "equipment_alternatives": [
+     [
+      "dumbbells"
+     ]
+    ]
+   }
+  },
+  {
+   "source_id": "Barbell_Hip_Thrust",
+   "id": "barbell_hip_thrust",
+   "staple": true,
+   "aliases": [
+    "hip thrust"
+   ]
+  },
+  {
+   "source_id": "Barbell_Glute_Bridge",
+   "id": "barbell_glute_bridge",
+   "staple": true
+  },
+  {
+   "source_id": "Single_Leg_Glute_Bridge",
+   "id": "single_leg_glute_bridge",
+   "staple": true,
+   "override": {
+    "measure": "bodyweight"
+   }
+  },
+  {
+   "source_id": "Hyperextensions_Back_Extensions",
+   "id": "back_extension",
+   "staple": true,
+   "name": "Back Extension",
+   "aliases": [
+    "hyperextension",
+    "45 degree back extension"
+   ]
+  },
+  {
+   "source_id": "Natural_Glute_Ham_Raise",
+   "id": "nordic_hamstring_curl",
+   "staple": true,
+   "name": "Nordic Hamstring Curl",
+   "aliases": [
+    "nordic curl",
+    "natural glute ham raise"
+   ]
+  },
+  {
+   "source_id": "Glute_Ham_Raise",
+   "id": "glute_ham_raise",
+   "staple": true,
+   "aliases": [
+    "ghr"
+   ]
+  },
+  {
+   "source_id": "Lying_Leg_Curls",
+   "id": "lying_leg_curl",
+   "staple": true,
+   "name": "Lying Leg Curl",
+   "aliases": [
+    "leg curl"
+   ]
+  },
+  {
+   "source_id": "Seated_Leg_Curl",
+   "id": "seated_leg_curl",
+   "staple": true
+  },
+  {
+   "source_id": "Leg_Extensions",
+   "id": "leg_extension",
+   "staple": true,
+   "name": "Leg Extension"
+  },
+  {
+   "source_id": "Thigh_Abductor",
+   "id": "hip_abduction_machine",
+   "staple": true,
+   "name": "Hip Abduction Machine",
+   "aliases": [
+    "abductor machine",
+    "thigh abductor"
+   ]
+  },
+  {
+   "source_id": "Thigh_Adductor",
+   "id": "hip_adduction_machine",
+   "staple": true,
+   "name": "Hip Adduction Machine",
+   "aliases": [
+    "adductor machine",
+    "thigh adductor"
+   ]
+  },
+  {
+   "source_id": "Standing_Calf_Raises",
+   "id": "standing_calf_raise",
+   "staple": true,
+   "name": "Standing Calf Raise",
+   "aliases": [
+    "calf raise"
+   ]
+  },
+  {
+   "source_id": "Seated_Calf_Raise",
+   "id": "seated_calf_raise",
+   "staple": true
+  },
+  {
+   "source_id": "One-Legged_Cable_Kickback",
+   "id": "cable_glute_kickback",
+   "staple": true,
+   "name": "Cable Glute Kickback",
+   "aliases": [
+    "glute kickback"
+   ]
+  },
+  {
+   "source_id": "Barbell_Bench_Press_-_Medium_Grip",
+   "id": "barbell_bench_press",
+   "staple": true,
+   "name": "Barbell Bench Press",
+   "aliases": [
+    "bench press",
+    "flat bench"
+   ]
+  },
+  {
+   "source_id": "Barbell_Incline_Bench_Press_-_Medium_Grip",
+   "id": "barbell_incline_bench_press",
+   "staple": true,
+   "name": "Barbell Incline Bench Press",
+   "aliases": [
+    "incline bench press"
+   ]
+  },
+  {
+   "source_id": "Decline_Barbell_Bench_Press",
+   "id": "decline_barbell_bench_press",
+   "staple": true,
+   "aliases": [
+    "decline bench"
+   ]
+  },
+  {
+   "source_id": "Close-Grip_Barbell_Bench_Press",
+   "id": "close_grip_bench_press",
+   "staple": true,
+   "name": "Close-Grip Bench Press",
+   "aliases": [
+    "cgbp"
+   ]
+  },
+  {
+   "source_id": "Dumbbell_Bench_Press",
+   "id": "dumbbell_bench_press",
+   "staple": true,
+   "aliases": [
+    "db bench press"
+   ]
+  },
+  {
+   "source_id": "Incline_Dumbbell_Press",
+   "id": "incline_dumbbell_press",
+   "staple": true,
+   "aliases": [
+    "incline db press"
+   ]
+  },
+  {
+   "source_id": "Machine_Bench_Press",
+   "id": "machine_chest_press",
+   "staple": true,
+   "name": "Machine Chest Press",
+   "aliases": [
+    "chest press machine"
+   ]
+  },
+  {
+   "source_id": "Pushups",
+   "id": "push_up",
+   "staple": true,
+   "name": "Push-Up",
+   "aliases": [
+    "pushup",
+    "press up"
+   ]
+  },
+  {
+   "source_id": "Push-Ups_With_Feet_Elevated",
+   "id": "feet_elevated_push_up",
+   "staple": true,
+   "name": "Feet-Elevated Push-Up",
+   "aliases": [
+    "feet elevated push up"
+   ]
+  },
+  {
+   "source_id": "Incline_Push-Up",
+   "id": "incline_push_up",
+   "staple": true,
+   "name": "Incline Push-Up"
+  },
+  {
+   "source_id": "Dips_-_Chest_Version",
+   "id": "chest_dip",
+   "staple": true,
+   "name": "Chest Dip",
+   "aliases": [
+    "dip"
+   ],
+   "override": {
+    "equipment_alternatives": [
+     [
+      "rings"
+     ]
+    ]
+   }
+  },
+  {
+   "source_id": "Dips_-_Triceps_Version",
+   "id": "triceps_dip",
+   "staple": true,
+   "name": "Triceps Dip",
+   "aliases": [
+    "dip"
+   ],
+   "override": {
+    "equipment_alternatives": [
+     [
+      "rings"
+     ]
+    ]
+   }
+  },
+  {
+   "source_id": "Bench_Dips",
+   "id": "bench_dip",
+   "staple": true,
+   "name": "Bench Dip"
+  },
+  {
+   "source_id": "Dumbbell_Flyes",
+   "id": "dumbbell_fly",
+   "staple": true,
+   "name": "Dumbbell Fly",
+   "aliases": [
+    "db flye"
+   ]
+  },
+  {
+   "source_id": "Incline_Dumbbell_Flyes",
+   "id": "incline_dumbbell_fly",
+   "staple": true,
+   "name": "Incline Dumbbell Fly"
+  },
+  {
+   "source_id": "Cable_Crossover",
+   "id": "cable_crossover",
+   "staple": true,
+   "aliases": [
+    "cable fly"
+   ]
+  },
+  {
+   "source_id": "Butterfly",
+   "id": "pec_deck",
+   "staple": true,
+   "name": "Pec Deck (Machine Fly)",
+   "aliases": [
+    "butterfly",
+    "machine fly"
+   ]
+  },
+  {
+   "source_id": "Standing_Military_Press",
+   "id": "barbell_overhead_press",
+   "staple": true,
+   "name": "Barbell Overhead Press",
+   "aliases": [
+    "ohp",
+    "military press",
+    "standing press",
+    "overhead press"
+   ]
+  },
+  {
+   "source_id": "Seated_Barbell_Military_Press",
+   "id": "seated_barbell_overhead_press",
+   "staple": true,
+   "name": "Seated Barbell Overhead Press"
+  },
+  {
+   "source_id": "Dumbbell_Shoulder_Press",
+   "id": "dumbbell_shoulder_press",
+   "staple": true,
+   "aliases": [
+    "db shoulder press"
+   ]
+  },
+  {
+   "source_id": "Seated_Dumbbell_Press",
+   "id": "seated_dumbbell_shoulder_press",
+   "staple": true,
+   "name": "Seated Dumbbell Shoulder Press"
+  },
+  {
+   "source_id": "Arnold_Dumbbell_Press",
+   "id": "arnold_press",
+   "staple": true,
+   "name": "Arnold Press"
+  },
+  {
+   "source_id": "Push_Press",
+   "id": "push_press",
+   "staple": true,
+   "override": {
+    "pattern": "vertical_push",
+    "equipment": [
+     "barbell",
+     "squat_rack"
+    ]
+   }
+  },
+  {
+   "source_id": "Machine_Shoulder_Military_Press",
+   "id": "machine_shoulder_press",
+   "staple": true,
+   "name": "Machine Shoulder Press"
+  },
+  {
+   "source_id": "Side_Lateral_Raise",
+   "id": "dumbbell_lateral_raise",
+   "staple": true,
+   "name": "Dumbbell Lateral Raise",
+   "aliases": [
+    "lateral raise",
+    "side raise"
+   ]
+  },
+  {
+   "source_id": "Front_Dumbbell_Raise",
+   "id": "dumbbell_front_raise",
+   "staple": true,
+   "name": "Dumbbell Front Raise",
+   "aliases": [
+    "front raise"
+   ]
+  },
+  {
+   "source_id": "Reverse_Flyes",
+   "id": "rear_delt_fly",
+   "staple": true,
+   "name": "Rear Delt Fly (Dumbbell)",
+   "aliases": [
+    "reverse fly",
+    "bent over reverse fly"
+   ]
+  },
+  {
+   "source_id": "Reverse_Machine_Flyes",
+   "id": "reverse_pec_deck",
+   "staple": true,
+   "name": "Reverse Pec Deck",
+   "aliases": [
+    "rear delt machine fly"
+   ]
+  },
+  {
+   "source_id": "Face_Pull",
+   "id": "face_pull",
+   "staple": true,
+   "override": {
+    "equipment_alternatives": [
+     [
+      "resistance_bands"
+     ]
+    ]
+   }
+  },
+  {
+   "source_id": "Band_Pull_Apart",
+   "id": "band_pull_apart",
+   "staple": true
+  },
+  {
+   "source_id": "Upright_Barbell_Row",
+   "id": "barbell_upright_row",
+   "staple": true,
+   "name": "Barbell Upright Row",
+   "aliases": [
+    "upright row"
+   ]
+  },
+  {
+   "source_id": "Barbell_Shrug",
+   "id": "barbell_shrug",
+   "staple": true,
+   "aliases": [
+    "shrug"
+   ]
+  },
+  {
+   "source_id": "Dumbbell_Shrug",
+   "id": "dumbbell_shrug",
+   "staple": true
+  },
+  {
+   "source_id": "Pullups",
+   "id": "pull_up",
+   "staple": true,
+   "name": "Pull-Up",
+   "aliases": [
+    "pullup"
+   ],
+   "override": {
+    "equipment_alternatives": [
+     [
+      "rings"
+     ]
+    ]
+   }
+  },
+  {
+   "source_id": "Chin-Up",
+   "id": "chin_up",
+   "staple": true,
+   "name": "Chin-Up",
+   "aliases": [
+    "chinup"
+   ]
+  },
+  {
+   "source_id": "Weighted_Pull_Ups",
+   "id": "weighted_pull_up",
+   "staple": true,
+   "name": "Weighted Pull-Up"
+  },
+  {
+   "source_id": "Band_Assisted_Pull-Up",
+   "id": "band_assisted_pull_up",
+   "staple": true,
+   "name": "Band-Assisted Pull-Up"
+  },
+  {
+   "source_id": "Wide-Grip_Lat_Pulldown",
+   "id": "lat_pulldown",
+   "staple": true,
+   "name": "Lat Pulldown",
+   "aliases": [
+    "wide grip lat pulldown",
+    "pulldown"
+   ]
+  },
+  {
+   "source_id": "Close-Grip_Front_Lat_Pulldown",
+   "id": "close_grip_lat_pulldown",
+   "staple": true,
+   "name": "Close-Grip Lat Pulldown"
+  },
+  {
+   "source_id": "Straight-Arm_Pulldown",
+   "id": "straight_arm_pulldown",
+   "staple": true,
+   "aliases": [
+    "straight arm lat pulldown"
+   ]
+  },
+  {
+   "source_id": "Bent_Over_Barbell_Row",
+   "id": "barbell_row",
+   "staple": true,
+   "name": "Barbell Bent-Over Row",
+   "aliases": [
+    "bent over row",
+    "barbell row"
+   ]
+  },
+  {
+   "source_id": "One-Arm_Dumbbell_Row",
+   "id": "one_arm_dumbbell_row",
+   "staple": true,
+   "name": "One-Arm Dumbbell Row",
+   "aliases": [
+    "dumbbell row",
+    "db row"
+   ]
+  },
+  {
+   "source_id": "Dumbbell_Incline_Row",
+   "id": "chest_supported_row",
+   "staple": true,
+   "name": "Chest-Supported Dumbbell Row",
+   "aliases": [
+    "incline dumbbell row",
+    "chest supported row"
+   ]
+  },
+  {
+   "source_id": "Seated_Cable_Rows",
+   "id": "seated_cable_row",
+   "staple": true,
+   "name": "Seated Cable Row",
+   "aliases": [
+    "cable row",
+    "low row"
+   ]
+  },
+  {
+   "source_id": "T-Bar_Row_with_Handle",
+   "id": "t_bar_row",
+   "staple": true,
+   "name": "T-Bar Row"
+  },
+  {
+   "source_id": "Leverage_Iso_Row",
+   "id": "machine_row",
+   "staple": true,
+   "name": "Machine Row",
+   "aliases": [
+    "chest supported machine row"
+   ]
+  },
+  {
+   "source_id": "Inverted_Row",
+   "id": "inverted_row",
+   "staple": true,
+   "aliases": [
+    "australian pull up",
+    "body row"
+   ],
+   "override": {
+    "measure": "bodyweight",
+    "equipment_alternatives": [
+     [
+      "suspension_trainer"
+     ],
+     [
+      "rings"
+     ],
+     [
+      "smith_machine"
+     ]
+    ]
+   }
+  },
+  {
+   "source_id": "Barbell_Curl",
+   "id": "barbell_curl",
+   "staple": true,
+   "aliases": [
+    "bicep curl"
+   ]
+  },
+  {
+   "source_id": "Dumbbell_Bicep_Curl",
+   "id": "dumbbell_curl",
+   "staple": true,
+   "name": "Dumbbell Curl",
+   "aliases": [
+    "bicep curl",
+    "db curl"
+   ]
+  },
+  {
+   "source_id": "Hammer_Curls",
+   "id": "hammer_curl",
+   "staple": true,
+   "name": "Hammer Curl"
+  },
+  {
+   "source_id": "EZ-Bar_Curl",
+   "id": "ez_bar_curl",
+   "staple": true,
+   "name": "EZ-Bar Curl"
+  },
+  {
+   "source_id": "Preacher_Curl",
+   "id": "preacher_curl",
+   "staple": true,
+   "override": {
+    "equipment_alternatives": [
+     [
+      "ez_bar",
+      "bench"
+     ],
+     [
+      "dumbbells",
+      "bench"
+     ]
+    ]
+   }
+  },
+  {
+   "source_id": "Incline_Dumbbell_Curl",
+   "id": "incline_dumbbell_curl",
+   "staple": true
+  },
+  {
+   "source_id": "Concentration_Curls",
+   "id": "concentration_curl",
+   "staple": true,
+   "name": "Concentration Curl"
+  },
+  {
+   "source_id": "Cable_Hammer_Curls_-_Rope_Attachment",
+   "id": "cable_rope_hammer_curl",
+   "staple": true,
+   "name": "Cable Rope Hammer Curl"
+  },
+  {
+   "source_id": "Triceps_Pushdown",
+   "id": "triceps_pushdown",
+   "staple": true,
+   "aliases": [
+    "cable pushdown"
+   ],
+   "override": {
+    "equipment_alternatives": [
+     [
+      "resistance_bands"
+     ]
+    ]
+   }
+  },
+  {
+   "source_id": "Triceps_Pushdown_-_Rope_Attachment",
+   "id": "rope_triceps_pushdown",
+   "staple": true,
+   "name": "Rope Triceps Pushdown",
+   "aliases": [
+    "rope pushdown"
+   ]
+  },
+  {
+   "source_id": "Cable_Rope_Overhead_Triceps_Extension",
+   "id": "overhead_cable_triceps_extension",
+   "staple": true,
+   "name": "Overhead Cable Triceps Extension"
+  },
+  {
+   "source_id": "EZ-Bar_Skullcrusher",
+   "id": "ez_bar_skull_crusher",
+   "staple": true,
+   "name": "EZ-Bar Skull Crusher",
+   "aliases": [
+    "skull crusher",
+    "lying triceps extension"
+   ]
+  },
+  {
+   "source_id": "Standing_Dumbbell_Triceps_Extension",
+   "id": "overhead_dumbbell_triceps_extension",
+   "staple": true,
+   "name": "Overhead Dumbbell Triceps Extension"
+  },
+  {
+   "source_id": "Tricep_Dumbbell_Kickback",
+   "id": "dumbbell_triceps_kickback",
+   "staple": true,
+   "name": "Dumbbell Triceps Kickback"
+  },
+  {
+   "source_id": "Plank",
+   "id": "plank",
+   "staple": true,
+   "aliases": [
+    "front plank"
+   ]
+  },
+  {
+   "source_id": "Hanging_Leg_Raise",
+   "id": "hanging_leg_raise",
+   "staple": true
+  },
+  {
+   "source_id": "Cable_Crunch",
+   "id": "cable_crunch",
+   "staple": true,
+   "aliases": [
+    "kneeling cable crunch"
+   ]
+  },
+  {
+   "source_id": "Crunches",
+   "id": "crunch",
+   "staple": true,
+   "name": "Crunch"
+  },
+  {
+   "source_id": "Ab_Roller",
+   "id": "ab_wheel_rollout",
+   "staple": true,
+   "name": "Ab Wheel Rollout",
+   "aliases": [
+    "ab roller"
+   ],
+   "override": {
+    "secondary_muscles": [
+     "lats",
+     "obliques"
+    ],
+    "equipment_alternatives": [
+     [
+      "barbell"
+     ]
+    ]
+   }
+  },
+  {
+   "source_id": "Dead_Bug",
+   "id": "dead_bug",
+   "staple": true
+  },
+  {
+   "source_id": "Pallof_Press",
+   "id": "pallof_press",
+   "staple": true,
+   "override": {
+    "primary_muscles": [
+     "obliques",
+     "abs"
+    ],
+    "secondary_muscles": [],
+    "equipment_alternatives": [
+     [
+      "resistance_bands"
+     ]
+    ]
+   }
+  },
+  {
+   "source_id": "Russian_Twist",
+   "id": "russian_twist",
+   "staple": true
+  },
+  {
+   "source_id": "Standing_Cable_Wood_Chop",
+   "id": "cable_wood_chop",
+   "staple": true,
+   "name": "Cable Wood Chop",
+   "aliases": [
+    "woodchopper"
+   ]
+  },
+  {
+   "source_id": "Farmers_Walk",
+   "id": "farmers_walk",
+   "staple": true,
+   "name": "Farmer's Walk",
+   "aliases": [
+    "farmer carry",
+    "farmers carry"
+   ],
+   "override": {
+    "equipment": [
+     "dumbbells"
+    ],
+    "equipment_alternatives": [
+     [
+      "kettlebells"
+     ],
+     [
+      "trap_bar"
+     ]
+    ]
+   }
+  },
+  {
+   "source_id": "Sled_Push",
+   "id": "sled_push",
+   "staple": true,
+   "aliases": [
+    "prowler push"
+   ]
+  },
+  {
+   "source_id": "One-Arm_Kettlebell_Swings",
+   "id": "one_arm_kettlebell_swing",
+   "staple": true,
+   "name": "One-Arm Kettlebell Swing",
+   "override": {
+    "secondary_muscles": [
+     "glutes",
+     "lower_back",
+     "forearms",
+     "obliques"
+    ]
+   }
+  },
+  {
+   "source_id": "Kettlebell_Turkish_Get-Up_Squat_style",
+   "id": "turkish_get_up",
+   "staple": true,
+   "name": "Turkish Get-Up",
+   "aliases": [
+    "tgu"
+   ],
+   "override": {
+    "pattern": "other"
+   }
+  },
+  {
+   "source_id": "Front_Box_Jump",
+   "id": "box_jump",
+   "staple": true,
+   "name": "Box Jump",
+   "override": {
+    "primary_muscles": [
+     "quads",
+     "glutes"
+    ],
+    "secondary_muscles": [
+     "hamstrings",
+     "calves"
+    ]
+   }
+  },
+  {
+   "source_id": "Burpees",
+   "id": "burpee",
+   "staple": true,
+   "name": "Burpee"
+  },
+  {
+   "source_id": "Mountain_Climbers",
+   "id": "mountain_climber",
+   "staple": true,
+   "name": "Mountain Climber"
+  },
+  {
+   "source_id": "Hang_Clean",
+   "id": "hang_clean",
+   "staple": true
+  },
+  {
+   "source_id": "Power_Clean",
+   "id": "power_clean",
+   "staple": true
+  }
+ ],
+ "exclude": [
+  {
+   "source_id": "Bicycling",
+   "reason": "cardio machine/activity: logged as a cardio block",
+   "modality": "bike"
+  },
+  {
+   "source_id": "Bicycling_Stationary",
+   "reason": "cardio machine/activity: logged as a cardio block",
+   "modality": "bike"
+  },
+  {
+   "source_id": "Elliptical_Trainer",
+   "reason": "cardio machine/activity: logged as a cardio block",
+   "modality": "elliptical"
+  },
+  {
+   "source_id": "Fan_Bike",
+   "reason": "cardio machine/activity: logged as a cardio block",
+   "modality": "bike"
+  },
+  {
+   "source_id": "Jogging_Treadmill",
+   "reason": "cardio machine/activity: logged as a cardio block",
+   "modality": "run"
+  },
+  {
+   "source_id": "Recumbent_Bike",
+   "reason": "cardio machine/activity: logged as a cardio block",
+   "modality": "bike"
+  },
+  {
+   "source_id": "Rowing_Stationary",
+   "reason": "cardio machine/activity: logged as a cardio block",
+   "modality": "row"
+  },
+  {
+   "source_id": "Running_Treadmill",
+   "reason": "cardio machine/activity: logged as a cardio block",
+   "modality": "run"
+  },
+  {
+   "source_id": "Stairmaster",
+   "reason": "cardio machine/activity: logged as a cardio block",
+   "modality": "stair"
+  },
+  {
+   "source_id": "Step_Mill",
+   "reason": "cardio machine/activity: logged as a cardio block",
+   "modality": "stair"
+  },
+  {
+   "source_id": "Trail_Running_Walking",
+   "reason": "cardio machine/activity: logged as a cardio block",
+   "modality": "run"
+  },
+  {
+   "source_id": "Walking_Treadmill",
+   "reason": "cardio machine/activity: logged as a cardio block",
+   "modality": "walk"
+  },
+  {
+   "source_id": "Rope_Jumping",
+   "reason": "cardio machine/activity: logged as a cardio block",
+   "modality": "jump_rope"
+  }
+ ],
+ "deprecated": []
+}

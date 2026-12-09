@@ -1,0 +1,443 @@
+{
+ "_comment": "Exercises missing from free-exercise-db, written for this project. Same fields as catalog entries; aliases/staple/images default in the build.",
+ "exercises": [
+  {
+   "id": "bulgarian_split_squat",
+   "name": "Bulgarian Split Squat",
+   "aliases": [
+    "rear foot elevated split squat",
+    "rfess"
+   ],
+   "staple": true,
+   "category": "strength",
+   "pattern": "lunge",
+   "measure": "load_reps",
+   "mechanic": "compound",
+   "level": "intermediate",
+   "unilateral": true,
+   "primary_muscles": [
+    "quads",
+    "glutes"
+   ],
+   "secondary_muscles": [
+    "hamstrings",
+    "adductors"
+   ],
+   "equipment": [
+    "dumbbells",
+    "bench"
+   ],
+   "instructions": [
+    "Stand about two feet in front of a bench, holding a dumbbell in each hand.",
+    "Place the top of your rear foot on the bench behind you.",
+    "Lower straight down until your front thigh is about parallel to the floor, keeping your torso upright and front knee tracking over your toes.",
+    "Drive through the front foot to stand back up.",
+    "Finish all reps on one side, then switch legs."
+   ],
+   "equipment_alternatives": [
+    [
+     "kettlebells",
+     "bench"
+    ],
+    [
+     "barbell",
+     "squat_rack",
+     "bench"
+    ]
+   ]
+  },
+  {
+   "id": "dumbbell_romanian_deadlift",
+   "name": "Dumbbell Romanian Deadlift",
+   "aliases": [
+    "db rdl",
+    "dumbbell rdl"
+   ],
+   "staple": true,
+   "category": "strength",
+   "pattern": "hinge",
+   "measure": "load_reps",
+   "mechanic": "compound",
+   "level": "beginner",
+   "unilateral": false,
+   "primary_muscles": [
+    "hamstrings",
+    "glutes"
+   ],
+   "secondary_muscles": [
+    "lower_back",
+    "forearms"
+   ],
+   "equipment": [
+    "dumbbells"
+   ],
+   "instructions": [
+    "Stand tall holding a dumbbell in each hand in front of your thighs, feet hip-width apart.",
+    "With a slight bend in the knees, push your hips back and lower the dumbbells along your legs.",
+    "Keep your back flat and the weights close to your body; stop when you feel a strong hamstring stretch, usually around mid-shin.",
+    "Drive your hips forward to return to standing, squeezing your glutes at the top."
+   ],
+   "equipment_alternatives": [
+    [
+     "kettlebells"
+    ]
+   ]
+  },
+  {
+   "id": "kettlebell_swing",
+   "name": "Kettlebell Swing",
+   "aliases": [
+    "two-hand kettlebell swing",
+    "russian kettlebell swing"
+   ],
+   "staple": true,
+   "category": "strength",
+   "pattern": "hinge",
+   "measure": "load_reps",
+   "mechanic": "compound",
+   "level": "beginner",
+   "unilateral": false,
+   "primary_muscles": [
+    "glutes",
+    "hamstrings"
+   ],
+   "secondary_muscles": [
+    "lower_back",
+    "forearms",
+    "abs"
+   ],
+   "equipment": [
+    "kettlebells"
+   ],
+   "instructions": [
+    "Stand with feet slightly wider than hips, kettlebell on the floor a foot in front of you.",
+    "Hinge at the hips, grab the handle with both hands, and hike the bell back between your legs.",
+    "Snap your hips forward explosively to swing the bell to chest height; arms stay relaxed and straight.",
+    "Let the bell fall back between your legs as you hinge again, and repeat.",
+    "The movement is a hip hinge, not a squat: power comes from the hips, not the arms."
+   ],
+   "equipment_alternatives": [
+    [
+     "dumbbells"
+    ]
+   ]
+  },
+  {
+   "id": "landmine_press",
+   "name": "Landmine Press",
+   "aliases": [
+    "half kneeling landmine press",
+    "single arm landmine press"
+   ],
+   "staple": true,
+   "category": "strength",
+   "pattern": "vertical_push",
+   "measure": "load_reps",
+   "mechanic": "compound",
+   "level": "beginner",
+   "unilateral": true,
+   "primary_muscles": [
+    "front_delts"
+   ],
+   "secondary_muscles": [
+    "chest",
+    "triceps",
+    "side_delts",
+    "obliques"
+   ],
+   "equipment": [
+    "barbell",
+    "landmine"
+   ],
+   "instructions": [
+    "Set one end of a barbell in a landmine (or a corner) and load the other end.",
+    "Stand or half-kneel facing the bar, holding the loaded end at shoulder height in one hand.",
+    "Press the bar up and forward until your arm is extended, keeping your ribs down and core braced.",
+    "Lower under control back to the shoulder. Finish all reps, then switch sides.",
+    "The angled path is often tolerated by people who can't press straight overhead."
+   ]
+  },
+  {
+   "id": "single_arm_cable_lateral_raise",
+   "name": "Single-Arm Cable Lateral Raise",
+   "aliases": [
+    "cable lateral raise"
+   ],
+   "staple": true,
+   "category": "strength",
+   "pattern": "shoulder_isolation",
+   "measure": "load_reps",
+   "mechanic": "isolation",
+   "level": "beginner",
+   "unilateral": true,
+   "primary_muscles": [
+    "side_delts"
+   ],
+   "secondary_muscles": [
+    "traps"
+   ],
+   "equipment": [
+    "cable_machine"
+   ],
+   "instructions": [
+    "Set a cable pulley at its lowest position with a single handle.",
+    "Stand side-on to the machine and take the handle in the far hand, cable crossing in front of your body.",
+    "With a slight bend in the elbow, raise your arm out to the side until it is about shoulder height.",
+    "Lower slowly, keeping tension on the cable. Finish all reps, then switch sides."
+   ]
+  },
+  {
+   "id": "assisted_pull_up_machine",
+   "name": "Assisted Pull-Up (Machine)",
+   "aliases": [
+    "assisted pull up",
+    "gravitron"
+   ],
+   "staple": true,
+   "category": "strength",
+   "pattern": "vertical_pull",
+   "measure": "bodyweight",
+   "mechanic": "compound",
+   "level": "beginner",
+   "unilateral": false,
+   "primary_muscles": [
+    "lats"
+   ],
+   "secondary_muscles": [
+    "biceps",
+    "upper_back",
+    "rear_delts"
+   ],
+   "equipment": [
+    "machines"
+   ],
+   "instructions": [
+    "Set the assistance weight: more weight means more help.",
+    "Kneel or stand on the platform and grip the handles slightly wider than shoulder width.",
+    "Pull yourself up until your chin clears the handles, driving your elbows down toward your ribs.",
+    "Lower under control to a full hang.",
+    "Log assistance as negative load (e.g. -30x8)."
+   ]
+  },
+  {
+   "id": "knee_push_up",
+   "name": "Knee Push-Up",
+   "aliases": [
+    "kneeling push up",
+    "modified push up"
+   ],
+   "staple": true,
+   "category": "strength",
+   "pattern": "horizontal_push",
+   "measure": "bodyweight",
+   "mechanic": "compound",
+   "level": "beginner",
+   "unilateral": false,
+   "primary_muscles": [
+    "chest"
+   ],
+   "secondary_muscles": [
+    "triceps",
+    "front_delts"
+   ],
+   "equipment": [],
+   "instructions": [
+    "Start on your hands and knees, hands slightly wider than shoulder width.",
+    "Walk your hands forward until your body forms a straight line from knees to head.",
+    "Lower your chest toward the floor, elbows at about 45 degrees from your body.",
+    "Push back up to full arm extension, keeping your hips in line."
+   ]
+  },
+  {
+   "id": "glute_bridge",
+   "name": "Glute Bridge",
+   "aliases": [
+    "bodyweight glute bridge",
+    "hip bridge"
+   ],
+   "staple": true,
+   "category": "strength",
+   "pattern": "hinge",
+   "measure": "bodyweight",
+   "mechanic": "compound",
+   "level": "beginner",
+   "unilateral": false,
+   "primary_muscles": [
+    "glutes"
+   ],
+   "secondary_muscles": [
+    "hamstrings",
+    "lower_back"
+   ],
+   "equipment": [],
+   "instructions": [
+    "Lie on your back with knees bent and feet flat on the floor, hip-width apart.",
+    "Brace your core and drive through your heels to lift your hips until your body forms a line from knees to shoulders.",
+    "Squeeze your glutes hard at the top for a second.",
+    "Lower your hips back to the floor under control."
+   ]
+  },
+  {
+   "id": "side_plank",
+   "name": "Side Plank",
+   "aliases": [],
+   "staple": true,
+   "category": "strength",
+   "pattern": "core_stability",
+   "measure": "time",
+   "mechanic": "isolation",
+   "level": "beginner",
+   "unilateral": true,
+   "primary_muscles": [
+    "obliques"
+   ],
+   "secondary_muscles": [
+    "abs",
+    "abductors"
+   ],
+   "equipment": [],
+   "instructions": [
+    "Lie on your side with your forearm on the floor, elbow under your shoulder, legs stacked.",
+    "Lift your hips so your body forms a straight line from head to feet.",
+    "Hold, keeping your hips from sagging or rotating.",
+    "Switch sides. Time is per side."
+   ]
+  },
+  {
+   "id": "bird_dog",
+   "name": "Bird Dog",
+   "aliases": [],
+   "staple": true,
+   "category": "strength",
+   "pattern": "core_stability",
+   "measure": "reps",
+   "mechanic": "compound",
+   "level": "beginner",
+   "unilateral": true,
+   "primary_muscles": [
+    "lower_back",
+    "abs"
+   ],
+   "secondary_muscles": [
+    "glutes",
+    "rear_delts"
+   ],
+   "equipment": [],
+   "instructions": [
+    "Start on hands and knees, hands under shoulders and knees under hips, back flat.",
+    "Brace your core and extend one arm forward and the opposite leg back until both are in line with your torso.",
+    "Pause for a second without letting your hips rotate or your back arch.",
+    "Return to the start and repeat on the other side. Reps are per side."
+   ]
+  },
+  {
+   "id": "hollow_body_hold",
+   "name": "Hollow Body Hold",
+   "aliases": [
+    "hollow hold"
+   ],
+   "staple": true,
+   "category": "strength",
+   "pattern": "core_stability",
+   "measure": "time",
+   "mechanic": "isolation",
+   "level": "intermediate",
+   "unilateral": false,
+   "primary_muscles": [
+    "abs"
+   ],
+   "secondary_muscles": [
+    "obliques"
+   ],
+   "equipment": [],
+   "instructions": [
+    "Lie on your back with arms overhead and legs straight.",
+    "Press your lower back into the floor and lift your shoulders and legs a few inches off the ground.",
+    "Hold, keeping your lower back in contact with the floor the whole time.",
+    "Make it easier by bending your knees or bringing your arms to your sides."
+   ]
+  },
+  {
+   "id": "copenhagen_plank",
+   "name": "Copenhagen Plank",
+   "aliases": [
+    "copenhagen adductor plank"
+   ],
+   "staple": true,
+   "category": "strength",
+   "pattern": "hip_adduction",
+   "measure": "time",
+   "mechanic": "isolation",
+   "level": "intermediate",
+   "unilateral": true,
+   "primary_muscles": [
+    "adductors"
+   ],
+   "secondary_muscles": [
+    "obliques",
+    "abs"
+   ],
+   "equipment": [
+    "bench"
+   ],
+   "instructions": [
+    "Lie on your side next to a bench, forearm on the floor under your shoulder.",
+    "Place your top leg on the bench (inner knee for easier, inner ankle for harder).",
+    "Lift your hips so your body is straight, supported by your forearm and top leg; the bottom leg can hang or lift.",
+    "Hold, then switch sides. Time is per side."
+   ]
+  },
+  {
+   "id": "wall_sit",
+   "name": "Wall Sit",
+   "aliases": [],
+   "staple": true,
+   "category": "strength",
+   "pattern": "squat",
+   "measure": "time",
+   "mechanic": "compound",
+   "level": "beginner",
+   "unilateral": false,
+   "primary_muscles": [
+    "quads"
+   ],
+   "secondary_muscles": [
+    "glutes"
+   ],
+   "equipment": [],
+   "instructions": [
+    "Stand with your back against a wall, feet about two feet out in front of you.",
+    "Slide down until your thighs are about parallel to the floor and knees are over your ankles.",
+    "Hold, keeping your back flat against the wall and weight in your heels."
+   ]
+  },
+  {
+   "id": "dead_hang",
+   "name": "Dead Hang",
+   "aliases": [
+    "bar hang"
+   ],
+   "staple": true,
+   "category": "strength",
+   "pattern": "grip",
+   "measure": "time",
+   "mechanic": "isolation",
+   "level": "beginner",
+   "unilateral": false,
+   "primary_muscles": [
+    "forearms"
+   ],
+   "secondary_muscles": [
+    "lats"
+   ],
+   "equipment": [
+    "pull_up_bar"
+   ],
+   "instructions": [
+    "Grip a pull-up bar with hands about shoulder-width apart.",
+    "Lift your feet and hang with arms fully straight, shoulders relaxed or lightly engaged.",
+    "Hold for time, then step down under control."
+   ]
+  }
+ ]
+}
