@@ -1,0 +1,12 @@
+{
+  "name": "clout",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    // Create with: npx wrangler d1 create clout  (then paste the id below)
+    { "binding": "DB", "database_name": "clout", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  "observability": { "enabled": true },
+  // Never log request URLs: the MCP URL path contains the user's secret.
+  "logpush": false
+}

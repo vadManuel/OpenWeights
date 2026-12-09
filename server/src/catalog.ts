@@ -1,0 +1,136 @@
+import catalogJson from "../../catalog/exercises.json";
+import vocabJson from "../../catalog/vocab.json";
+
+export interface Exercise {
+  id: string;
+  name: string;
+  aliases: string[];
+  staple: boolean;
+  category: string;
+  pattern: string;
+  measure: string;
+  mechanic?: string | null;
+  level?: string;
+  unilateral?: boolean;
+  primary_muscles: string[];
+  secondary_muscles: string[];
+  equipment: string[];
+  equipment_alternatives: string[][];
+  instructions: string[] | string;
+  images?: string[];
+  custom?: boolean;
+}
+
+interface Vocab {
+  muscle_groups: { id: string }[];
+  equipment: { id: string; satisfies?: string[] }[];
+  patterns: { id: string }[];
+  measures: { id: string }[];
+}
+
+const vocab = vocabJson as unknown as Vocab;
+const catalog = catalogJson as unknown as {
+  version: number;
+  exercises: Exercise[];
+  deprecated: { id: string; replaced_by: string }[];
+};
+
+export const MUSCLES = vocab.muscle_groups.map((m) => m.id) as [string, ...string[]];
+export const PATTERNS = vocab.patterns.map((p) => p.id) as [string, ...string[]];
+export const MEASURES = vocab.measures.map((m) => m.id) as [string, ...string[]];
+export const EQUIPMENT = vocab.equipment.map((e) => e.id) as [string, ...string[]];
+export const CATALOG_VERSION = catalog.version;
+
+const byId = new Map(catalog.exercises.map((e) => [e.id, e]));
+const deprecated = new Map(catalog.deprecated.map((d) => [d.id, d.replaced_by]));
+const satisfies = new Map(vocab.equipment.map((e) => [e.id, e.satisfies ?? []]));
+
+/** Everything a set of items covers, following `satisfies` transitively. */
+export function ownedEquipment(items: string[]): Set<string> {
+  const owned = new Set<string>();
+  const stack = [...items];
+  while (stack.length) {
+    const item = stack.pop()!;
+    if (owned.has(item)) continue;
+    owned.add(item);
+    stack.push(...(satisfies.get(item) ?? []));
+  }
+  return owned;
+}
+
+export function canDo(ex: Pick<Exercise, "equipment" | "equipment_alternatives">, owned: Set<string>): boolean {
+  return [ex.equipment, ...(ex.equipment_alternatives ?? [])].some((req) => req.every((i) => owned.has(i)));
+}
+
+/** Catalog exercise by id, following deprecations; custom exercises come from the snapshot. */
+export function getExercise(id: string, custom: Exercise[] = []): Exercise | undefined {
+  const c = custom.find((e) => e.id === id);
+  if (c) return c;
+  return byId.get(deprecated.get(id) ?? id);
+}
+
+export interface SearchOptions {
+  query?: string;
+  muscles?: string[];
+  pattern?: string;
+  measure?: string;
+  owned?: Set<string> | null; // null = no equipment filter
+  limit?: number;
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+export function searchExercises(opts: SearchOptions, custom: Exercise[] = []): Exercise[] {
+  const limit = Math.min(Math.max(opts.limit ?? 20, 1), 50);
+  const q = opts.query ? norm(opts.query) : "";
+  const qTokens = q ? q.split(" ") : [];
+  const scored: { ex: Exercise; score: number }[] = [];
+
+  for (const ex of [...custom, ...catalog.exercises]) {
+    if (opts.pattern && ex.pattern !== opts.pattern) continue;
+    if (opts.measure && ex.measure !== opts.measure) continue;
+    if (opts.owned && !canDo(ex, opts.owned)) continue;
+    let score = 0;
+    if (opts.muscles?.length) {
+      const prim = opts.muscles.filter((m) => ex.primary_muscles.includes(m)).length;
+      const sec = opts.muscles.filter((m) => ex.secondary_muscles.includes(m)).length;
+      if (prim + sec === 0) continue;
+      score += prim * 30 + sec * 8;
+    }
+    if (qTokens.length) {
+      const names = [ex.name, ...ex.aliases].map(norm);
+      if (names.includes(q)) score += 200;
+      else if (names.some((n) => n.startsWith(q))) score += 120;
+      else {
+        const hay = names.join(" ") + " " + ex.id.replace(/_/g, " ");
+        const hits = qTokens.filter((t) => hay.includes(t)).length;
+        if (hits === 0) continue;
+        score += (hits / qTokens.length) * 80;
+        if (hits < qTokens.length) score -= 20;
+      }
+    }
+    if (ex.staple) score += 25;
+    if (ex.custom) score += 10;
+    if (ex.category === "mobility" && opts.pattern !== "mobility") score -= 15;
+    scored.push({ ex, score });
+  }
+  scored.sort((a, b) => b.score - a.score || a.ex.name.localeCompare(b.ex.name));
+  return scored.slice(0, limit).map((s) => s.ex);
+}
+
+/** Compact form for search results: what the assistant needs to choose, not instructions or images. */
+export function summarize(ex: Exercise) {
+  return {
+    id: ex.id,
+    name: ex.name,
+    pattern: ex.pattern,
+    measure: ex.measure,
+    primary_muscles: ex.primary_muscles,
+    secondary_muscles: ex.secondary_muscles,
+    equipment: ex.equipment,
+    ...(ex.equipment_alternatives?.length ? { equipment_alternatives: ex.equipment_alternatives } : {}),
+    ...(ex.unilateral ? { unilateral: true } : {}),
+    ...(ex.staple ? { staple: true } : {}),
+    ...(ex.custom ? { custom: true } : {}),
+  };
+}

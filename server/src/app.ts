@@ -1,0 +1,138 @@
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { z } from "zod";
+import { type Account, type Envelope, open, openAccount, safeEqual } from "./crypto";
+import { SERVER_NAME, SERVER_VERSION, buildMcpServer } from "./mcp";
+import { Snapshot } from "./snapshot";
+import type { Store } from "./store";
+
+export interface AppEnv {
+  store: Store;
+  now?: () => Date;
+}
+
+const MAX_SNAPSHOT_BYTES = 512 * 1024;
+
+const EnvelopeSchema = z.object({ v: z.literal(1), nonce: z.string(), ciphertext: z.string() });
+const SnapshotUpload = z.object({
+  snapshot_id: z.string().min(1).max(64),
+  schema_version: z.string().max(16),
+  as_of: z.iso.datetime({ offset: true }),
+  envelope: EnvelopeSchema,
+});
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+const notFound = () => json({ error: "not_found" }, 404);
+
+/**
+ * Resolves a token to an account the caller may act as. A token for an account that
+ * doesn't exist yet is valid (the first snapshot upload creates it); a token whose
+ * secret doesn't match an existing account is not.
+ */
+async function authorize(token: string, store: Store): Promise<{ account: Account; exists: boolean } | null> {
+  const account = await openAccount(token);
+  if (!account) return null;
+  const row = await store.getAccount(account.accountId);
+  if (row && !safeEqual(row.secretHash, account.secretHash)) return null;
+  return { account, exists: !!row };
+}
+
+export async function handle(request: Request, env: AppEnv): Promise<Response> {
+  const now = env.now ?? (() => new Date());
+  const url = new URL(request.url);
+  const path = url.pathname;
+
+  if (path === "/" && request.method === "GET") {
+    return json({ name: SERVER_NAME, version: SERVER_VERSION });
+  }
+
+  // MCP endpoint. The token is in the path because connector URLs can't carry headers.
+  const mcp = path.match(/^\/mcp\/([A-Za-z0-9_-]{64})\/?$/);
+  if (mcp) {
+    const auth = await authorize(mcp[1]!, env.store);
+    if (!auth) return notFound();
+    if (request.method !== "POST") {
+      // Stateless server: no standalone SSE stream and no sessions to delete.
+      return new Response(null, { status: 405, headers: { allow: "POST" } });
+    }
+    const server = buildMcpServer({ account: auth.account, store: env.store, now });
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+    });
+    await server.connect(transport);
+    return transport.handleRequest(request);
+  }
+
+  // Phone API. The token travels in the Authorization header.
+  if (path.startsWith("/api/")) {
+    const bearer = request.headers.get("authorization")?.match(/^Bearer ([A-Za-z0-9_-]{64})$/)?.[1];
+    const auth = bearer ? await authorize(bearer, env.store) : null;
+    if (!auth) return json({ error: "unauthorized" }, 401);
+    const { account } = auth;
+    const route = `${request.method} ${path}`;
+
+    if (route === "PUT /api/snapshot") {
+      const raw = await request.text();
+      if (raw.length > MAX_SNAPSHOT_BYTES) return json({ error: "too_large", max_bytes: MAX_SNAPSHOT_BYTES }, 413);
+      const parsed = SnapshotUpload.safeParse(safeJson(raw));
+      if (!parsed.success) return json({ error: "invalid_request", issues: parsed.error.issues }, 400);
+      const up = parsed.data;
+      // Check the ciphertext is readable and well-formed before storing it, so a
+      // client bug surfaces here instead of in the middle of a conversation.
+      let inner: unknown;
+      try {
+        inner = await open(account, "snapshot", up.snapshot_id, up.envelope as Envelope);
+      } catch {
+        return json({ error: "undecryptable" }, 422);
+      }
+      const snap = Snapshot.safeParse(inner);
+      if (!snap.success) return json({ error: "invalid_snapshot", issues: snap.error.issues.slice(0, 20) }, 422);
+      if (snap.data.snapshot_id !== up.snapshot_id || snap.data.as_of !== up.as_of) {
+        return json({ error: "metadata_mismatch" }, 422);
+      }
+      if (!auth.exists) await env.store.createAccount(account.accountId, account.secretHash, now().toISOString());
+      await env.store.putSnapshot(account.accountId, {
+        snapshotId: up.snapshot_id,
+        schemaVersion: up.schema_version,
+        asOf: up.as_of,
+        sizeBytes: raw.length,
+        envelope: up.envelope as Envelope,
+      });
+      return json({ ok: true, snapshot_id: up.snapshot_id });
+    }
+
+    if (route === "GET /api/outbox") {
+      const items = auth.exists ? await env.store.listOutbox(account.accountId, now().toISOString()) : [];
+      return json({
+        items: items.map((i) => ({ id: i.id, kind: i.kind, created_at: i.createdAt, envelope: i.envelope })),
+      });
+    }
+
+    if (route === "POST /api/outbox/ack") {
+      const body = z.object({ ids: z.array(z.string()).max(100) }).safeParse(safeJson(await request.text()));
+      if (!body.success) return json({ error: "invalid_request" }, 400);
+      const deleted = await env.store.deleteOutbox(account.accountId, body.data.ids);
+      return json({ ok: true, deleted });
+    }
+
+    if (route === "DELETE /api/account") {
+      await env.store.deleteAccount(account.accountId);
+      return json({ ok: true });
+    }
+
+    return notFound();
+  }
+
+  return notFound();
+}
+
+function safeJson(s: string): unknown {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return undefined;
+  }
+}

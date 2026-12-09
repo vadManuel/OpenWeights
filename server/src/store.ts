@@ -1,0 +1,143 @@
+import type { Envelope } from "./crypto";
+
+export interface StoredSnapshot {
+  snapshotId: string;
+  schemaVersion: string;
+  asOf: string;
+  sizeBytes: number;
+  envelope: Envelope;
+}
+
+export interface AccountRow {
+  accountId: string;
+  secretHash: string;
+  createdAt: string;
+  snapshot: StoredSnapshot | null;
+}
+
+export interface OutboxItem {
+  id: string;
+  kind: "plan" | "program" | "gym" | "cancel";
+  createdAt: string;
+  expiresAt: string;
+  envelope: Envelope;
+}
+
+/** Persistence. D1 in production, in-memory for tests and local scripts. */
+export interface Store {
+  getAccount(accountId: string): Promise<AccountRow | null>;
+  createAccount(accountId: string, secretHash: string, now: string): Promise<void>;
+  putSnapshot(accountId: string, snapshot: StoredSnapshot): Promise<void>;
+  deleteAccount(accountId: string): Promise<void>;
+  addOutbox(accountId: string, item: OutboxItem): Promise<void>;
+  listOutbox(accountId: string, now: string): Promise<OutboxItem[]>;
+  deleteOutbox(accountId: string, ids: string[]): Promise<number>;
+}
+
+export class MemoryStore implements Store {
+  private accounts = new Map<string, AccountRow>();
+  private outbox = new Map<string, OutboxItem[]>();
+
+  async getAccount(accountId: string) {
+    const row = this.accounts.get(accountId);
+    return row ? structuredClone(row) : null;
+  }
+  async createAccount(accountId: string, secretHash: string, now: string) {
+    if (!this.accounts.has(accountId)) this.accounts.set(accountId, { accountId, secretHash, createdAt: now, snapshot: null });
+  }
+  async putSnapshot(accountId: string, snapshot: StoredSnapshot) {
+    const row = this.accounts.get(accountId);
+    if (row) row.snapshot = structuredClone(snapshot);
+  }
+  async deleteAccount(accountId: string) {
+    this.accounts.delete(accountId);
+    this.outbox.delete(accountId);
+  }
+  async addOutbox(accountId: string, item: OutboxItem) {
+    const list = this.outbox.get(accountId) ?? [];
+    list.push(structuredClone(item));
+    this.outbox.set(accountId, list);
+  }
+  async listOutbox(accountId: string, now: string) {
+    return (this.outbox.get(accountId) ?? []).filter((i) => i.expiresAt > now).map((i) => structuredClone(i));
+  }
+  async deleteOutbox(accountId: string, ids: string[]) {
+    const list = this.outbox.get(accountId) ?? [];
+    const keep = list.filter((i) => !ids.includes(i.id));
+    this.outbox.set(accountId, keep);
+    return list.length - keep.length;
+  }
+}
+
+export class D1Store implements Store {
+  constructor(private db: D1Database) {}
+
+  async getAccount(accountId: string): Promise<AccountRow | null> {
+    const r = await this.db
+      .prepare("SELECT * FROM accounts WHERE account_id = ?")
+      .bind(accountId)
+      .first<Record<string, string | number | null>>();
+    if (!r) return null;
+    return {
+      accountId: String(r.account_id),
+      secretHash: String(r.secret_hash),
+      createdAt: String(r.created_at),
+      snapshot: r.envelope
+        ? {
+            snapshotId: String(r.snapshot_id),
+            schemaVersion: String(r.schema_version),
+            asOf: String(r.as_of),
+            sizeBytes: Number(r.size_bytes),
+            envelope: JSON.parse(String(r.envelope)) as Envelope,
+          }
+        : null,
+    };
+  }
+  async createAccount(accountId: string, secretHash: string, now: string) {
+    await this.db
+      .prepare("INSERT OR IGNORE INTO accounts (account_id, secret_hash, created_at) VALUES (?, ?, ?)")
+      .bind(accountId, secretHash, now)
+      .run();
+  }
+  async putSnapshot(accountId: string, s: StoredSnapshot) {
+    await this.db
+      .prepare(
+        "UPDATE accounts SET snapshot_id = ?, schema_version = ?, as_of = ?, size_bytes = ?, envelope = ? WHERE account_id = ?",
+      )
+      .bind(s.snapshotId, s.schemaVersion, s.asOf, s.sizeBytes, JSON.stringify(s.envelope), accountId)
+      .run();
+  }
+  async deleteAccount(accountId: string) {
+    await this.db.batch([
+      this.db.prepare("DELETE FROM outbox WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM accounts WHERE account_id = ?").bind(accountId),
+    ]);
+  }
+  async addOutbox(accountId: string, i: OutboxItem) {
+    await this.db
+      .prepare("INSERT INTO outbox (id, account_id, kind, created_at, expires_at, envelope) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(i.id, accountId, i.kind, i.createdAt, i.expiresAt, JSON.stringify(i.envelope))
+      .run();
+  }
+  async listOutbox(accountId: string, now: string): Promise<OutboxItem[]> {
+    const { results } = await this.db
+      .prepare("SELECT * FROM outbox WHERE account_id = ? AND expires_at > ? ORDER BY created_at")
+      .bind(accountId, now)
+      .all<Record<string, string>>();
+    return results.map((r) => ({
+      id: r.id!,
+      kind: r.kind as OutboxItem["kind"],
+      createdAt: r.created_at!,
+      expiresAt: r.expires_at!,
+      envelope: JSON.parse(r.envelope!) as Envelope,
+    }));
+  }
+  async deleteOutbox(accountId: string, ids: string[]) {
+    if (ids.length === 0) return 0;
+    const res = await this.db
+      .prepare(`DELETE FROM outbox WHERE account_id = ? AND id IN (${ids.map(() => "?").join(",")})`)
+      .bind(accountId, ...ids)
+      .run();
+    return res.meta.changes ?? 0;
+  }
+}

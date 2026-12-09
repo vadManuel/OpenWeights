@@ -1,2 +1,4 @@
 catalog/.source/
 .DS_Store
+node_modules/
+server/.wrangler/
