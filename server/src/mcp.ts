@@ -24,7 +24,7 @@ export const SERVER_VERSION = "0.1.0";
 export const INSTRUCTIONS = `Clout is the user's workout tracker. Their training history lives on their phone; this server holds the latest summary the phone synced.
 
 - Call get_training_context before advising or planning. Respect every entry in constraints (injuries, exercises to avoid). If the data is stale, say so.
-- Each workout happens at one of the user's gyms. Only use exercises that gym can do: search_exercises filters by gym, and defaults to the user's default gym.
+- Each workout happens at one of the user's gyms: the one the user names, else gyms.by_day for that weekday, else gyms.default_gym_id. Pass that gym's id to search_exercises on every search, and only use exercises it returns.
 - Use exact exercise ids from search_exercises. Prefer staples unless the user wants variety.
 - Prescribe sets, reps or rep ranges, and effort (RPE). Do not prescribe weights: the app works them out from the user's current strength and the gym's equipment.
 - Explain the reasoning briefly, in terms of the user's goals, recovery, and recent training.`;
@@ -99,7 +99,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     {
       title: "Search exercises",
       description:
-        "Find exercises in the catalog and the user's custom exercises. Results only include exercises the chosen gym can do (default: the user's default gym; pass gym_id \"any\" to ignore equipment). Staples rank first. Returns ids to use in plans, with pattern, measure, muscles, and equipment.",
+        "Find exercises in the catalog and the user's custom exercises. Results only include exercises the given gym can do. Always pass gym_id for the gym the workout is at (check gyms.by_day for the weekday); without it, results are for the default gym only. Pass \"any\" to ignore equipment. Staples rank first. Returns ids to use in plans, with pattern, measure, muscles, and equipment.",
       inputSchema: {
         query: z.string().optional().describe('Name or keywords, e.g. "romanian deadlift" or "lateral raise".'),
         gym_id: z.string().optional().describe('A gym id from get_training_context, or "any".'),
