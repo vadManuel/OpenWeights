@@ -171,6 +171,13 @@ public struct PlanRecord: AppRecord, Equatable {
     public var completionPct: Double?
     public var substitutions: Int?
     public var feedback: String?
+
+    public init(id: String, kind: String, source: String, receivedAt: Date, status: String, payload: JSONValue,
+                completedSessionId: String? = nil, completionPct: Double? = nil, substitutions: Int? = nil, feedback: String? = nil) {
+        self.id = id; self.kind = kind; self.source = source; self.receivedAt = receivedAt; self.status = status
+        self.payload = payload; self.completedSessionId = completedSessionId; self.completionPct = completionPct
+        self.substitutions = substitutions; self.feedback = feedback
+    }
 }
 
 public struct Note: AppRecord, Equatable {

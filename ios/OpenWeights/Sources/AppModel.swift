@@ -2,6 +2,7 @@ import OpenWeightsKit
 import Foundation
 import GRDB
 import Observation
+import UserNotifications
 
 /// App state and actions. The database is the source of truth; this holds what the
 /// screens show and reloads it after every change.
@@ -171,15 +172,59 @@ final class AppModel {
     func startEmpty(gym: Gym?) { activeWorkout = workouts.emptyDraft(gym: gym) }
 
     func addExercise(_ id: String) {
-        guard var w = activeWorkout, let item = try? workouts.item(for: id, group: (w.items.map(\.group).max() ?? -1) + 1) else { return }
+        guard var w = activeWorkout,
+              let item = try? workouts.item(for: id, group: (w.items.map(\.group).max() ?? -1) + 1, gym: gyms.first { $0.id == w.gymId })
+        else { return }
         w.items.append(item)
         activeWorkout = w
+    }
+
+    func addCardio(_ modality: String) {
+        activeWorkout?.cardio.append(.init(modality: modality, indoor: nil))
+    }
+
+    // MARK: Rest timer
+
+    func startRest(seconds: Int) {
+        let ends = Date.now.addingTimeInterval(TimeInterval(seconds))
+        activeWorkout?.restEndsAt = ends
+        scheduleRestNotification(at: ends)
+    }
+
+    func extendRest(by seconds: Int) {
+        guard let ends = activeWorkout?.restEndsAt else { return }
+        let new = max(Date.now, ends).addingTimeInterval(TimeInterval(seconds))
+        activeWorkout?.restEndsAt = new
+        scheduleRestNotification(at: new)
+    }
+
+    func endRest() {
+        activeWorkout?.restEndsAt = nil
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["rest"])
+    }
+
+    /// Only fires if the app isn't in front; in the app, the timer bar shows it.
+    private func scheduleRestNotification(at date: Date) {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: ["rest"])
+        let interval = date.timeIntervalSinceNow
+        guard interval > 1 else { return }
+        Task {
+            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Rest's up"
+            content.body = "Time for your next set."
+            content.sound = .default
+            try? await center.add(UNNotificationRequest(identifier: "rest", content: content,
+                                                        trigger: UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)))
+        }
     }
 
     func finishWorkout(rpe: Double?) {
         guard let w = activeWorkout else { return }
         do {
-            if w.doneSetCount > 0 { try workouts.finish(w, sessionRpe: rpe) }
+            if w.doneCount > 0 { try workouts.finish(w, sessionRpe: rpe) }
+            endRest()
             activeWorkout = nil
             reload()
             Task { await syncNow() }
@@ -188,7 +233,10 @@ final class AppModel {
         }
     }
 
-    func discardWorkout() { activeWorkout = nil }
+    func discardWorkout() {
+        endRest()
+        activeWorkout = nil
+    }
 
     private func persistWorkout() {
         if let w = activeWorkout { try? db.setSetting(.activeWorkout, w) }

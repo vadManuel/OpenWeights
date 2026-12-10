@@ -6,15 +6,56 @@ import GRDB
 /// Debug-only launch arguments for simulator checks:
 ///   -OpenWeightsDemo YES            onboard with a demo profile and nine weeks of history
 ///   -OpenWeightsStartFirstPlan YES  open the first planned session at its gym
+///   -OpenWeightsDemoPlan YES        put a sample plan (barbell, superset, rowing) in the inbox
+///   -OpenWeightsDemoPlan cardio     …or a cardio-only one (rowing intervals + an easy run)
+///   -OpenWeightsDemoRest YES        start a 75 s rest period in the open workout
 extension AppModel {
     func applyDebugLaunchArguments() {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "OpenWeightsDemo"), !onboarded { seedDemo() }
+        if let kind = defaults.string(forKey: "OpenWeightsDemoPlan"), onboarded, inbox.isEmpty { seedDemoPlan(cardioOnly: kind == "cardio") }
         if defaults.bool(forKey: "OpenWeightsStartFirstPlan"), activeWorkout == nil,
            let plan = inbox.first, let session = plan.workoutPlan?.sessions.first {
             start(plan: plan, session: session, gym: gymFor(session: session))
+            if defaults.bool(forKey: "OpenWeightsDemoRest"), var w = activeWorkout, !w.items.isEmpty {
+                w.items[0].sets[0].done = true
+                w.items[0].sets[0].rpe = 8
+                w.restEndsAt = .now.addingTimeInterval(75)
+                activeWorkout = w
+            }
         }
         if let url = connectorURL { print("OPENWEIGHTS_CONNECTOR_URL \(url.absoluteString)") }
+    }
+
+    private func seedDemoPlan(cardioOnly: Bool) {
+        let cardio = #"""
+        {"plan_id":"demo-plan","plan":{"based_on_snapshot_id":"demo","rationale":"Conditioning day.",
+         "sessions":[{"ref":"A","name":"Engine","estimated_minutes":50,"blocks":[
+           {"type":"cardio","modality":"row","indoor":true,"segments":[
+             {"kind":"warmup","duration_s":300,"target":{"zone":1}},
+             {"kind":"repeat","times":4,"segments":[{"kind":"work","duration_s":60,"target":{"zone":4}},{"kind":"recover","duration_s":90,"target":{"zone":2}}]},
+             {"kind":"cooldown","duration_s":300}]},
+           {"type":"cardio","modality":"run","indoor":false,"segments":[{"kind":"steady","duration_s":1500,"target":{"pace":"9:30/mi"}}]}]}]}}
+        """#
+        let json = cardioOnly ? cardio : #"""
+        {"plan_id":"demo-plan","plan":{"based_on_snapshot_id":"demo","rationale":"Bench is trending up; rowing intervals to finish.",
+         "sessions":[{"ref":"A","name":"Push + Row","estimated_minutes":60,"intent":"Top set should leave 2 reps in the tank.",
+          "blocks":[
+           {"type":"straight","exercises":[{"exercise_id":"barbell_bench_press","name":"Barbell Bench Press","rest_s":180,
+             "sets":[{"count":1,"kind":"top","reps":5,"intensity":{"rpe":8}},{"count":2,"kind":"backoff","reps":5,"intensity":{"pct_of_top":0.9}}]}]},
+           {"type":"superset","exercises":[
+             {"exercise_id":"incline_dumbbell_press","name":"Incline Dumbbell Press","sets":[{"count":3,"reps":[8,10],"intensity":{"rpe":8}}]},
+             {"exercise_id":"chest_supported_row","name":"Chest-Supported Row","sets":[{"count":3,"reps":[8,10],"intensity":{"rpe":8}}]}]},
+           {"type":"cardio","modality":"row","indoor":true,"segments":[
+             {"kind":"warmup","duration_s":300,"target":{"zone":1}},
+             {"kind":"repeat","times":4,"segments":[{"kind":"work","duration_s":60,"target":{"zone":4}},{"kind":"recover","duration_s":90,"target":{"zone":2}}]},
+             {"kind":"cooldown","duration_s":300}]}]}]}}
+        """#
+        guard let payload = try? JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)) else { return }
+        try? db.writer.write { db in
+            try PlanRecord(id: "demo-plan", kind: "plan", source: "import", receivedAt: .now, status: "inbox", payload: payload).save(db)
+        }
+        reload()
     }
 
     private func seedDemo() {

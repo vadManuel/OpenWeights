@@ -12,7 +12,7 @@ public struct LoadResolver: Sendable {
         self.catalog = catalog
     }
 
-    public enum Implement: Equatable, Sendable {
+    public enum Implement: Codable, Equatable, Hashable, Sendable {
         case barbell(bar: Double, platePairs: [Double])
         case dumbbells([Double])
         case kettlebells([Double])
@@ -72,6 +72,27 @@ public struct LoadResolver: Sendable {
         case .free(let step):
             return Swift.max(0, (target / step).rounded(.down) * step)
         }
+    }
+
+    /// The plates on each side for a barbell load, heaviest first, using the fewest plates
+    /// the gym has. Nil when the load can't be made exactly (or isn't a barbell).
+    public static func platesPerSide(load: Double, implement: Implement) -> [Double]? {
+        guard case let .barbell(bar, pairs) = implement else { return nil }
+        let perSide = ((load - bar) / 2 * 1000).rounded() / 1000
+        if abs(perSide) < 0.001 { return [] }
+        guard perSide > 0, pairs.count <= 16 else { return nil }
+        let sorted = pairs.sorted(by: >)
+        // Largest first almost always works for real plate sets, and it's cheap.
+        var greedy: [Double] = [], left = perSide
+        for p in sorted where p <= left + 0.001 { greedy.append(p); left -= p }
+        if abs(left) < 0.001 { return greedy }
+        var best: [Double]?
+        for mask in 1..<(1 << sorted.count) {
+            var sum = 0.0, chosen: [Double] = []
+            for (i, p) in sorted.enumerated() where mask & (1 << i) != 0 { sum += p; chosen.append(p) }
+            if abs(sum - perSide) < 0.001, chosen.count < (best?.count ?? .max) { best = chosen }
+        }
+        return best
     }
 
     /// Every per-side total a set of plate pairs can make.

@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 
 /// A workout being logged. Built from a planned session (or empty), edited by the UI,
-/// then saved by `Workouts.finish`. Loads here are in the user's units.
+/// then saved by `Workouts.finish`. Loads and distances here are in the user's units.
 public struct WorkoutDraft: Codable, Sendable, Equatable {
     public struct PlannedSet: Codable, Sendable, Equatable, Identifiable {
         public var id = UUID()
@@ -40,6 +40,29 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         public var sets: [PlannedSet]
         /// No history for an RPE target: work up to the target effort and the app learns from it.
         public var calibrate: Bool
+        /// The most recent time this exercise was logged, e.g. "Dec 7 · 275x5@8, 275x5@8".
+        public var lastTime: String?
+        /// What the load is made of at this gym (for the plate breakdown).
+        public var implement: LoadResolver.Implement?
+    }
+
+    /// A cardio block: planned from a session's segments, or added during the workout.
+    public struct CardioItem: Codable, Sendable, Equatable, Identifiable {
+        public var id = UUID()
+        public var modality: String
+        public var indoor: Bool?
+        /// The planned segments in words: "5 min Z1 · 4 × (1 min Z4 / 90 s Z2)".
+        public var plan: String?
+        // What actually happened (distance in the unit `CardioUnits.unit` gives):
+        public var done = false
+        public var minutes: Double?
+        public var distance: Double?
+        public var avgHr: Double?
+        public var rpe: Double?
+
+        public init(modality: String, indoor: Bool? = nil, plan: String? = nil, minutes: Double? = nil) {
+            self.modality = modality; self.indoor = indoor; self.plan = plan; self.minutes = minutes
+        }
     }
 
     public var planId: String?
@@ -48,9 +71,82 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
     public var startedAt: Date
     public var intent: String?
     public var items: [Item]
+    private var cardioItems: [CardioItem]? // optional on disk: drafts saved before cardio existed still load
+    /// When the current rest period ends, if one is running.
+    public var restEndsAt: Date?
+
+    public init(planId: String?, name: String, gymId: String?, startedAt: Date, intent: String?, items: [Item], cardio: [CardioItem] = []) {
+        self.planId = planId; self.name = name; self.gymId = gymId; self.startedAt = startedAt; self.intent = intent
+        self.items = items; cardioItems = cardio
+    }
+
+    public var cardio: [CardioItem] {
+        get { cardioItems ?? [] }
+        set { cardioItems = newValue }
+    }
 
     public var plannedSetCount: Int { items.reduce(0) { $0 + $1.sets.count } }
     public var doneSetCount: Int { items.reduce(0) { $0 + $1.sets.filter(\.done).count } }
+    /// Sets and cardio blocks, for plan completion.
+    public var plannedCount: Int { plannedSetCount + cardio.count }
+    public var doneCount: Int { doneSetCount + cardio.filter(\.done).count }
+}
+
+/// How cardio distance is entered and shown: km/mi for most, meters for rowing and ski
+/// erg, m/yd for swimming, nothing for jump rope.
+public enum CardioUnits {
+    public static func unit(_ modality: String, _ units: Units) -> (label: String, meters: Double)? {
+        switch modality {
+        case "row", "ski_erg": return ("m", 1)
+        case "swim": return units.swim_distance == .m ? ("m", 1) : ("yd", 0.9144)
+        case "jump_rope": return nil
+        default: return units.distance == .km ? ("km", 1000) : ("mi", 1609.344)
+        }
+    }
+}
+
+/// Planned cardio segments in words.
+public enum CardioPlanText {
+    public static func describe(_ segments: [Segment], unit: String?) -> String {
+        segments.map { s in
+            if s.kind == "repeat" {
+                return "\(s.times ?? 1) × (\((s.segments ?? []).map { one($0, unit) }.joined(separator: " / ")))"
+            }
+            return one(s, unit)
+        }.joined(separator: " · ")
+    }
+
+    /// Total planned seconds, if every segment is time-based.
+    public static func seconds(_ segments: [Segment]) -> Int? {
+        var total = 0
+        for s in segments {
+            if s.kind == "repeat" {
+                guard let inner = seconds(s.segments ?? []) else { return nil }
+                total += inner * (s.times ?? 1)
+            } else {
+                guard let d = s.duration_s else { return nil }
+                total += d
+            }
+        }
+        return total
+    }
+
+    static func one(_ s: Segment, _ unit: String?) -> String {
+        var amount = ""
+        if let d = s.duration_s {
+            amount = d % 60 == 0 ? "\(d / 60) min" : d < 60 ? "\(d) s" : "\(d / 60):\(String(format: "%02d", d % 60))"
+        } else if let dist = s.distance {
+            amount = "\(TrainingMath.number(dist, places: 2)) \(unit ?? "")".trimmingCharacters(in: .whitespaces)
+        }
+        guard let t = s.target else { return amount }
+        let target: String? =
+            t.zone.map { "Z\($0)" }
+            ?? t.zone_range.flatMap { $0.count == 2 ? "Z\($0[0])–\($0[1])" : nil }
+            ?? t.pace
+            ?? t.power_w.map { "\(TrainingMath.number($0, places: 0)) W" }
+            ?? t.rpe.map { "RPE \(TrainingMath.number($0))" }
+        return [amount, target].compactMap { $0 }.joined(separator: " ")
+    }
 }
 
 public struct Workouts: Sendable {
@@ -85,6 +181,43 @@ public struct Workouts: Sendable {
         }
     }
 
+    /// The most recent session's working sets for an exercise, e.g. "Dec 7 · 275x5@8, 275x5@8".
+    public func lastTime(_ exerciseId: String, measure: Measure, units: Units) throws -> String? {
+        try db.writer.read { db in
+            guard let row = try Row.fetchOne(db, sql: """
+                SELECT e.id AS id, s.local_date AS day FROM session_exercise e JOIN session s ON s.id = e.session_id
+                WHERE e.exercise_id = ? ORDER BY s.started_at DESC LIMIT 1
+                """, arguments: [exerciseId]) else { return nil }
+            let sets = try SetLog.filter(Column("session_exercise_id") == (row["id"] as String) && Column("is_warmup") == false)
+                .order(Column("position")).fetchAll(db)
+            guard !sets.isEmpty else { return nil }
+            let text = sets.map {
+                TrainingMath.setString(measure: measure, load: $0.loadKg.map { units.load(fromKg: $0) }, reps: $0.reps,
+                                       timeS: $0.timeS, distanceM: $0.distanceM, rpe: $0.rpe)
+            }.joined(separator: ", ")
+            return "\(Self.shortDate(row["day"], timeZone: timeZone)) · \(text)"
+        }
+    }
+
+    static func shortDate(_ day: String, timeZone: TimeZone) -> String {
+        let cal = LocalCalendar(timeZone: timeZone)
+        guard let d = cal.date(day) else { return day }
+        let f = DateFormatter()
+        f.timeZone = timeZone
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "MMM d"
+        return f.string(from: d)
+    }
+
+    /// Default rest between sets when the plan doesn't say: longer for heavy compound lifts.
+    public static func defaultRestS(measure: Measure, mechanic: String?) -> Int {
+        switch measure {
+        case .loadReps: return mechanic == "isolation" ? 90 : 150
+        case .bodyweight, .loadDistance: return 120
+        case .reps, .time: return 60
+        }
+    }
+
     public func gym(_ id: String?) throws -> Gym? {
         try db.writer.read { db in
             if let id, let g = try Gym.fetchOne(db, key: id) { return g }
@@ -106,8 +239,16 @@ public struct Workouts: Sendable {
         let owned = catalog.owned(gym?.items ?? [])
         let custom = try db.writer.read { db in Dictionary(uniqueKeysWithValues: try CustomExercise.fetchAll(db).map { ($0.id, $0) }) }
         var items: [WorkoutDraft.Item] = []
+        var cardio: [WorkoutDraft.CardioItem] = []
 
-        for (g, block) in session.blocks.enumerated() where block.type != "cardio" {
+        for (g, block) in session.blocks.enumerated() {
+            if block.type == "cardio", let modality = block.modality {
+                let segments = block.segments ?? []
+                cardio.append(.init(modality: modality, indoor: block.indoor,
+                                    plan: segments.isEmpty ? nil : CardioPlanText.describe(segments, unit: CardioUnits.unit(modality, units)?.label),
+                                    minutes: CardioPlanText.seconds(segments).map { Double($0) / 60 }))
+                continue
+            }
             for p in block.exercises ?? [] {
                 // Use the planned exercise if the gym can do it, else the first alternate that fits.
                 var chosen = p.exercise_id
@@ -135,26 +276,32 @@ public struct Workouts: Sendable {
                 }
                 let needsHistory = i.measure == .loadReps && e1rm == nil && p.sets.contains { $0.intensity.rpe != nil && $0.intensity.load == nil }
                 items.append(.init(exerciseId: chosen, name: substitutedFor == nil ? p.name : i.name, measure: i.measure,
-                                   substitutedFor: substitutedFor, cue: p.cue, restS: p.rest_s, group: g, sets: sets,
-                                   calibrate: needsHistory))
+                                   substitutedFor: substitutedFor, cue: p.cue,
+                                   restS: p.rest_s ?? Self.defaultRestS(measure: i.measure, mechanic: i.ex?.mechanic),
+                                   group: g, sets: sets, calibrate: needsHistory,
+                                   lastTime: try lastTime(chosen, measure: i.measure, units: units), implement: implement))
             }
         }
-        return WorkoutDraft(planId: plan?.id, name: session.name, gymId: gym?.id, startedAt: now, intent: session.intent, items: items)
+        return WorkoutDraft(planId: plan?.id, name: session.name, gymId: gym?.id, startedAt: now, intent: session.intent,
+                            items: items, cardio: cardio)
     }
 
     public func emptyDraft(gym: Gym?, now: Date = .now) -> WorkoutDraft {
         WorkoutDraft(planId: nil, name: "Workout", gymId: gym?.id, startedAt: now, intent: nil, items: [])
     }
 
-    public func item(for exerciseId: String, group: Int) throws -> WorkoutDraft.Item {
+    public func item(for exerciseId: String, group: Int, gym: Gym?) throws -> WorkoutDraft.Item {
+        let units = try units()
         let custom = try db.writer.read { db in Dictionary(uniqueKeysWithValues: try CustomExercise.fetchAll(db).map { ($0.id, $0) }) }
         let i = info(exerciseId, custom: custom)
-        return .init(exerciseId: exerciseId, name: i.name, measure: i.measure, group: group,
+        return .init(exerciseId: exerciseId, name: i.name, measure: i.measure,
+                     restS: Self.defaultRestS(measure: i.measure, mechanic: i.ex?.mechanic), group: group,
                      sets: [.init(targetReps: i.measure == .time ? nil : .exact(8), targetTimeS: i.measure == .time ? 30 : nil)],
-                     calibrate: false)
+                     calibrate: false, lastTime: try lastTime(exerciseId, measure: i.measure, units: units),
+                     implement: i.ex.map { LoadResolver(units: units, catalog: catalog).implement(for: $0, gym: gym) })
     }
 
-    /// Saves completed sets as a session and updates the plan it came from.
+    /// Saves completed sets and cardio as a session and updates the plan it came from.
     @discardableResult
     public func finish(_ draft: WorkoutDraft, sessionRpe: Double?, notes: String? = nil, endedAt: Date = .now) throws -> String {
         let units = try units()
@@ -173,8 +320,14 @@ public struct Workouts: Sendable {
                                timeS: s.timeS, distanceM: s.distanceM, rpe: s.rpe, completedAt: endedAt).insert(db)
                 }
             }
+            for (k, c) in draft.cardio.filter(\.done).enumerated() {
+                let meters = CardioUnits.unit(c.modality, units).flatMap { u in c.distance.map { $0 * u.meters } }
+                try CardioLog(sessionId: session.id, position: k, modality: c.modality, indoor: c.indoor,
+                              durationS: Int(((c.minutes ?? 0) * 60).rounded()), distanceM: meters, avgHr: c.avgHr,
+                              rpe: c.rpe, intervals: c.plan).insert(db)
+            }
             if let planId = draft.planId, var plan = try PlanRecord.fetchOne(db, key: planId) {
-                let pct = draft.plannedSetCount == 0 ? 100 : (Double(draft.doneSetCount) / Double(draft.plannedSetCount) * 100).rounded()
+                let pct = draft.plannedCount == 0 ? 100 : (Double(draft.doneCount) / Double(draft.plannedCount) * 100).rounded()
                 plan.status = pct >= 90 ? "completed" : "partial"
                 plan.completedSessionId = session.id
                 plan.completionPct = pct

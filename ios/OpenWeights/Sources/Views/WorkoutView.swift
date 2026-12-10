@@ -17,12 +17,23 @@ struct WorkoutView: View {
                     ForEach(workout.items.indices, id: \.self) { i in
                         ExerciseSection(index: i)
                     }
+                    ForEach(workout.cardio.indices, id: \.self) { i in
+                        CardioSection(index: i)
+                    }
                     Section {
                         Button { adding = true } label: { Label("Add exercise", systemImage: "plus") }
+                        Menu {
+                            ForEach(CardioSection.modalities, id: \.self) { m in
+                                Button(CardioSection.label(m)) { model.addCardio(m) }
+                            }
+                        } label: { Label("Add cardio", systemImage: "figure.run") }
                     }
                 }
                 .navigationTitle(workout.name)
                 .navigationBarTitleDisplayMode(.inline)
+                .safeAreaInset(edge: .bottom) {
+                    if let ends = workout.restEndsAt { RestTimerBar(endsAt: ends) }
+                }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Menu("More") {
@@ -43,7 +54,12 @@ struct WorkoutView: View {
                                     Slider(value: $sessionRpe, in: 1...10, step: 0.5)
                                 }
                             }
-                            Section { Text("\(workout.doneSetCount) of \(workout.plannedSetCount) sets done") }
+                            Section {
+                                Text("\(workout.doneSetCount) of \(workout.plannedSetCount) sets done")
+                                if !workout.cardio.isEmpty {
+                                    Text("\(workout.cardio.filter(\.done).count) of \(workout.cardio.count) cardio done")
+                                }
+                            }
                         }
                         .navigationTitle("Finish workout")
                         .toolbar {
@@ -77,7 +93,9 @@ struct ExerciseSection: View {
                     SetRow(set: Binding(
                         get: { model.activeWorkout?.items[safe: index]?.sets[safe: j] ?? .init() },
                         set: { model.activeWorkout?.items[index].sets[j] = $0 }
-                    ), number: j + 1, measure: item.measure, unit: model.units.load.rawValue)
+                    ), number: j + 1, measure: item.measure, unit: model.units.load.rawValue, implement: item.implement) {
+                        model.startRest(seconds: item.restS ?? 90)
+                    }
                 }
                 Button("Add set") {
                     var last = item.sets.last ?? .init()
@@ -88,6 +106,9 @@ struct ExerciseSection: View {
             } header: {
                 VStack(alignment: .leading) {
                     Text(item.name)
+                    if let last = item.lastTime {
+                        Text("Last: \(last)").textCase(nil).font(.caption).foregroundStyle(.secondary)
+                    }
                     if let original = item.substitutedFor {
                         Text("Swapped in for \(Catalog.shared.exercise(original)?.name ?? original)").textCase(nil).font(.caption)
                     }
@@ -102,6 +123,14 @@ struct SetRow: View {
     let number: Int
     let measure: Measure
     let unit: String
+    var implement: LoadResolver.Implement?
+    var onDone: () -> Void = {}
+
+    var plates: String? {
+        guard measure == .loadReps, let load = set.load, let implement,
+              let p = LoadResolver.platesPerSide(load: load, implement: implement) else { return nil }
+        return p.isEmpty ? "Empty bar" : p.map { TrainingMath.number($0) }.joined(separator: " + ") + " per side"
+    }
 
     var target: String {
         var parts: [String] = []
@@ -137,11 +166,81 @@ struct SetRow: View {
                 Button {
                     set.done.toggle()
                     if set.done && set.rpe == nil { set.rpe = set.targetRpe }
+                    if set.done { onDone() }
                 } label: {
                     Image(systemName: set.done ? "checkmark.circle.fill" : "circle").imageScale(.large)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(set.done ? Color.green : Color.secondary)
+            }
+            if let plates { Text(plates).font(.caption2).foregroundStyle(.secondary).monospacedDigit() }
+        }
+    }
+}
+
+/// Counts down to the end of the rest period; buzzes once when it's over.
+struct RestTimerBar: View {
+    @Environment(AppModel.self) private var model
+    let endsAt: Date
+    @State private var buzzed = false
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let left = max(0, Int(endsAt.timeIntervalSince(context.date).rounded(.up)))
+            HStack(spacing: 14) {
+                Image(systemName: left == 0 ? "bell.fill" : "timer")
+                Text(left == 0 ? "Rest's up" : String(format: "Rest %d:%02d", left / 60, left % 60))
+                    .font(.headline).monospacedDigit()
+                Spacer()
+                Button("+15s") { model.extendRest(by: 15) }.buttonStyle(.bordered)
+                Button(left == 0 ? "Done" : "Skip") { model.endRest() }.buttonStyle(.borderedProminent)
+            }
+            .padding(.horizontal).padding(.vertical, 10)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            .padding(.horizontal).padding(.bottom, 4)
+            .onChange(of: left == 0) { _, over in
+                if over && !buzzed { buzzed = true; UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            }
+        }
+        .onChange(of: endsAt) { _, _ in buzzed = false }
+    }
+}
+
+struct CardioSection: View {
+    @Environment(AppModel.self) private var model
+    let index: Int
+
+    static let modalities = ["run", "walk", "bike", "row", "swim", "elliptical", "stair", "ski_erg", "jump_rope", "hike", "other"]
+    static func label(_ m: String) -> String {
+        ["ski_erg": "Ski Erg", "jump_rope": "Jump Rope", "stair": "Stair Climber"][m] ?? m.capitalized
+    }
+
+    var body: some View {
+        if let c = model.activeWorkout?.cardio[safe: index] {
+            let binding = Binding(get: { model.activeWorkout?.cardio[safe: index] ?? c },
+                                  set: { model.activeWorkout?.cardio[index] = $0 })
+            let unit = CardioUnits.unit(c.modality, model.units)
+            Section {
+                if let plan = c.plan { Text(plan).font(.callout).foregroundStyle(.secondary) }
+                HStack(spacing: 8) {
+                    UnitField(unit: "min", value: binding.minutes)
+                    if let unit { UnitField(unit: unit.label, value: binding.distance) }
+                    UnitField(unit: "bpm", value: binding.avgHr)
+                    Menu {
+                        Button("No RPE") { binding.wrappedValue.rpe = nil }
+                        ForEach(Array(stride(from: 1.0, through: 10, by: 1)), id: \.self) { v in
+                            Button("RPE \(TrainingMath.number(v))") { binding.wrappedValue.rpe = v }
+                        }
+                    } label: { Text(c.rpe.map { "@\(TrainingMath.number($0))" } ?? "RPE").frame(minWidth: 44) }
+                    Spacer()
+                    Button { binding.wrappedValue.done.toggle() } label: {
+                        Image(systemName: c.done ? "checkmark.circle.fill" : "circle").imageScale(.large)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(c.done ? Color.green : Color.secondary)
+                }
+            } header: {
+                Text(Self.label(c.modality) + (c.indoor == true ? " (indoor)" : ""))
             }
         }
     }
@@ -162,6 +261,23 @@ struct NumberField: View {
             .multilineTextAlignment(.trailing)
             .frame(width: 72)
             .textFieldStyle(.roundedBorder)
+    }
+}
+
+/// A short number field with its unit always visible.
+struct UnitField: View {
+    let unit: String
+    @Binding var value: Double?
+
+    var body: some View {
+        HStack(spacing: 3) {
+            TextField("–", value: $value, format: .number)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .frame(width: 50)
+                .textFieldStyle(.roundedBorder)
+            Text(unit).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+        }
     }
 }
 

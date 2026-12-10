@@ -1,3 +1,4 @@
+import GRDB
 import Foundation
 import Testing
 @testable import OpenWeightsKit
@@ -62,7 +63,7 @@ struct PlanModelTests {
 }
 
 struct WorkoutsTests {
-    func plan(gym: String) throws -> (PlanRecord, SessionPlan) {
+    func plan(gym: String) throws -> (PlanRecord, SessionPlan) { // shared with WorkoutUXTests
         let json = """
         {"plan_id":"p1","plan":{"based_on_snapshot_id":"S","rationale":"x","sessions":[{"ref":"A","name":"Lower","gym_id":"\(gym)","estimated_minutes":60,
           "blocks":[
@@ -105,7 +106,7 @@ struct WorkoutsTests {
         #expect(sets.count == 3)
         #expect(abs(sets[0].loadKg! - 275 * Units.kgPerLb) < 0.001)
         #expect(plan.status == "partial")
-        #expect(plan.completionPct == 50)
+        #expect(plan.completionPct == 43) // 3 of 6 sets + 0 of 1 cardio block
         #expect(plan.completedSessionId == id)
         #expect(plan.substitutions == 1)
         #expect(try w.currentE1rmKg("barbell_back_squat") != nil)
@@ -179,5 +180,85 @@ struct ProgramTests {
         #expect(pick("2026-12-15") == "t")
         #expect(pick("2026-12-22") == "h")
         #expect(pick("2026-12-13") == "h")
+    }
+}
+
+struct WorkoutUXTests {
+    @Test func plateBreakdown() {
+        let home = LoadResolver.Implement.barbell(bar: 45, platePairs: [45, 45, 25, 10, 5, 2.5])
+        #expect(LoadResolver.platesPerSide(load: 275, implement: home) == [45, 45, 25])
+        #expect(LoadResolver.platesPerSide(load: 280, implement: home) == [45, 45, 25, 2.5])
+        #expect(LoadResolver.platesPerSide(load: 45, implement: home) == [])
+        #expect(LoadResolver.platesPerSide(load: 277, implement: home) == nil) // can't be made
+        #expect(LoadResolver.platesPerSide(load: 40, implement: home) == nil)
+        #expect(LoadResolver.platesPerSide(load: 50, implement: .dumbbells([50])) == nil)
+        // Greedy fails here (35 + 5 leaves 0, but 25 + 15 is the only exact 40 per side): search finds it.
+        let odd = LoadResolver.Implement.barbell(bar: 20, platePairs: [35, 25, 15])
+        #expect(LoadResolver.platesPerSide(load: 100, implement: odd) == [25, 15])
+    }
+
+    @Test func lastTimeAndRestDefaults() throws {
+        let f = try Fixture()
+        let w = Workouts(db: f.db, timeZone: Fixture.tz)
+        let last = try w.lastTime("barbell_back_squat", measure: .loadReps, units: .imperial)
+        #expect(last == "Dec 7 · 275x5@8, 275x5@8, 275x5@8")
+        #expect(try w.lastTime("goblet_squat", measure: .loadReps, units: .imperial) == nil)
+        #expect(Workouts.defaultRestS(measure: .loadReps, mechanic: "compound") == 150)
+        #expect(Workouts.defaultRestS(measure: .loadReps, mechanic: "isolation") == 90)
+
+        let (record, session) = try WorkoutsTests().plan(gym: "gym_home")
+        let draft = try w.draft(plan: record, session: session, gym: f.home, now: Fixture.now)
+        #expect(draft.items[0].lastTime?.hasPrefix("Dec 7") == true)
+        #expect(draft.items[0].restS == 150) // plan gave none: compound default
+        #expect(draft.items[0].implement == .barbell(bar: 45, platePairs: [45, 45, 45, 45, 25, 10, 5, 5, 2.5])) // fixture gym lists no plates: defaults
+        #expect(LoadResolver.platesPerSide(load: draft.items[0].sets[0].suggestedLoad!, implement: draft.items[0].implement!) == [45, 45, 25])
+    }
+
+    @Test func plannedCardioIsDraftedAndSaved() throws {
+        let f = try Fixture()
+        let w = Workouts(db: f.db, timeZone: Fixture.tz)
+        let json = """
+        {"plan_id":"p2","plan":{"based_on_snapshot_id":"S","rationale":"x","sessions":[{"ref":"A","name":"Row intervals","estimated_minutes":30,
+          "blocks":[{"type":"cardio","modality":"row","indoor":true,"segments":[
+            {"kind":"warmup","duration_s":300,"target":{"zone":1}},
+            {"kind":"repeat","times":4,"segments":[{"kind":"work","duration_s":60,"target":{"zone":4}},{"kind":"recover","duration_s":90,"target":{"zone":2}}]},
+            {"kind":"cooldown","duration_s":300}]}]}]}}
+        """
+        let record = PlanRecord(id: "p2", kind: "plan", source: "outbox", receivedAt: Fixture.now, status: "inbox",
+                                payload: try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)))
+        try f.db.writer.write { try record.insert($0) }
+        var draft = try w.draft(plan: record, session: try #require(record.workoutPlan?.sessions.first), gym: f.home, now: Fixture.now)
+        #expect(draft.items.isEmpty)
+        let row = try #require(draft.cardio.first)
+        #expect(row.plan == "5 min Z1 · 4 × (1 min Z4 / 1:30 Z2) · 5 min")
+        #expect(row.minutes == 20)
+
+        draft.cardio[0].done = true
+        draft.cardio[0].distance = 4800 // meters for rowing
+        draft.cardio[0].avgHr = 151
+        let id = try w.finish(draft, sessionRpe: 7)
+        let log = try #require(try f.db.writer.read { try CardioLog.filter(Column("session_id") == id).fetchOne($0) })
+        #expect(log.durationS == 1200 && log.distanceM == 4800 && log.modality == "row" && log.avgHr == 151)
+        #expect(try f.db.writer.read { try PlanRecord.fetchOne($0, key: "p2")?.status } == "completed")
+    }
+
+    @Test func runDistanceUsesTheUsersUnits() throws {
+        let f = try Fixture() // imperial
+        let w = Workouts(db: f.db, timeZone: Fixture.tz)
+        var draft = w.emptyDraft(gym: f.home, now: Fixture.now)
+        draft.cardio = [.init(modality: "run", indoor: false, minutes: 30)]
+        draft.cardio[0].done = true
+        draft.cardio[0].distance = 3.1
+        let id = try w.finish(draft, sessionRpe: 5)
+        let log = try #require(try f.db.writer.read { try CardioLog.filter(Column("session_id") == id).fetchOne($0) })
+        #expect(abs(log.distanceM! - 3.1 * 1609.344) < 0.01)
+        let snap = try f.snapshot()
+        #expect(snap.recent_sessions?.first?.cardio?.first?.pace == "9:41/mi")
+    }
+
+    @Test func draftsSavedBeforeCardioStillLoad() throws {
+        let old = #"{"name":"Workout","startedAt":0,"items":[]}"#
+        let d = try JSONDecoder().decode(WorkoutDraft.self, from: Data(old.utf8))
+        #expect(d.cardio.isEmpty && d.restEndsAt == nil)
     }
 }
