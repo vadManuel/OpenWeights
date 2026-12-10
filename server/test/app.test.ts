@@ -199,3 +199,12 @@ describe("iOS snapshot", () => {
     expect(search.body.exercises[0].id).toBe("leg_press");
   });
 });
+
+describe("source offer", () => {
+  it("points users of a hosted copy at the source (AGPL-3.0 §13)", async () => {
+    const app = makeApp();
+    const info = await (await app.fetch("/")).json<any>();
+    expect(info).toMatchObject({ license: "AGPL-3.0-only", source: expect.stringMatching(/^https:\/\/github\.com\//) });
+    expect(await (await app.fetch("/import")).text()).toMatch(/Source code/);
+  });
+});

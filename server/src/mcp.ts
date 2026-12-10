@@ -22,6 +22,8 @@ import { type Issue, type ValidationState, formatIssues, validatePlan, validateP
 
 export const SERVER_NAME = "openweights";
 export const SERVER_VERSION = "0.2.0";
+/** AGPL-3.0 §13: users of a hosted copy can find the source. Forks: point this at yours. */
+export const SOURCE_URL = "https://github.com/vadManuel/OpenWeights";
 const OUTBOX_TTL_DAYS = 30;
 
 /**

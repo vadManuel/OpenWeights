@@ -1,0 +1,16 @@
+OpenWeights is licensed per directory. Copyright 2026 the OpenWeights contributors.
+
+  server/    GNU Affero General Public License v3.0 only   (server/LICENSE)
+             If you run a modified version as a service, you must offer its
+             source to that service's users.
+
+  ios/       Mozilla Public License 2.0                    (ios/LICENSE)
+             Changes to existing files stay open; you can combine the code with
+             other code, including in apps distributed through app stores.
+
+  catalog/   Public domain: the upstream exercise data under the Unlicense, and
+             this project's additions under CC0 1.0         (catalog/LICENSE)
+
+  Everything else (docs/, READMEs, repository files): Mozilla Public License 2.0.
+
+SPDX: AGPL-3.0-only AND MPL-2.0 AND CC0-1.0 AND Unlicense

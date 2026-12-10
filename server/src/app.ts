@@ -1,7 +1,7 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { type Account, type Envelope, open, openAccount, safeEqual } from "./crypto";
-import { SERVER_NAME, SERVER_VERSION, buildMcpServer } from "./mcp";
+import { SERVER_NAME, SERVER_VERSION, SOURCE_URL, buildMcpServer } from "./mcp";
 import { Snapshot } from "./snapshot";
 import type { Store } from "./store";
 
@@ -47,7 +47,7 @@ export async function handle(request: Request, env: AppEnv): Promise<Response> {
   const path = url.pathname;
 
   if (path === "/" && request.method === "GET") {
-    return json({ name: SERVER_NAME, version: SERVER_VERSION });
+    return json({ name: SERVER_NAME, version: SERVER_VERSION, license: "AGPL-3.0-only", source: SOURCE_URL });
   }
 
   // Import links land here when the app isn't installed. The plan stays in the URL
@@ -145,7 +145,8 @@ const IMPORT_PAGE = `<!doctype html>
 @media(prefers-color-scheme:dark){body{background:#000;color:#f2f2f7}}</style></head>
 <body><h1>Open this in OpenWeights</h1>
 <p>This link holds a workout from your assistant. Open it on the iPhone where OpenWeights is installed to review and save it.</p>
-<p>Nothing in the link is sent to this server.</p></body></html>`;
+<p>Nothing in the link is sent to this server.</p>
+<p><small><a href="${SOURCE_URL}">Source code</a> (AGPL-3.0)</small></p></body></html>`;
 
 function safeJson(s: string): unknown {
   try {

@@ -85,4 +85,8 @@ Not yet: Apple Health import, cardio logging in the app, Apple Watch, polish.
 
 ## License
 
-TBD.
+Split by directory, details in [`LICENSE`](LICENSE):
+
+- **Server:** [AGPL-3.0](server/LICENSE). Run a modified version as a service, and you share the changes.
+- **iOS app and OpenWeightsKit:** [MPL-2.0](ios/LICENSE). Keep changes to our files open; ship it anywhere, App Store included.
+- **Exercise catalog:** public domain ([Unlicense upstream, CC0 for our additions](catalog/LICENSE)). Take it.
