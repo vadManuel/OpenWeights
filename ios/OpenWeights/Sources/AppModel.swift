@@ -191,6 +191,12 @@ final class AppModel {
         scheduleRestNotification(at: ends)
     }
 
+    /// After a set is ticked: the right rest for its place in a superset/circuit, or none.
+    func setDone(item: Int, set: Int) {
+        if let seconds = activeWorkout?.restAfter(item: item, set: set), seconds > 0 { startRest(seconds: seconds) }
+        else { endRest() }
+    }
+
     func extendRest(by seconds: Int) {
         guard let ends = activeWorkout?.restEndsAt else { return }
         let new = max(Date.now, ends).addingTimeInterval(TimeInterval(seconds))

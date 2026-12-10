@@ -37,6 +37,12 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         public var cue: String?
         public var restS: Int?
         public var group: Int // items sharing a group are a superset/circuit
+        /// "superset" or "circuit" for grouped items; nil for straight sets.
+        public var groupKind: String?
+        /// Grouped items: rest between exercises within a round (0 = go straight to the next).
+        public var restBetweenS: Int?
+        /// Grouped items: rest after a full round.
+        public var roundRestS: Int?
         public var sets: [PlannedSet]
         /// No history for an RPE target: work up to the target effort and the app learns from it.
         public var calibrate: Bool
@@ -83,6 +89,31 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
     public var cardio: [CardioItem] {
         get { cardioItems ?? [] }
         set { cardioItems = newValue }
+    }
+
+    /// Item indices as shown: consecutive items of one superset/circuit together, others alone.
+    public var displayGroups: [[Int]] {
+        var out: [[Int]] = []
+        for (i, item) in items.enumerated() {
+            if item.groupKind != nil, let last = out.last?.last, items[last].group == item.group, items[last].groupKind != nil {
+                out[out.count - 1].append(i)
+            } else {
+                out.append([i])
+            }
+        }
+        return out
+    }
+
+    /// How long to rest after set `set` of item `item` is done. Within a superset or
+    /// circuit, it's the short transition until the round is complete, then the round rest.
+    public func restAfter(item i: Int, set j: Int) -> Int? {
+        let item = items[i]
+        guard item.groupKind != nil, let run = displayGroups.first(where: { $0.contains(i) }), run.count > 1 else {
+            return item.restS
+        }
+        let roundDone = run.allSatisfy { k in items[k].sets.count <= j || items[k].sets[j].done }
+        if roundDone { return item.roundRestS ?? item.restS }
+        return (item.restBetweenS ?? 0) > 0 ? item.restBetweenS : nil
     }
 
     public var plannedSetCount: Int { items.reduce(0) { $0 + $1.sets.count } }
@@ -275,10 +306,18 @@ public struct Workouts: Sendable {
                     }
                 }
                 let needsHistory = i.measure == .loadReps && e1rm == nil && p.sets.contains { $0.intensity.rpe != nil && $0.intensity.load == nil }
+                let restS = p.rest_s ?? Self.defaultRestS(measure: i.measure, mechanic: i.ex?.mechanic)
+                let grouped = block.type == "superset" || block.type == "circuit"
+                // A round's rest: circuits say so; supersets use the longest rest among their exercises.
+                let roundRest = block.type == "circuit"
+                    ? (block.rest_between_rounds_s ?? 60)
+                    : (block.exercises ?? []).compactMap(\.rest_s).max() ?? restS
                 items.append(.init(exerciseId: chosen, name: substitutedFor == nil ? p.name : i.name, measure: i.measure,
-                                   substitutedFor: substitutedFor, cue: p.cue,
-                                   restS: p.rest_s ?? Self.defaultRestS(measure: i.measure, mechanic: i.ex?.mechanic),
-                                   group: g, sets: sets, calibrate: needsHistory,
+                                   substitutedFor: substitutedFor, cue: p.cue, restS: restS, group: g,
+                                   groupKind: grouped ? block.type : nil,
+                                   restBetweenS: grouped ? (block.rest_between_s ?? 0) : nil,
+                                   roundRestS: grouped ? roundRest : nil,
+                                   sets: sets, calibrate: needsHistory,
                                    lastTime: try lastTime(chosen, measure: i.measure, units: units), implement: implement))
             }
         }

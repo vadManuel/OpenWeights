@@ -262,3 +262,52 @@ struct WorkoutUXTests {
         #expect(d.cardio.isEmpty && d.restEndsAt == nil)
     }
 }
+
+struct SupersetTests {
+    func draft() throws -> WorkoutDraft {
+        let f = try Fixture()
+        let json = """
+        {"plan_id":"p3","plan":{"based_on_snapshot_id":"S","rationale":"x","sessions":[{"ref":"A","name":"Upper","estimated_minutes":45,
+          "blocks":[
+            {"type":"straight","exercises":[{"exercise_id":"barbell_bench_press","name":"Bench","rest_s":180,"sets":[{"count":2,"reps":5,"intensity":{"rpe":8}}]}]},
+            {"type":"superset","rest_between_s":15,"exercises":[
+              {"exercise_id":"incline_dumbbell_press","name":"Incline DB","rest_s":90,"sets":[{"count":3,"reps":8,"intensity":{"rpe":8}}]},
+              {"exercise_id":"chest_supported_row","name":"Row","rest_s":75,"sets":[{"count":2,"reps":10,"intensity":{"rpe":8}}]}]},
+            {"type":"circuit","format":"rounds","rounds":2,"rest_between_rounds_s":120,"exercises":[
+              {"exercise_id":"push_up","name":"Push-Up","sets":[{"count":2,"reps":10,"intensity":{"rpe":8}}]},
+              {"exercise_id":"bodyweight_squat","name":"Squat","sets":[{"count":2,"reps":15,"intensity":{"rpe":7}}]}]}]}]}}
+        """
+        let record = PlanRecord(id: "p3", kind: "plan", source: "outbox", receivedAt: Fixture.now, status: "inbox",
+                                payload: try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)))
+        return try Workouts(db: f.db, timeZone: Fixture.tz).draft(plan: record, session: try #require(record.workoutPlan?.sessions.first), gym: f.home)
+    }
+
+    @Test func groupsConsecutiveSupersetAndCircuitItems() throws {
+        let d = try draft()
+        #expect(d.displayGroups == [[0], [1, 2], [3, 4]])
+        #expect(d.items[1].groupKind == "superset" && d.items[3].groupKind == "circuit" && d.items[0].groupKind == nil)
+        #expect(d.items[1].roundRestS == 90) // longest rest_s in the superset
+        #expect(d.items[3].roundRestS == 120)
+    }
+
+    @Test func restIsShortWithinARoundAndFullAfterIt() throws {
+        var d = try draft()
+        #expect(d.restAfter(item: 0, set: 0) == 180) // straight sets: the exercise's own rest
+        d.items[1].sets[0].done = true
+        #expect(d.restAfter(item: 1, set: 0) == 15) // A1 done, A2 next: transition only
+        d.items[2].sets[0].done = true
+        #expect(d.restAfter(item: 2, set: 0) == 90) // round 1 complete
+        d.items[1].sets[2].done = true
+        #expect(d.restAfter(item: 1, set: 2) == 90) // round 3: A2 has only 2 sets, so A1 ends the round
+        d.items[3].sets[0].done = true
+        #expect(d.restAfter(item: 3, set: 0) == nil) // circuits go straight to the next exercise
+        d.items[4].sets[0].done = true
+        #expect(d.restAfter(item: 4, set: 0) == 120)
+    }
+
+    @Test func addedExercisesStandAlone() throws {
+        var d = try draft()
+        d.items.append(.init(exerciseId: "dumbbell_curl", name: "Curl", measure: .loadReps, group: 3, sets: [.init()], calibrate: false))
+        #expect(d.displayGroups.last == [5])
+    }
+}

@@ -14,8 +14,13 @@ struct WorkoutView: View {
                     if let intent = workout.intent {
                         Section { Text(intent).font(.callout).foregroundStyle(.secondary) }
                     }
-                    ForEach(workout.items.indices, id: \.self) { i in
-                        ExerciseSection(index: i)
+                    let groups = workout.displayGroups
+                    ForEach(groups, id: \.first) { group in
+                        if group.count == 1 {
+                            ExerciseSection(index: group[0])
+                        } else {
+                            GroupSection(indices: group, letter: Self.letter(for: group, in: groups, items: workout.items))
+                        }
                     }
                     ForEach(workout.cardio.indices, id: \.self) { i in
                         CardioSection(index: i)
@@ -76,6 +81,68 @@ struct WorkoutView: View {
     }
 }
 
+extension WorkoutView {
+    /// Supersets and circuits are lettered A, B, C… in order.
+    static func letter(for group: [Int], in groups: [[Int]], items: [WorkoutDraft.Item]) -> String {
+        let grouped = groups.filter { $0.count > 1 }
+        let n = grouped.firstIndex(of: group) ?? 0
+        return String(UnicodeScalar(UInt8(65 + n % 26)))
+    }
+}
+
+/// A superset or circuit: one card, exercises labeled A1, A2…, sets interleaved by round.
+struct GroupSection: View {
+    @Environment(AppModel.self) private var model
+    let indices: [Int]
+    let letter: String
+
+    var body: some View {
+        if let w = model.activeWorkout, let first = w.items[safe: indices[0]] {
+            let rounds = indices.map { w.items[safe: $0]?.sets.count ?? 0 }.max() ?? 0
+            Section {
+                ForEach(Array(indices.enumerated()), id: \.element) { n, i in
+                    if let item = w.items[safe: i] {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(letter)\(n + 1)  \(item.name)").font(.subheadline.bold())
+                            if let last = item.lastTime { Text("Last: \(last)").font(.caption).foregroundStyle(.secondary) }
+                            if let cue = item.cue { Text(cue).font(.caption).foregroundStyle(.secondary) }
+                            if item.calibrate {
+                                Text("New exercise: start light and work up to the target effort.").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                ForEach(0..<rounds, id: \.self) { r in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Round \(r + 1)").font(.caption.bold()).foregroundStyle(.secondary)
+                        ForEach(Array(indices.enumerated()), id: \.element) { n, i in
+                            if let item = w.items[safe: i], r < item.sets.count {
+                                SetRow(set: Binding(
+                                    get: { model.activeWorkout?.items[safe: i]?.sets[safe: r] ?? .init() },
+                                    set: { model.activeWorkout?.items[i].sets[r] = $0 }
+                                ), label: "\(letter)\(n + 1)", measure: item.measure, unit: model.units.load.rawValue,
+                                   implement: item.implement) {
+                                    model.setDone(item: i, set: r)
+                                }
+                            }
+                        }
+                    }
+                }
+                Button("Add round") {
+                    for i in indices {
+                        guard var last = model.activeWorkout?.items[i].sets.last else { continue }
+                        last.id = UUID(); last.done = false
+                        model.activeWorkout?.items[i].sets.append(last)
+                    }
+                }
+                .font(.footnote)
+            } header: {
+                Text(first.groupKind == "circuit" ? "Circuit \(letter)" : "Superset \(letter)")
+            }
+        }
+    }
+}
+
 struct ExerciseSection: View {
     @Environment(AppModel.self) private var model
     let index: Int
@@ -93,8 +160,8 @@ struct ExerciseSection: View {
                     SetRow(set: Binding(
                         get: { model.activeWorkout?.items[safe: index]?.sets[safe: j] ?? .init() },
                         set: { model.activeWorkout?.items[index].sets[j] = $0 }
-                    ), number: j + 1, measure: item.measure, unit: model.units.load.rawValue, implement: item.implement) {
-                        model.startRest(seconds: item.restS ?? 90)
+                    ), label: "Set \(j + 1)", measure: item.measure, unit: model.units.load.rawValue, implement: item.implement) {
+                        model.setDone(item: index, set: j)
                     }
                 }
                 Button("Add set") {
@@ -120,7 +187,7 @@ struct ExerciseSection: View {
 
 struct SetRow: View {
     @Binding var set: WorkoutDraft.PlannedSet
-    let number: Int
+    let label: String
     let measure: Measure
     let unit: String
     var implement: LoadResolver.Implement?
@@ -144,7 +211,7 @@ struct SetRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Set \(number)\(target.isEmpty ? "" : "  ·  \(target)")").font(.caption).foregroundStyle(.secondary)
+            Text("\(label)\(target.isEmpty ? "" : "  ·  \(target)")").font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 10) {
                 if measure == .loadReps || measure == .bodyweight || measure == .loadDistance {
                     NumberField(measure == .bodyweight ? "+\(unit)" : unit, value: $set.load)

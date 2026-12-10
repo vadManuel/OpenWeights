@@ -8,26 +8,43 @@ import GRDB
 ///   -OpenWeightsStartFirstPlan YES  open the first planned session at its gym
 ///   -OpenWeightsDemoPlan YES        put a sample plan (barbell, superset, rowing) in the inbox
 ///   -OpenWeightsDemoPlan cardio     …or a cardio-only one (rowing intervals + an easy run)
+///   -OpenWeightsDemoPlan superset   …or one that starts with a superset
 ///   -OpenWeightsDemoRest YES        start a 75 s rest period in the open workout
 extension AppModel {
     func applyDebugLaunchArguments() {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "OpenWeightsDemo"), !onboarded { seedDemo() }
-        if let kind = defaults.string(forKey: "OpenWeightsDemoPlan"), onboarded, inbox.isEmpty { seedDemoPlan(cardioOnly: kind == "cardio") }
+        if let kind = defaults.string(forKey: "OpenWeightsDemoPlan"), onboarded, inbox.isEmpty { seedDemoPlan(kind: kind) }
         if defaults.bool(forKey: "OpenWeightsStartFirstPlan"), activeWorkout == nil,
            let plan = inbox.first, let session = plan.workoutPlan?.sessions.first {
             start(plan: plan, session: session, gym: gymFor(session: session))
             if defaults.bool(forKey: "OpenWeightsDemoRest"), var w = activeWorkout, !w.items.isEmpty {
                 w.items[0].sets[0].done = true
                 w.items[0].sets[0].rpe = 8
-                w.restEndsAt = .now.addingTimeInterval(75)
                 activeWorkout = w
+                setDone(item: 0, set: 0) // the real rest rule
             }
         }
         if let url = connectorURL { print("OPENWEIGHTS_CONNECTOR_URL \(url.absoluteString)") }
     }
 
-    private func seedDemoPlan(cardioOnly: Bool) {
+    private func seedDemoPlan(kind: String) {
+        let superset = #"""
+        {"plan_id":"demo-plan","plan":{"based_on_snapshot_id":"demo","rationale":"Supersets to save time.",
+         "sessions":[{"ref":"A","name":"Upper Pairs","estimated_minutes":40,"blocks":[
+           {"type":"superset","rest_between_s":15,"exercises":[
+             {"exercise_id":"incline_dumbbell_press","name":"Incline Dumbbell Press","rest_s":90,"sets":[{"count":3,"reps":[8,10],"intensity":{"rpe":8}}]},
+             {"exercise_id":"chest_supported_row","name":"Chest-Supported Row","rest_s":90,"sets":[{"count":3,"reps":[8,10],"intensity":{"rpe":8}}]}]},
+           {"type":"straight","exercises":[{"exercise_id":"barbell_bench_press","name":"Barbell Bench Press","sets":[{"count":2,"reps":5,"intensity":{"rpe":8}}]}]}]}]}}
+        """#
+        let cardioOnly = kind == "cardio"
+        if kind == "superset", let payload = try? JSONDecoder().decode(JSONValue.self, from: Data(superset.utf8)) {
+            try? db.writer.write { db in
+                try PlanRecord(id: "demo-plan", kind: "plan", source: "import", receivedAt: .now, status: "inbox", payload: payload).save(db)
+            }
+            reload()
+            return
+        }
         let cardio = #"""
         {"plan_id":"demo-plan","plan":{"based_on_snapshot_id":"demo","rationale":"Conditioning day.",
          "sessions":[{"ref":"A","name":"Engine","estimated_minutes":50,"blocks":[
