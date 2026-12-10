@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#000000"/><g transform="translate(12,-12) translate(512 512) scale(0.92) translate(-512 -512)" fill="none">
+<circle cx="512" cy="512" r="322" stroke="#C8F25A" stroke-width="116" stroke-dasharray="1787 236" transform="rotate(-24 512 512)"/>
+<circle cx="512" cy="512" r="200" stroke="#C8F25A" stroke-width="40" stroke-dasharray="1110 147" transform="rotate(-24 512 512)"/>
+<circle cx="512" cy="512" r="64" stroke="#C8F25A" stroke-width="56"/></g></svg>
