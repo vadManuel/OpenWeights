@@ -671,7 +671,7 @@ struct GuidedSettingsSection: View {
             Toggle(isOn: $flash) { labeled("Flash screen with cues", "For when you can't hear or feel them") }
         } header: { Text("Guided workout") } footer: {
             if voice && !CuePlayer.hasNaturalVoice {
-                Text("For a more natural voice, download an Enhanced or Premium one in Settings › Accessibility › Spoken Content › Voices.")
+                Text("For a more natural voice, download an Enhanced or Premium one in Settings › Accessibility › Read & Speak › Voices.")
             } else {
                 Text("Music keeps playing and dips under each cue.")
             }
@@ -711,7 +711,7 @@ struct VoicePicker: View {
                     }
                 }
             } footer: {
-                Text("Tap a voice to hear it. More voices: Settings › Accessibility › Spoken Content › Voices.")
+                Text("Tap a voice to hear it. More voices: Settings › Accessibility › Read & Speak › Voices.")
             }
         }
         .navigationTitle("Voice")
