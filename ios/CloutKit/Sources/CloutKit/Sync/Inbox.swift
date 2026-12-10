@@ -1,0 +1,194 @@
+import Compression
+import Foundation
+import GRDB
+
+/// A gym change from the assistant (docs/plan-schema.md → Gyms). Mirrors `GymChange` in
+/// server/src/plan.ts, and `apply` mirrors server/src/gyms.ts so both sides agree.
+public struct GymChange: Codable, Sendable, Equatable {
+    public var id: String?
+    public var preset: String?
+    public var name: String?
+    public var items: [String]?
+    public var add_items: [String]?
+    public var remove_items: [String]?
+    public var weights: AvailableWeights?
+    public var notes: String?
+    public var temporary_until: String?
+    public var make_default: Bool?
+    public var set_days: [String]?
+    public var archive: Bool?
+}
+
+/// Everything the assistant can send the phone, via the outbox or an import link.
+public struct InboxItem: Sendable {
+    public enum Kind: Sendable {
+        case plan(id: String, payload: JSONValue)
+        case program(id: String, payload: JSONValue)
+        case gym(gymId: String, created: Bool, change: GymChange)
+        case cancel(planId: String)
+    }
+    public var id: String // outbox item id, or a generated one for imports
+    public var kind: Kind
+}
+
+public enum InboxError: Error, Equatable {
+    case gym(String)
+    case badImportLink
+}
+
+public struct InboxApplier: Sendable {
+    public var catalog: Catalog = .shared
+    public init() {}
+
+    /// Applies items in order inside one transaction. Already-applied ids are skipped.
+    /// Returns the ids handled (applied now or before), which are safe to acknowledge.
+    @discardableResult
+    public func apply(_ items: [InboxItem], source: String, to db: AppDatabase, now: Date = .now) throws -> [String] {
+        try db.writer.write { db in
+            var handled: [String] = []
+            for item in items {
+                if try AppliedItem.exists(db, key: item.id) { handled.append(item.id); continue }
+                try apply(item, source: source, db, now: now)
+                try AppliedItem(id: item.id, kind: "\(item.kind)".components(separatedBy: "(").first ?? "item", appliedAt: now).insert(db)
+                handled.append(item.id)
+            }
+            return handled
+        }
+    }
+
+    func apply(_ item: InboxItem, source: String, _ db: Database, now: Date) throws {
+        switch item.kind {
+        case let .plan(id, payload):
+            try PlanRecord(id: id, kind: "plan", source: source, receivedAt: now, status: "inbox", payload: payload).save(db)
+            if case .array(let ids) = payload["plan"]?["supersedes"] ?? .null {
+                for case .string(let old) in ids {
+                    try db.execute(sql: "UPDATE plan SET status = 'replaced' WHERE id = ? AND status IN ('inbox', 'scheduled')", arguments: [old])
+                }
+            }
+        case let .program(id, payload):
+            try PlanRecord(id: id, kind: "program", source: source, receivedAt: now, status: "inbox", payload: payload).save(db)
+        case let .gym(gymId, created, change):
+            try applyGym(change, gymId: gymId, created: created, db, now: now)
+        case let .cancel(planId):
+            try db.execute(sql: "UPDATE plan SET status = 'cancelled' WHERE id = ? AND status IN ('inbox', 'scheduled')", arguments: [planId])
+        }
+    }
+
+    func applyGym(_ change: GymChange, gymId: String, created: Bool, _ db: Database, now: Date) throws {
+        let units = try AppDatabase.setting(db, .units, as: Units.self) ?? .metric
+        var settings = try AppDatabase.setting(db, .gymSettings, as: GymSettings.self)
+        var gym: Gym
+        if let existing = try Gym.fetchOne(db, key: gymId) {
+            gym = existing
+            if let name = change.name { gym.name = name }
+        } else {
+            guard created, let name = change.name else { throw InboxError.gym("unknown gym \(gymId)") }
+            gym = Gym(id: gymId, name: name, items: [])
+            if let preset = change.preset {
+                guard let p = catalog.presets.first(where: { $0.id == preset }) else { throw InboxError.gym("unknown preset \(preset)") }
+                gym.items = p.items
+                gym.notes = p.notes
+                gym.weights = p.default_weights?[units.load.rawValue]
+            }
+        }
+        if let items = change.items { gym.items = Array(NSOrderedSet(array: items)) as! [String] }
+        if let add = change.add_items { gym.items += add.filter { !gym.items.contains($0) } }
+        if let remove = change.remove_items { gym.items.removeAll { remove.contains($0) } }
+        if let w = change.weights { gym.weights = Self.merge(gym.weights, w) }
+        if let notes = change.notes { gym.notes = notes }
+        if let until = change.temporary_until { gym.temporaryUntil = until }
+        gym.updatedBy = "assistant"
+        gym.updatedAt = now
+
+        if settings == nil { settings = GymSettings(default_gym_id: gym.id, by_day: [:]) }
+        if change.make_default == true { settings!.default_gym_id = gym.id }
+        for day in change.set_days ?? [] { settings!.by_day[day] = gym.id }
+        if change.archive == true {
+            guard settings!.default_gym_id != gym.id else { throw InboxError.gym("can't archive the default gym") }
+            gym.archivedAt = now
+            settings!.by_day = settings!.by_day.filter { $0.value != gym.id }
+        }
+        try gym.save(db)
+        try AppDatabase.setSetting(db, .gymSettings, settings!)
+    }
+
+    static func merge(_ a: AvailableWeights?, _ b: AvailableWeights) -> AvailableWeights {
+        var out = a ?? AvailableWeights()
+        if let v = b.dumbbells { out.dumbbells = v }
+        if let v = b.kettlebells { out.kettlebells = v }
+        if let v = b.barbell { out.barbell = v }
+        if let v = b.plates { out.plates = v }
+        if let v = b.machine_step { out.machine_step = v }
+        if let v = b.machine_max { out.machine_max = v }
+        return out
+    }
+}
+
+// MARK: - Import links
+
+/// `https://<domain>/import#v1.<base64url(deflate-raw(JSON))>`, made by `prepare_import`.
+public enum ImportLink {
+    public struct Payload: Decodable, Sendable {
+        public var created_at: String?
+        public var gyms: [GymChange]?
+        public var plan: JSONValue?
+        public var program: JSONValue?
+    }
+
+    public static func decode(_ url: URL) throws -> Payload {
+        guard let fragment = url.fragment, fragment.hasPrefix("v1."),
+              let compressed = Base64URL.decode(String(fragment.dropFirst(3))),
+              let json = inflate(compressed)
+        else { throw InboxError.badImportLink }
+        return try JSONDecoder().decode(Payload.self, from: json)
+    }
+
+    /// Turns a decoded link into inbox items. "new:" gym ids become real ids, and plan
+    /// sessions that referred to them are rewritten to match.
+    public static func items(_ p: Payload, now: Date = .now) -> [InboxItem] {
+        var items: [InboxItem] = []
+        var idMap: [String: String] = [:]
+        for change in p.gyms ?? [] {
+            var c = change
+            let isNew = c.id == nil || c.id!.hasPrefix("new:")
+            let gymId = isNew ? ULID.make(now) : c.id!
+            if let old = c.id, isNew { idMap[old] = gymId }
+            c.id = isNew ? nil : gymId
+            items.append(.init(id: ULID.make(now), kind: .gym(gymId: gymId, created: isNew, change: c)))
+        }
+        if var plan = p.plan {
+            plan = rewriteGymIds(plan, idMap)
+            let id = ULID.make(now)
+            items.append(.init(id: ULID.make(now), kind: .plan(id: id, payload: .object(["plan_id": .string(id), "plan": plan]))))
+        }
+        if var program = p.program {
+            program = rewriteGymIds(program, idMap)
+            let id = ULID.make(now)
+            items.append(.init(id: ULID.make(now), kind: .program(id: id, payload: .object(["program_id": .string(id), "program": program]))))
+        }
+        return items
+    }
+
+    static func rewriteGymIds(_ v: JSONValue, _ map: [String: String]) -> JSONValue {
+        switch v {
+        case .object(var o):
+            if case .string(let id) = o["gym_id"] ?? .null, let new = map[id] { o["gym_id"] = .string(new) }
+            return .object(o.mapValues { rewriteGymIds($0, map) })
+        case .array(let a): return .array(a.map { rewriteGymIds($0, map) })
+        default: return v
+        }
+    }
+
+    /// Raw DEFLATE (RFC 1951), which is what Apple's COMPRESSION_ZLIB decodes.
+    static func inflate(_ data: Data, limit: Int = 1 << 20) -> Data? {
+        var out = Data(count: limit)
+        let n = out.withUnsafeMutableBytes { dst in
+            data.withUnsafeBytes { src in
+                compression_decode_buffer(dst.bindMemory(to: UInt8.self).baseAddress!, limit,
+                                          src.bindMemory(to: UInt8.self).baseAddress!, data.count, nil, COMPRESSION_ZLIB)
+            }
+        }
+        guard n > 0, n < limit else { return nil }
+        return out.prefix(n)
+    }
+}

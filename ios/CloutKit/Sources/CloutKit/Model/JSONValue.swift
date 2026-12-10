@@ -32,3 +32,18 @@ public enum JSONValue: Codable, Sendable, Equatable, Hashable {
         return nil
     }
 }
+
+import GRDB
+
+/// Stored as JSON text. Without this, GRDB would hand the decoder the raw column string,
+/// which `JSONValue` would happily (and wrongly) decode as `.string`.
+extension JSONValue: DatabaseValueConvertible {
+    public var databaseValue: DatabaseValue {
+        String(decoding: (try? JSONEncoder.clout.encode(self)) ?? Data("null".utf8), as: UTF8.self).databaseValue
+    }
+
+    public static func fromDatabaseValue(_ dbValue: DatabaseValue) -> JSONValue? {
+        guard let s = String.fromDatabaseValue(dbValue) else { return nil }
+        return try? JSONDecoder().decode(JSONValue.self, from: Data(s.utf8))
+    }
+}
