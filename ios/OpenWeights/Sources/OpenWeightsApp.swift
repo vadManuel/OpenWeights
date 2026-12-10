@@ -21,6 +21,8 @@ struct OpenWeightsApp: App {
                         await model.syncNow()
                         model.applyDebugLaunchArguments()
                     }
+                    #else
+                    .task { await model.syncNow() } // a cold launch may not report a phase change
                     #endif
                     .onChange(of: phase) { _, p in
                         model.sceneChanged(p)

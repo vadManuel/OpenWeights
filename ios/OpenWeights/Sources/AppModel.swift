@@ -47,6 +47,9 @@ final class AppModel {
     var flash: Color?
     /// Runs the guided clock, in the foreground and (with sound on) in the background.
     @ObservationIgnored var guideTicker: Task<Void, Never>?
+    /// The sync in progress. Its own task, so a caller going away (pull-to-refresh ends
+    /// whenever the screen redraws) never cancels the network requests halfway.
+    @ObservationIgnored private var syncTask: Task<Void, Never>?
 
     var onboarded: Bool { gymSettings != nil }
 
@@ -127,13 +130,23 @@ final class AppModel {
 
     // MARK: Sync
 
+    /// Syncs, or waits for the sync already running. Cancelling the caller only stops the waiting.
     func syncNow() async {
-        guard onboarded, account != nil, !syncing else { return }
+        guard onboarded, account != nil else { return }
+        if let running = syncTask { await running.value; return }
+        let task = Task { await runSync() }
+        syncTask = task
+        await task.value
+    }
+
+    private func runSync() async {
         syncing = true
-        defer { syncing = false }
+        defer { syncing = false; syncTask = nil }
         do {
             let report = try await sync.sync()
             message = report.applied > 0 ? "Received \(report.applied) update\(report.applied == 1 ? "" : "s") from your assistant" : nil
+        } catch is CancellationError {
+        } catch let error as URLError where error.code == .cancelled {
         } catch {
             message = "Sync failed: \(error.localizedDescription)"
         }
