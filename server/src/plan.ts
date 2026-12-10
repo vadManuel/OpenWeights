@@ -1,0 +1,328 @@
+/**
+ * Input schemas for plans, programs, and gym changes (docs/plan-schema.md).
+ *
+ * Structural rules live here, so the MCP SDK rejects malformed input with
+ * "message at path" errors the assistant can act on. Rules that need context
+ * (catalog, gyms, constraints, recovery) live in validate.ts.
+ */
+import { z } from "zod";
+import { CARDIO_MODALITIES, EQUIPMENT, MEASURES, MUSCLES, PATTERNS } from "./catalog";
+
+// Equipment and pattern ids are plain strings in the published schema (the full
+// lists would be repeated in every tool definition) and checked here instead.
+const EQUIPMENT_SET = new Set<string>(EQUIPMENT);
+const PATTERN_SET = new Set<string>(PATTERNS);
+const MEASURE_SET = new Set<string>(MEASURES);
+
+const Day = z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]);
+const EquipmentId = z.string().superRefine((v, ctx) => {
+  if (!EQUIPMENT_SET.has(v)) {
+    ctx.addIssue({ code: "custom", message: `unknown equipment "${v}". Valid ids: ${EQUIPMENT.join(", ")}` });
+  }
+});
+const MuscleGroup = z.enum(MUSCLES);
+const IsoDate = z.iso.date();
+const int = (min: number, max: number) => z.number().int().min(min).max(max);
+
+const defined = (o: Record<string, unknown>, keys: string[]) => keys.filter((k) => o[k] !== undefined);
+
+// ── Lifting ────────────────────────────────────────────────────────────────
+
+const LOAD_KEYS = ["rpe", "pct_e1rm", "pct_of_top", "load"];
+
+export const Intensity = z
+  .strictObject({
+    rpe: z.number().min(5).max(10).optional().describe("Target RPE, 5–10. Preferred."),
+    pct_e1rm: z.number().min(0.5).max(1).optional().describe("Fraction of estimated 1RM, e.g. 0.8."),
+    pct_of_top: z.number().min(0.5).max(1).optional().describe("Back-off sets: fraction of today's top set."),
+    load: z.number().min(-500).max(2000).optional().describe("Fixed load in the user's units. Only with progression: fixed."),
+    bodyweight: z.boolean().optional().describe("No external load. rpe optional."),
+    assisted: z.boolean().optional().describe("App picks the assistance. Needs rpe."),
+  })
+  .describe("Set exactly one of rpe, pct_e1rm, pct_of_top, load; bodyweight and assisted combine with rpe.")
+  .superRefine((v, ctx) => {
+    const set = defined(v, LOAD_KEYS);
+    if (set.length > 1 || (set.length === 0 && !v.bodyweight)) {
+      ctx.addIssue({
+        code: "custom",
+        message: `set exactly one of rpe, pct_e1rm, pct_of_top, load (got ${set.length ? set.join(" and ") : "none"})`,
+      });
+    }
+    if (v.assisted && v.rpe === undefined) ctx.addIssue({ code: "custom", message: "assisted needs rpe" });
+    if ((v.bodyweight || v.assisted) && set.some((k) => k !== "rpe")) {
+      ctx.addIssue({ code: "custom", message: "bodyweight/assisted combine only with rpe" });
+    }
+  });
+
+const Reps = z.union([
+  int(1, 50),
+  z
+    .tuple([int(1, 50), int(1, 50)])
+    .refine(([a, b]) => a <= b, "rep range must be [low, high]"),
+]);
+
+export const SetGroup = z
+  .strictObject({
+    count: int(1, 10).describe("Number of sets in this group."),
+    kind: z.enum(["working", "top", "backoff", "amrap", "drop"]).optional(),
+    reps: Reps.optional().describe("Reps, or a range [low, high]. Per side if per_side."),
+    time_s: int(5, 3600).optional().describe("For holds and timed work."),
+    distance_m: z.number().min(1).max(5000).optional().describe("For carries and sled work."),
+    intensity: Intensity,
+  })
+  .superRefine((v, ctx) => {
+    if (v.reps === undefined && v.time_s === undefined && v.distance_m === undefined) {
+      ctx.addIssue({ code: "custom", message: "set reps, time_s, or distance_m" });
+    }
+  });
+
+export const Prescription = z.strictObject({
+  exercise_id: z.string().min(1).describe("Exact id from search_exercises, or a custom:<slug> from new_exercises."),
+  name: z.string().min(1).max(80),
+  sets: z.array(SetGroup).min(1).max(6),
+  rest_s: int(0, 600).optional(),
+  alternates: z
+    .array(z.string())
+    .max(3)
+    .optional()
+    .describe("Pre-approved swaps, best first. The app uses one if the gym can't do the main exercise."),
+  tempo: z
+    .string()
+    .regex(/^[0-9X]-[0-9X]-[0-9X]-[0-9X]$/, 'tempo looks like "3-1-1-0"')
+    .optional(),
+  per_side: z.boolean().optional(),
+  progression: z.enum(["auto", "double", "fixed"]).optional(),
+  cue: z.string().max(140).optional(),
+});
+
+// ── Cardio ─────────────────────────────────────────────────────────────────
+
+const TARGET_KEYS = ["zone", "zone_range", "pace", "power_w", "rpe"];
+
+export const CardioTarget = z
+  .strictObject({
+    zone: int(1, 5).optional(),
+    zone_range: z.tuple([int(1, 5), int(1, 5)]).optional(),
+    pace: z
+      .string()
+      .regex(/^\d{1,2}:\d{2}\/(mi|km|500m|100m|100yd)$/, 'pace looks like "8:00/mi", "1:55/500m"')
+      .optional(),
+    power_w: z.number().min(20).max(1500).optional(),
+    rpe: z.number().min(1).max(10).optional(),
+  })
+  .describe("Set exactly one of zone, zone_range, pace, power_w, rpe.")
+  .superRefine((v, ctx) => {
+    const set = defined(v, TARGET_KEYS);
+    if (set.length !== 1) {
+      ctx.addIssue({
+        code: "custom",
+        message: `set exactly one of zone, zone_range, pace, power_w, rpe (got ${set.length ? set.join(" and ") : "none"})`,
+      });
+    }
+  });
+
+const segmentFields = {
+  duration_s: int(10, 6 * 3600).optional(),
+  distance: z
+    .number()
+    .positive()
+    .max(200_000)
+    .optional()
+    .describe("In the user's distance unit; meters for row/ski; the swim unit for swims."),
+  target: CardioTarget.optional(),
+};
+const SEGMENT_KINDS = ["warmup", "steady", "work", "recover", "cooldown"] as const;
+
+export const PlainSegment = z
+  .strictObject({ kind: z.enum(SEGMENT_KINDS), ...segmentFields })
+  .superRefine((v, ctx) => {
+    if (v.duration_s === undefined && v.distance === undefined) {
+      ctx.addIssue({ code: "custom", message: "set duration_s or distance" });
+    }
+  });
+
+export const Segment = z
+  .strictObject({
+    kind: z.enum([...SEGMENT_KINDS, "repeat"]),
+    ...segmentFields,
+    times: int(2, 30).optional().describe("repeat only."),
+    segments: z.array(PlainSegment).min(1).max(6).optional().describe("repeat only: the segments to repeat."),
+  })
+  .superRefine((v, ctx) => {
+    if (v.kind === "repeat") {
+      if (v.times === undefined || !v.segments?.length) {
+        ctx.addIssue({ code: "custom", message: "repeat needs times and segments" });
+      }
+    } else {
+      if (v.times !== undefined || v.segments !== undefined) {
+        ctx.addIssue({ code: "custom", message: "times and segments are only for kind: repeat" });
+      }
+      if (v.duration_s === undefined && v.distance === undefined) {
+        ctx.addIssue({ code: "custom", message: "set duration_s or distance" });
+      }
+    }
+  });
+
+// ── Blocks and sessions ────────────────────────────────────────────────────
+
+const BLOCK_RULES: Record<string, [number, number]> = { straight: [1, 1], superset: [2, 4], circuit: [1, 10] };
+
+/** One flat block shape: which fields apply depends on `type`. */
+export const Block = z
+  .strictObject({
+    type: z.enum(["straight", "superset", "circuit", "cardio"]).describe(
+      "straight: 1 exercise, all sets. superset: 2–4 exercises alternated. circuit: rounds/amrap/emom. cardio: segments.",
+    ),
+    phase: z.enum(["warmup", "main", "cooldown"]).optional().describe("Default main."),
+    exercises: z.array(Prescription).max(10).optional().describe("straight, superset, circuit."),
+    rest_between_s: int(0, 300).optional().describe("superset: rest between exercises in a round."),
+    format: z.enum(["rounds", "amrap", "emom"]).optional().describe("circuit only."),
+    rounds: int(1, 20).optional(),
+    time_cap_s: int(60, 3600).optional().describe("circuit amrap/emom."),
+    rest_between_rounds_s: int(0, 600).optional(),
+    modality: z.enum(CARDIO_MODALITIES).optional().describe("cardio only."),
+    indoor: z.boolean().optional(),
+    segments: z.array(Segment).max(30).optional().describe("cardio only."),
+  })
+  .superRefine((b, ctx) => {
+    const issue = (message: string) => ctx.addIssue({ code: "custom", message });
+    if (b.type === "cardio") {
+      if (!b.modality || !b.segments?.length) issue("cardio blocks need modality and segments");
+      if (b.exercises) issue("cardio blocks don't take exercises");
+      return;
+    }
+    const [min, max] = BLOCK_RULES[b.type]!;
+    const n = b.exercises?.length ?? 0;
+    if (n < min || n > max) issue(`${b.type} blocks take ${min === max ? min : `${min}–${max}`} exercise${max > 1 ? "s" : ""} (got ${n})`);
+    if (b.segments || b.modality) issue("segments and modality are for cardio blocks");
+    if (b.type === "circuit") {
+      if (!b.format) issue("circuit blocks need format");
+      else if (b.format === "rounds" && b.rounds === undefined) issue("format rounds needs rounds");
+      else if (b.format !== "rounds" && b.time_cap_s === undefined) issue(`format ${b.format} needs time_cap_s`);
+    } else if (b.format || b.rounds || b.time_cap_s) {
+      issue("format, rounds, and time_cap_s are for circuit blocks");
+    }
+  });
+export type Block = z.infer<typeof Block>;
+
+export const SessionPlan = z.strictObject({
+  ref: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/, 'ref is a short id like "A"'),
+  name: z.string().min(1).max(80),
+  date: IsoDate.optional().describe("Suggested date (YYYY-MM-DD). The user can move it."),
+  gym_id: z.string().optional().describe("Gym id. Default: gyms.by_day for the date, else the default gym."),
+  estimated_minutes: int(5, 240),
+  intent: z.string().max(1000).optional().describe("Coach note shown at the start, ≤ 280 chars."),
+  warmup: z.enum(["auto", "none"]).optional().describe("auto: the app ramps up to the first heavy lift. Add phase: warmup blocks for anything more."),
+  blocks: z.array(Block).min(1).max(16),
+});
+export type SessionPlan = z.infer<typeof SessionPlan>;
+
+export const NewExercise = z.strictObject({
+  id: z.string().regex(/^custom:[a-z0-9_]{2,60}$/, 'new exercise ids look like "custom:half_kneeling_cable_press"'),
+  name: z.string().min(1).max(80),
+  pattern: z.string().refine((v) => PATTERN_SET.has(v), { message: `unknown pattern. Valid: ${PATTERNS.join(", ")}` }),
+  measure: z.string().refine((v) => MEASURE_SET.has(v), { message: `unknown measure. Valid: ${MEASURES.join(", ")}` }),
+  primary_muscles: z.array(MuscleGroup).min(1).max(4),
+  secondary_muscles: z.array(MuscleGroup).max(6).optional(),
+  equipment: z.array(EquipmentId).max(6),
+  equipment_alternatives: z.array(z.array(EquipmentId).max(6)).max(4).optional(),
+  instructions: z.string().min(1).max(1200),
+});
+export type NewExercise = z.infer<typeof NewExercise>;
+
+const uniqueRefs = (sessions: { ref: string }[], ctx: z.RefinementCtx, field: string) => {
+  const seen = new Set<string>();
+  sessions.forEach((s, i) => {
+    if (seen.has(s.ref)) ctx.addIssue({ code: "custom", path: [field, i, "ref"], message: `duplicate ref "${s.ref}"` });
+    seen.add(s.ref);
+  });
+};
+
+export const WorkoutPlan = z
+  .strictObject({
+    schema_version: z.literal("1.0").optional(),
+    based_on_snapshot_id: z.string().min(1).describe("snapshot_id from get_training_context."),
+    program_id: z.string().optional().describe("Set when these sessions belong to the current program."),
+    supersedes: z.array(z.string()).max(10).optional().describe("plan_ids this replaces."),
+    rationale: z.string().min(1).max(3000).describe("Why this plan, ≤ 600 chars. Shown to the user."),
+    sessions: z.array(SessionPlan).min(1).max(7),
+    new_exercises: z.array(NewExercise).max(10).optional(),
+  })
+  .superRefine((v, ctx) => uniqueRefs(v.sessions, ctx, "sessions"));
+export type WorkoutPlan = z.infer<typeof WorkoutPlan>;
+
+export const ProgramPlan = z
+  .strictObject({
+    schema_version: z.literal("1.0").optional(),
+    based_on_snapshot_id: z.string().min(1),
+    replaces_program_id: z.string().optional(),
+    name: z.string().min(1).max(80),
+    intent: z.string().min(1).max(3000).describe("Goal, split, and how it progresses, ≤ 600 chars."),
+    start_date: IsoDate,
+    split: z.string().min(1).max(80),
+    days: z.array(Day).max(7).optional(),
+    templates: z.array(SessionPlan.omit({ date: true })).min(1).max(7),
+    rotation: z.array(z.string()).min(1).max(14).describe('Weekly order of template refs, e.g. ["A","B","C","D"].'),
+    weeks: z
+      .array(
+        z.strictObject({
+          week: int(1, 16),
+          phase: z.enum(["accumulation", "intensification", "realization", "deload", "test"]),
+          rpe_offset: z.number().min(-2).max(1).optional(),
+          volume_scale: z.number().min(0.4).max(1.3).optional(),
+          note: z.string().max(280).optional(),
+        }),
+      )
+      .min(1)
+      .max(16),
+    new_exercises: z.array(NewExercise).max(10).optional(),
+  })
+  .superRefine((v, ctx) => {
+    uniqueRefs(v.templates, ctx, "templates");
+    const refs = new Set(v.templates.map((t) => t.ref));
+    v.rotation.forEach((r, i) => {
+      if (!refs.has(r)) ctx.addIssue({ code: "custom", path: ["rotation", i], message: `"${r}" is not a template ref` });
+    });
+    v.weeks.forEach((w, i) => {
+      if (w.week !== i + 1) ctx.addIssue({ code: "custom", path: ["weeks", i, "week"], message: `weeks must be numbered 1, 2, 3… in order` });
+    });
+  });
+export type ProgramPlan = z.infer<typeof ProgramPlan>;
+
+// ── Gyms ───────────────────────────────────────────────────────────────────
+
+export const AvailableWeights = z.strictObject({
+  dumbbells: z
+    .union([
+      z.array(z.number().positive()).max(60),
+      z.strictObject({ min: z.number().positive(), max: z.number().positive(), step: z.number().positive() }),
+    ])
+    .optional(),
+  kettlebells: z.array(z.number().positive()).max(30).optional(),
+  barbell: z.number().positive().optional(),
+  plates: z.array(z.number().positive()).max(30).optional().describe("One per pair."),
+  machine_step: z.number().positive().optional(),
+  machine_max: z.number().positive().optional(),
+});
+
+export const GymChange = z
+  .strictObject({
+    id: z.string().optional().describe("Existing gym id to update. Omit to create (in prepare_import, use \"new:<slug>\")."),
+    preset: z.string().optional().describe("Create only: start from a preset id (commercial_gym, home_rack, hotel_gym, …)."),
+    name: z.string().min(1).max(60).optional(),
+    items: z.array(EquipmentId).max(45).optional().describe("Full replacement. Prefer add_items/remove_items."),
+    add_items: z.array(EquipmentId).max(45).optional(),
+    remove_items: z.array(EquipmentId).max(45).optional(),
+    weights: AvailableWeights.optional().describe("Merged field by field, in the user's units."),
+    notes: z.string().max(280).optional(),
+    temporary_until: IsoDate.optional(),
+    make_default: z.boolean().optional(),
+    set_days: z.array(Day).max(7).optional().describe("Make this the gym for these weekdays."),
+    archive: z.boolean().optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.items && (v.add_items || v.remove_items)) {
+      ctx.addIssue({ code: "custom", message: "use items, or add_items/remove_items, not both" });
+    }
+  });
+export type GymChange = z.infer<typeof GymChange>;

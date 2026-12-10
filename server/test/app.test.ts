@@ -93,8 +93,10 @@ describe("MCP", () => {
     const { client } = await setup();
     expect(client.getInstructions()).toContain("get_training_context");
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["get_exercise", "get_training_context", "search_exercises"]);
-    expect(tools.every((t) => t.annotations?.readOnlyHint)).toBe(true);
+    const readOnly = tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort();
+    expect(readOnly).toEqual(["get_exercise", "get_training_context", "list_plans", "prepare_import", "search_exercises"]);
+    const writes = tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name).sort();
+    expect(writes).toEqual(["cancel_plan", "save_gym", "save_program", "save_workout_plan"]);
   });
 
   it("returns the training context, limited by sections, with a staleness note when old", async () => {
@@ -163,5 +165,17 @@ describe("MCP", () => {
     expect((await app.fetch(`/mcp/${"a".repeat(63)}`, { method: "POST" })).status).toBe(404);
     const forged = token.slice(0, 22) + generateToken().slice(22);
     expect((await app.fetch(`/mcp/${forged}`, { method: "POST", body: "{}" })).status).toBe(404);
+  });
+});
+
+describe("plan docs", () => {
+  it("the plan example in docs/plan-schema.md passes the save_workout_plan schema", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { WorkoutPlan } = await import("../src/plan");
+    const md = readFileSync(new URL("../../docs/plan-schema.md", import.meta.url), "utf8");
+    const blocks = [...md.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => JSON.parse(m[1]!));
+    const plan = blocks.find((b) => b.sessions);
+    const r = WorkoutPlan.safeParse(plan);
+    expect(r.success, JSON.stringify(r.error?.issues)).toBe(true);
   });
 });

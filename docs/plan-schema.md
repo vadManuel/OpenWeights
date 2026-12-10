@@ -84,35 +84,34 @@ interface SessionPlan {
   gym_id?: string;                    // default: gyms.by_day for the date, else default_gym_id
   estimated_minutes: number;
   intent?: string;                    // ≤ 280 chars, coach note shown at start
-  warmup?: "auto" | "none" | Block[]; // auto = phone ramps up to the first heavy lift
-  blocks: Block[];                    // 1–12
-  cooldown?: Block[];
+  warmup?: "auto" | "none";          // auto = phone ramps up to the first heavy lift
+  blocks: Block[];                    // 1–16, in order; warm-up/cool-down blocks set phase
 }
 ```
 
 ### Blocks
 
+One flat shape for every block. `type` decides which fields apply, and the
+server checks the combination. Earlier drafts used a union of four block types,
+nested inside warm-up, main, and cool-down lists. Inlined into JSON Schema, that
+made the tool definitions about 3.5× larger (≈ 45k → 13k tokens across all tools).
+
 ```ts
-type Block = StraightBlock | SupersetBlock | CircuitBlock | CardioBlock;
-
-interface StraightBlock {             // one exercise, all sets, then move on
-  type: "straight";
-  exercise: Prescription;
-}
-
-interface SupersetBlock {             // alternate exercises set by set
-  type: "superset";
-  exercises: Prescription[];          // 2–4
-  rest_between_s?: number;            // between exercises inside a round, default 0
-}
-
-interface CircuitBlock {              // conditioning-style
-  type: "circuit";
-  format: "rounds" | "amrap" | "emom";
-  rounds?: number;                    // rounds
-  time_cap_s?: number;                // amrap, emom (required for these)
-  exercises: Prescription[];          // each with one SetGroup of count 1
+interface Block {
+  type: "straight" | "superset" | "circuit" | "cardio";
+  phase?: "warmup" | "main" | "cooldown"; // default main
+  // straight: exactly 1 exercise, all sets, then move on
+  // superset: 2–4 exercises, alternated set by set
+  // circuit:  1–10 exercises, each with one SetGroup of count 1
+  exercises?: Prescription[];
+  rest_between_s?: number;            // superset: between exercises in a round
+  format?: "rounds" | "amrap" | "emom"; // circuit (required)
+  rounds?: number;                    // circuit rounds (required for rounds)
+  time_cap_s?: number;                // circuit amrap/emom (required for these)
   rest_between_rounds_s?: number;
+  modality?: CardioModality;          // cardio (required)
+  indoor?: boolean;                   // cardio
+  segments?: Segment[];               // cardio (required)
 }
 ```
 
@@ -168,12 +167,7 @@ The assistant does nothing special.
 ### Cardio prescription
 
 ```ts
-interface CardioBlock {
-  type: "cardio";
-  modality: CardioModality;           // from snapshot schema
-  indoor?: boolean;
-  segments: Segment[];
-}
+// A cardio block is a Block with type "cardio", modality, and segments.
 
 // One flat segment type, no recursion. A `repeat` segment holds plain segments
 // in `segments`; its own duration/distance/target are ignored.
@@ -206,7 +200,7 @@ handles this later.
 interface NewExercise {
   id: string;                         // "custom:landmine_press_half_kneeling"
   name: string;
-  pattern: PatternId;                 // catalog/vocab.json
+  pattern: PatternId;                 // catalog/vocab.json (string in the tool schema, checked by the server)
   measure: Measure;                   // load_reps | bodyweight | reps | time | load_distance
   primary_muscles: MuscleGroup[];
   secondary_muscles?: MuscleGroup[];
@@ -418,14 +412,14 @@ plan tiers, mobile) before release.
       "intent": "Week 4 of accumulation. Top set should feel like 2 reps left.",
       "warmup": "auto",
       "blocks": [
-        { "type": "straight", "exercise": {
+        { "type": "straight", "exercises": [{
             "exercise_id": "incline_dumbbell_press", "name": "Incline Dumbbell Press",
             "sets": [
               { "count": 1, "kind": "top", "reps": 6, "intensity": { "rpe": 8 } },
               { "count": 3, "kind": "backoff", "reps": 8, "intensity": { "pct_of_top": 0.88 } }
             ],
             "rest_s": 150, "alternates": ["barbell_bench_press"],
-            "progression": "double", "cue": "Elbows ~45°, stop if shoulder pinches" } },
+            "progression": "double", "cue": "Elbows ~45°, stop if shoulder pinches" }] },
         { "type": "superset", "exercises": [
             { "exercise_id": "chest_supported_row", "name": "Chest-Supported Row",
               "sets": [{ "count": 3, "reps": [8, 10], "intensity": { "rpe": 8 } }],
@@ -434,11 +428,11 @@ plan tiers, mobile) before release.
               "sets": [{ "count": 3, "reps": [12, 15], "intensity": { "rpe": 9 } }],
               "rest_s": 60 }
           ] },
-        { "type": "straight", "exercise": {
+        { "type": "straight", "exercises": [{
             "exercise_id": "pull_up", "name": "Pull-Up",
             "sets": [{ "count": 3, "reps": [5, 8], "intensity": { "bodyweight": true, "rpe": 8 } }],
-            "rest_s": 120 } },
-        { "type": "cardio", "modality": "row", "indoor": true, "segments": [
+            "rest_s": 120 }] },
+        { "type": "cardio", "phase": "cooldown", "modality": "row", "indoor": true, "segments": [
             { "kind": "steady", "duration_s": 900, "target": { "zone": 2 } }
           ] }
       ]

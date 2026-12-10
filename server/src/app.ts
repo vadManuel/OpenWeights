@@ -8,6 +8,8 @@ import type { Store } from "./store";
 export interface AppEnv {
   store: Store;
   now?: () => Date;
+  /** Where import links point (a Universal Link domain). Default: <origin>/import. */
+  importBase?: string;
 }
 
 const MAX_SNAPSHOT_BYTES = 512 * 1024;
@@ -48,6 +50,12 @@ export async function handle(request: Request, env: AppEnv): Promise<Response> {
     return json({ name: SERVER_NAME, version: SERVER_VERSION });
   }
 
+  // Import links land here when the app isn't installed. The plan stays in the URL
+  // fragment, which the browser never sends, so this page never sees it.
+  if (path === "/import" && request.method === "GET") {
+    return new Response(IMPORT_PAGE, { headers: { "content-type": "text/html; charset=utf-8" } });
+  }
+
   // MCP endpoint. The token is in the path because connector URLs can't carry headers.
   const mcp = path.match(/^\/mcp\/([A-Za-z0-9_-]{64})\/?$/);
   if (mcp) {
@@ -57,7 +65,8 @@ export async function handle(request: Request, env: AppEnv): Promise<Response> {
       // Stateless server: no standalone SSE stream and no sessions to delete.
       return new Response(null, { status: 405, headers: { allow: "POST" } });
     }
-    const server = buildMcpServer({ account: auth.account, store: env.store, now });
+    const importBase = env.importBase ?? `${url.origin}/import`;
+    const server = buildMcpServer({ account: auth.account, store: env.store, now, importBase });
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
@@ -128,6 +137,15 @@ export async function handle(request: Request, env: AppEnv): Promise<Response> {
 
   return notFound();
 }
+
+const IMPORT_PAGE = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Open in Clout</title>
+<style>body{font:17px/1.5 -apple-system,system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:#1c1c1e}
+@media(prefers-color-scheme:dark){body{background:#000;color:#f2f2f7}}</style></head>
+<body><h1>Open this in Clout</h1>
+<p>This link holds a workout from your assistant. Open it on the iPhone where Clout is installed to review and save it.</p>
+<p>Nothing in the link is sent to this server.</p></body></html>`;
 
 function safeJson(s: string): unknown {
   try {

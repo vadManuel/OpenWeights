@@ -22,6 +22,7 @@ export interface Exercise {
 }
 
 interface Vocab {
+  cardio_modalities: { id: string }[];
   muscle_groups: { id: string }[];
   equipment: { id: string; satisfies?: string[] }[];
   patterns: { id: string }[];
@@ -39,6 +40,7 @@ export const MUSCLES = vocab.muscle_groups.map((m) => m.id) as [string, ...strin
 export const PATTERNS = vocab.patterns.map((p) => p.id) as [string, ...string[]];
 export const MEASURES = vocab.measures.map((m) => m.id) as [string, ...string[]];
 export const EQUIPMENT = vocab.equipment.map((e) => e.id) as [string, ...string[]];
+export const CARDIO_MODALITIES = vocab.cardio_modalities.map((m) => m.id) as [string, ...string[]];
 export const CATALOG_VERSION = catalog.version;
 
 const byId = new Map(catalog.exercises.map((e) => [e.id, e]));

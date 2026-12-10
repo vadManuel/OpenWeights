@@ -1,0 +1,243 @@
+import { type Exercise, canDo, getExercise } from "./catalog";
+import type { Block, NewExercise, ProgramPlan, SessionPlan, WorkoutPlan } from "./plan";
+import { type Gym, type Gyms, type Snapshot, gymEquipment, resolveGym } from "./snapshot";
+
+export interface Issue {
+  path: string;
+  message: string;
+}
+
+export interface ValidationResult {
+  errors: Issue[];
+  warnings: Issue[];
+}
+
+export interface ValidationState {
+  snapshot: Snapshot;
+  gyms: Gyms; // stored gyms with pending changes applied
+  custom: Exercise[]; // the user's custom exercises
+  today: string; // YYYY-MM-DD
+}
+
+interface Constraint {
+  kind?: string;
+  description?: string;
+  muscles?: string[];
+  exercise_ids?: string[];
+  severity?: string;
+  since?: string;
+  until?: string;
+}
+
+export function formatIssues(issues: Issue[]): string {
+  return issues.map((i) => `- ${i.path ? `${i.path}: ` : ""}${i.message}`).join("\n");
+}
+
+const LIMITS = { rationale: 600, intent: 280, newExerciseInstructions: 600 };
+
+/** Truncates long free text in place and reports it, instead of rejecting the plan. */
+function truncate(obj: Record<string, unknown>, key: string, max: number, path: string, warnings: Issue[]) {
+  const v = obj[key];
+  if (typeof v === "string" && v.length > max) {
+    obj[key] = v.slice(0, max - 1).trimEnd() + "…";
+    warnings.push({ path, message: `shortened to ${max} characters` });
+  }
+}
+
+function newExercisesToCatalog(list: NewExercise[] | undefined): Exercise[] {
+  return (list ?? []).map((n) => ({
+    ...n,
+    aliases: [],
+    staple: false,
+    category: "strength",
+    secondary_muscles: n.secondary_muscles ?? [],
+    equipment_alternatives: n.equipment_alternatives ?? [],
+    instructions: n.instructions,
+    custom: true,
+  }));
+}
+
+function* prescriptions(blocks: Block[], base: string) {
+  for (const [i, b] of blocks.entries()) {
+    for (const [j, p] of (b.exercises ?? []).entries()) yield { p, path: `${base}[${i}].exercises[${j}]` };
+  }
+}
+
+function activeConstraints(snapshot: Snapshot, date: string): Constraint[] {
+  const list = (snapshot.constraints as Constraint[] | undefined) ?? [];
+  return list.filter((c) => (!c.since || c.since <= date) && (!c.until || c.until >= date));
+}
+
+function checkSession(
+  s: Omit<SessionPlan, "date"> & { date?: string },
+  sp: string,
+  state: ValidationState,
+  extra: Exercise[],
+  out: ValidationResult,
+  isFirst: boolean,
+) {
+  const date = s.date ?? state.today;
+  let gym: Gym | undefined;
+  if (s.gym_id) {
+    gym = state.gyms.gyms.find((g) => g.id === s.gym_id);
+    if (!gym) {
+      const ids = state.gyms.gyms.map((g) => `${g.id} (${g.name})`).join(", ");
+      out.errors.push({ path: `${sp}.gym_id`, message: `unknown gym "${s.gym_id}". The user's gyms are: ${ids}` });
+      return;
+    }
+  } else {
+    gym = resolveGym(state.gyms, undefined, s.date);
+  }
+  const gymName = gym?.name ?? "bodyweight only";
+  const owned = gymEquipment(gym);
+  const custom = [...extra, ...state.custom];
+  const constraints = activeConstraints(state.snapshot, date);
+  const setsByMuscle = new Map<string, number>();
+
+  truncate(s as Record<string, unknown>, "intent", LIMITS.intent, `${sp}.intent`, out.warnings);
+
+  {
+    for (const { p, path } of prescriptions(s.blocks, `${sp}.blocks`)) {
+      const ex = getExercise(p.exercise_id, custom);
+      if (!ex) {
+        out.errors.push({
+          path: `${path}.exercise_id`,
+          message: `unknown exercise "${p.exercise_id}". Use an id from search_exercises, or define it in new_exercises.`,
+        });
+        continue;
+      }
+      const alternates: Exercise[] = [];
+      for (const [k, id] of (p.alternates ?? []).entries()) {
+        const alt = getExercise(id, custom);
+        if (alt) alternates.push(alt);
+        else out.errors.push({ path: `${path}.alternates[${k}]`, message: `unknown exercise "${id}"` });
+      }
+
+      // Sets must match how the exercise is measured.
+      let hasTop = false;
+      for (const [k, g] of p.sets.entries()) {
+        const gp = `${path}.sets[${k}]`;
+        if (ex.measure === "time" && g.time_s === undefined) {
+          out.errors.push({ path: gp, message: `${ex.name} is measured in time: set time_s` });
+        } else if (ex.measure === "load_distance" && g.distance_m === undefined) {
+          out.errors.push({ path: gp, message: `${ex.name} is measured by distance: set distance_m` });
+        } else if (["load_reps", "bodyweight", "reps"].includes(ex.measure) && g.reps === undefined) {
+          out.errors.push({ path: gp, message: `${ex.name} is measured in reps: set reps` });
+        }
+        if (g.intensity.pct_e1rm !== undefined && ex.measure !== "load_reps") {
+          out.errors.push({ path: `${gp}.intensity`, message: `pct_e1rm only works for loaded exercises; use rpe for ${ex.name}` });
+        }
+        if (g.intensity.pct_of_top !== undefined && !hasTop) {
+          out.errors.push({ path: `${gp}.intensity`, message: `pct_of_top needs an earlier set group with kind "top"` });
+        }
+        if (g.kind === "top") hasTop = true;
+        if (k === 0 || g.kind !== "drop") {
+          for (const m of ex.primary_muscles) setsByMuscle.set(m, (setsByMuscle.get(m) ?? 0) + g.count);
+        }
+      }
+      if (p.progression === "fixed" && !p.sets.every((g) => g.intensity.load !== undefined || g.intensity.bodyweight)) {
+        out.warnings.push({ path: `${path}.progression`, message: "progression fixed is meant for sets with a fixed load" });
+      }
+
+      // The gym must be able to do it, or one of the alternates.
+      if (!canDo(ex, owned)) {
+        const fit = alternates.find((a) => canDo(a, owned));
+        const missing = ex.equipment.filter((i) => !owned.has(i));
+        if (fit) {
+          out.warnings.push({
+            path: `${path}.exercise_id`,
+            message: `${gymName} has no ${missing.join(", ")}; the app will use the alternate ${fit.name}`,
+          });
+        } else {
+          out.errors.push({
+            path: `${path}.exercise_id`,
+            message: `${gymName} can't do ${ex.name} (needs ${missing.join(", ")}). Pick an exercise from search_exercises with gym_id "${gym?.id ?? ""}", or add an alternate the gym can do.`,
+          });
+        }
+      }
+
+      // Constraints: injuries and avoid lists.
+      for (const c of constraints) {
+        const byId = c.exercise_ids?.includes(ex.id) ?? false;
+        const byMuscle = (c.muscles ?? []).some((m) => ex.primary_muscles.includes(m));
+        if (!byId && !byMuscle) continue;
+        const label = c.description ? `"${c.description}"` : `${c.kind} constraint`;
+        const blocking =
+          (byId && (c.kind === "avoid_exercise" || c.kind === "avoid_movement" || c.kind === "injury")) ||
+          (c.kind === "injury" && c.severity === "severe");
+        const issue = { path: `${path}.exercise_id`, message: `${ex.name} conflicts with ${label}` };
+        if (blocking) out.errors.push({ ...issue, message: `${issue.message}. Choose a different exercise.` });
+        else out.warnings.push({ ...issue, message: `${issue.message}. Keep it conservative and tell the user why it's included.` });
+      }
+    }
+  }
+
+  // Recovery: only meaningful for the next session.
+  if (isFirst) {
+    const recovery = (state.snapshot.recovery as { muscle: string; recovery_pct: number }[] | undefined) ?? [];
+    for (const r of recovery) {
+      const sets = setsByMuscle.get(r.muscle) ?? 0;
+      if (r.recovery_pct < 40 && sets >= 3) {
+        out.warnings.push({
+          path: sp,
+          message: `${sets} hard sets for ${r.muscle}, which is only ${r.recovery_pct}% recovered`,
+        });
+      }
+    }
+  }
+
+  const target = (state.snapshot.schedule as { session_minutes?: number } | undefined)?.session_minutes;
+  if (target && s.estimated_minutes > target * 1.25) {
+    out.warnings.push({
+      path: `${sp}.estimated_minutes`,
+      message: `${s.estimated_minutes} min is well over the user's usual ${target} min`,
+    });
+  }
+}
+
+function checkCommon(
+  based_on: string,
+  newExercises: NewExercise[] | undefined,
+  state: ValidationState,
+  out: ValidationResult,
+): Exercise[] {
+  if (based_on !== state.snapshot.snapshot_id) {
+    out.warnings.push({
+      path: "based_on_snapshot_id",
+      message: `the latest data is ${state.snapshot.snapshot_id} (as of ${state.snapshot.as_of}); call get_training_context again if recent training matters`,
+    });
+  }
+  for (const [i, n] of (newExercises ?? []).entries()) {
+    if (getExercise(n.id, state.custom)) {
+      out.errors.push({ path: `new_exercises[${i}].id`, message: `"${n.id}" already exists; use it directly` });
+    }
+    truncate(n as Record<string, unknown>, "instructions", LIMITS.newExerciseInstructions, `new_exercises[${i}].instructions`, out.warnings);
+  }
+  return newExercisesToCatalog(newExercises);
+}
+
+/** Validates (and lightly normalizes, in place) a workout plan. */
+export function validatePlan(plan: WorkoutPlan, state: ValidationState): ValidationResult {
+  const out: ValidationResult = { errors: [], warnings: [] };
+  truncate(plan as Record<string, unknown>, "rationale", LIMITS.rationale, "rationale", out.warnings);
+  const extra = checkCommon(plan.based_on_snapshot_id, plan.new_exercises, state, out);
+  const order = plan.sessions
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => (a.s.date ?? "9999").localeCompare(b.s.date ?? "9999") || a.i - b.i);
+  for (const { s, i } of order) {
+    checkSession(s, `sessions[${i}]`, state, extra, out, i === order[0]!.i);
+  }
+  return out;
+}
+
+/** Validates (and lightly normalizes, in place) a multi-week program. */
+export function validateProgram(program: ProgramPlan, state: ValidationState): ValidationResult {
+  const out: ValidationResult = { errors: [], warnings: [] };
+  truncate(program as Record<string, unknown>, "intent", LIMITS.rationale, "intent", out.warnings);
+  const extra = checkCommon(program.based_on_snapshot_id, program.new_exercises, state, out);
+  program.templates.forEach((t, i) => checkSession(t, `templates[${i}]`, state, extra, out, false));
+  if (program.days && program.days.length !== program.rotation.length) {
+    out.warnings.push({ path: "days", message: `${program.days.length} days but ${program.rotation.length} sessions in the rotation` });
+  }
+  return out;
+}
