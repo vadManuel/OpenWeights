@@ -1,12 +1,12 @@
 {
- "version": 1,
+ "version": 2,
  "vocab_version": 1,
  "source": {
   "name": "free-exercise-db",
   "commit": "1932bd844ae839ec2d9bcdc95be43f49636ee0d4",
   "license": "Unlicense"
  },
- "count": 881,
+ "count": 900,
  "exercises": [
   {
    "id": "ab_wheel_rollout",
@@ -7666,6 +7666,37 @@
    }
   },
   {
+   "aliases": [
+    "bicycle crunches",
+    "bicycle kicks"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "bicycle_crunch",
+   "name": "Bicycle Crunch",
+   "category": "strength",
+   "pattern": "core_rotation",
+   "measure": "reps",
+   "mechanic": "compound",
+   "level": "beginner",
+   "unilateral": false,
+   "primary_muscles": [
+    "abs",
+    "obliques"
+   ],
+   "secondary_muscles": [],
+   "equipment": [],
+   "instructions": [
+    "Lie on your back with your hands lightly behind your head and your legs raised, knees bent.",
+    "Bring one elbow toward the opposite knee while extending the other leg out straight.",
+    "Switch sides in a steady pedaling motion, keeping your lower back pressed to the floor."
+   ]
+  },
+  {
    "id": "board_press",
    "name": "Board Press",
    "aliases": [],
@@ -8293,6 +8324,41 @@
     "name": "free-exercise-db",
     "id": "Cable_Chest_Press"
    }
+  },
+  {
+   "aliases": [
+    "kneeling cable crossover pulldown",
+    "cable crossover pulldown"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "cable_crossover_lat_pulldown",
+   "name": "Cable Crossover Lat Pulldown",
+   "category": "strength",
+   "pattern": "vertical_pull",
+   "measure": "load_reps",
+   "mechanic": "compound",
+   "level": "intermediate",
+   "unilateral": false,
+   "primary_muscles": [
+    "lats"
+   ],
+   "secondary_muscles": [
+    "upper_back",
+    "biceps"
+   ],
+   "equipment": [
+    "cable_machine"
+   ],
+   "instructions": [
+    "Set both pulleys high and kneel between them, holding the left handle in your right hand and the right handle in your left (or each on its own side).",
+    "Pull your elbows down and in to your sides, squeezing your lats.",
+    "Let your arms rise back up under control."
+   ]
   },
   {
    "id": "cable_deadlifts",
@@ -9974,6 +10040,42 @@
    }
   },
   {
+   "aliases": [
+    "clam",
+    "clams",
+    "clam shell"
+   ],
+   "staple": false,
+   "equipment_alternatives": [
+    [
+     "resistance_bands"
+    ]
+   ],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "clamshell",
+   "name": "Clamshell",
+   "category": "strength",
+   "pattern": "hip_abduction",
+   "measure": "reps",
+   "mechanic": "isolation",
+   "level": "beginner",
+   "unilateral": true,
+   "primary_muscles": [
+    "abductors",
+    "glutes"
+   ],
+   "secondary_muscles": [],
+   "equipment": [],
+   "instructions": [
+    "Lie on your side with your hips and knees bent and your feet together.",
+    "Keeping your feet touching and your hips stacked, lift the top knee as far as you can.",
+    "Lower it slowly. Finish all reps, then switch sides. Loop a band above the knees to make it harder."
+   ]
+  },
+  {
    "id": "clean",
    "name": "Clean",
    "aliases": [],
@@ -11331,6 +11433,38 @@
    }
   },
   {
+   "aliases": [
+    "decline sit up",
+    "decline situp"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "decline_sit_up",
+   "name": "Decline Sit-Up",
+   "category": "strength",
+   "pattern": "core_flexion",
+   "measure": "reps",
+   "mechanic": "isolation",
+   "level": "intermediate",
+   "unilateral": false,
+   "primary_muscles": [
+    "abs"
+   ],
+   "secondary_muscles": [],
+   "equipment": [
+    "bench"
+   ],
+   "instructions": [
+    "Hook your feet under the pads of a decline bench and lie back.",
+    "Sit all the way up, curling your spine off the bench.",
+    "Lower yourself slowly back to the pad. Hold a plate on your chest to make it harder."
+   ]
+  },
+  {
    "id": "decline_smith_press",
    "name": "Decline Smith Press",
    "aliases": [],
@@ -11755,6 +11889,40 @@
    }
   },
   {
+   "aliases": [
+    "downward dog push up",
+    "dive bomber push-up",
+    "down dog push up"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "downward_dog_push_up",
+   "name": "Downward Dog Push-Up",
+   "category": "strength",
+   "pattern": "horizontal_push",
+   "measure": "bodyweight",
+   "mechanic": "compound",
+   "level": "intermediate",
+   "unilateral": false,
+   "primary_muscles": [
+    "chest",
+    "front_delts"
+   ],
+   "secondary_muscles": [
+    "triceps"
+   ],
+   "equipment": [],
+   "instructions": [
+    "Start in downward dog: hands and feet on the floor, hips high.",
+    "Shift forward and lower your chest into a push-up.",
+    "Press up and push your hips back to downward dog."
+   ]
+  },
+  {
    "id": "downward_facing_balance",
    "name": "Downward Facing Balance",
    "aliases": [],
@@ -11933,6 +12101,39 @@
     "name": "free-exercise-db",
     "id": "Dumbbell_Bench_Press_with_Neutral_Grip"
    }
+  },
+  {
+   "aliases": [
+    "calf raise to shrug",
+    "dumbbell calf raise and shrug"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "dumbbell_calf_raise_to_shrug",
+   "name": "Dumbbell Calf Raise to Shrug",
+   "category": "strength",
+   "pattern": "other",
+   "measure": "load_reps",
+   "mechanic": "compound",
+   "level": "beginner",
+   "unilateral": false,
+   "primary_muscles": [
+    "calves",
+    "traps"
+   ],
+   "secondary_muscles": [],
+   "equipment": [
+    "dumbbells"
+   ],
+   "instructions": [
+    "Stand tall holding a dumbbell in each hand at your sides.",
+    "Rise onto your toes and, at the top, shrug your shoulders up toward your ears.",
+    "Lower your shoulders, then your heels."
+   ]
   },
   {
    "id": "dumbbell_clean",
@@ -12605,6 +12806,45 @@
     "name": "free-exercise-db",
     "id": "Dumbbell_Squat_To_A_Bench"
    }
+  },
+  {
+   "aliases": [
+    "dumbbell squat to shoulder press",
+    "dumbbell squat to press",
+    "dumbbell squat and press"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "dumbbell_thruster",
+   "name": "Dumbbell Thruster",
+   "category": "strength",
+   "pattern": "squat",
+   "measure": "load_reps",
+   "mechanic": "compound",
+   "level": "intermediate",
+   "unilateral": false,
+   "primary_muscles": [
+    "quads",
+    "front_delts"
+   ],
+   "secondary_muscles": [
+    "glutes",
+    "triceps",
+    "side_delts"
+   ],
+   "equipment": [
+    "dumbbells"
+   ],
+   "instructions": [
+    "Hold a dumbbell in each hand at your shoulders, feet about shoulder-width apart.",
+    "Squat down until your thighs are about parallel to the floor.",
+    "Drive up hard and, as you stand, press the dumbbells overhead in one motion.",
+    "Lower the dumbbells back to your shoulders as you go into the next squat."
+   ]
   },
   {
    "id": "dumbbell_tricep_extension_pronated_grip",
@@ -14371,6 +14611,39 @@
    }
   },
   {
+   "aliases": [
+    "hand release push up",
+    "hand release pushup"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "hand_release_push_up",
+   "name": "Hand-Release Push-Up",
+   "category": "strength",
+   "pattern": "horizontal_push",
+   "measure": "bodyweight",
+   "mechanic": "compound",
+   "level": "intermediate",
+   "unilateral": false,
+   "primary_muscles": [
+    "chest",
+    "triceps"
+   ],
+   "secondary_muscles": [
+    "front_delts"
+   ],
+   "equipment": [],
+   "instructions": [
+    "Start in a push-up position.",
+    "Lower your chest all the way to the floor.",
+    "Lift both hands off the floor for a moment, put them back down, and press back up."
+   ]
+  },
+  {
    "id": "handstand_push_ups",
    "name": "Handstand Push-Ups",
    "aliases": [],
@@ -14572,6 +14845,40 @@
     "name": "free-exercise-db",
     "id": "Hanging_Bar_Good_Morning"
    }
+  },
+  {
+   "aliases": [
+    "hanging knee raises",
+    "hanging knee tuck"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "hanging_knee_raise",
+   "name": "Hanging Knee Raise",
+   "category": "strength",
+   "pattern": "core_flexion",
+   "measure": "reps",
+   "mechanic": "isolation",
+   "level": "beginner",
+   "unilateral": false,
+   "primary_muscles": [
+    "abs"
+   ],
+   "secondary_muscles": [
+    "forearms"
+   ],
+   "equipment": [
+    "pull_up_bar"
+   ],
+   "instructions": [
+    "Hang from a pull-up bar with your arms straight.",
+    "Without swinging, bring your knees up toward your chest, curling your pelvis up at the top.",
+    "Lower your legs slowly."
+   ]
   },
   {
    "id": "hanging_pike",
@@ -15757,6 +16064,44 @@
     "name": "free-exercise-db",
     "id": "Iron_Crosses_stretch"
    }
+  },
+  {
+   "aliases": [
+    "hammer strength iso row",
+    "hammerstrength iso row",
+    "iso-lateral row machine",
+    "plate loaded row"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "iso_lateral_row",
+   "name": "Iso-Lateral Row",
+   "category": "strength",
+   "pattern": "horizontal_pull",
+   "measure": "load_reps",
+   "mechanic": "compound",
+   "level": "beginner",
+   "unilateral": false,
+   "primary_muscles": [
+    "upper_back",
+    "lats"
+   ],
+   "secondary_muscles": [
+    "rear_delts",
+    "biceps"
+   ],
+   "equipment": [
+    "machines"
+   ],
+   "instructions": [
+    "Sit with your chest against the pad and grab the handles.",
+    "Row the handles back, driving your elbows past your torso and squeezing your shoulder blades.",
+    "Return under control. The arms move independently; the load is usually per side."
+   ]
   },
   {
    "id": "isometric_chest_squeezes",
@@ -17526,6 +17871,37 @@
    }
   },
   {
+   "aliases": [
+    "side to side leg swing",
+    "lateral leg swings"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "lateral_leg_swing",
+   "name": "Lateral Leg Swing",
+   "category": "mobility",
+   "pattern": "mobility",
+   "measure": "reps",
+   "mechanic": null,
+   "level": "beginner",
+   "unilateral": true,
+   "primary_muscles": [
+    "adductors",
+    "abductors"
+   ],
+   "secondary_muscles": [],
+   "equipment": [],
+   "instructions": [
+    "Face a wall or post and hold it with both hands.",
+    "Swing one leg across the front of your body and back out to the side, letting the range grow each swing.",
+    "Keep your hips square. Finish the reps, then switch legs."
+   ]
+  },
+  {
    "id": "lateral_raise_with_bands",
    "name": "Lateral Raise - With Bands",
    "aliases": [],
@@ -17657,6 +18033,39 @@
     "name": "free-exercise-db",
     "id": "Leg_Pull-In"
    }
+  },
+  {
+   "aliases": [
+    "front to back leg swing",
+    "leg swings"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "leg_swing",
+   "name": "Leg Swing",
+   "category": "mobility",
+   "pattern": "mobility",
+   "measure": "reps",
+   "mechanic": null,
+   "level": "beginner",
+   "unilateral": true,
+   "primary_muscles": [
+    "glutes",
+    "hamstrings"
+   ],
+   "secondary_muscles": [
+    "quads"
+   ],
+   "equipment": [],
+   "instructions": [
+    "Stand side-on to a wall or post and hold it for balance.",
+    "Swing the outside leg forward and back like a pendulum, letting the range grow with each swing.",
+    "Keep your torso tall. Finish the reps, then turn around and switch legs."
+   ]
   },
   {
    "id": "leg_over_floor_press",
@@ -21827,6 +22236,40 @@
    }
   },
   {
+   "aliases": [
+    "pike push up",
+    "pike pushup"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "pike_push_up",
+   "name": "Pike Push-Up",
+   "category": "strength",
+   "pattern": "vertical_push",
+   "measure": "bodyweight",
+   "mechanic": "compound",
+   "level": "intermediate",
+   "unilateral": false,
+   "primary_muscles": [
+    "front_delts",
+    "triceps"
+   ],
+   "secondary_muscles": [
+    "side_delts",
+    "chest"
+   ],
+   "equipment": [],
+   "instructions": [
+    "Start in a push-up position, then walk your feet in and lift your hips so your body makes an upside-down V.",
+    "Bend your elbows to lower the top of your head toward the floor just in front of your hands.",
+    "Press back up to the start. Raise your feet on a box to make it harder."
+   ]
+  },
+  {
    "id": "pin_presses",
    "name": "Pin Presses",
    "aliases": [],
@@ -24061,6 +24504,42 @@
    }
   },
   {
+   "aliases": [
+    "rotation push up",
+    "t push-up",
+    "t push up",
+    "push-up with rotation"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "rotation_push_up",
+   "name": "Rotation Push-Up",
+   "category": "strength",
+   "pattern": "horizontal_push",
+   "measure": "bodyweight",
+   "mechanic": "compound",
+   "level": "intermediate",
+   "unilateral": false,
+   "primary_muscles": [
+    "chest",
+    "obliques"
+   ],
+   "secondary_muscles": [
+    "front_delts",
+    "triceps"
+   ],
+   "equipment": [],
+   "instructions": [
+    "Start in a push-up position and do one push-up.",
+    "At the top, rotate onto one hand into a side plank, reaching the other arm to the ceiling.",
+    "Return to the push-up position and alternate sides each rep."
+   ]
+  },
+  {
    "id": "round_the_world_shoulder_stretch",
    "name": "Round The World Shoulder Stretch",
    "aliases": [],
@@ -26142,6 +26621,43 @@
    }
   },
   {
+   "aliases": [
+    "single arm cable press",
+    "one arm cable chest press",
+    "single arm cable chest press"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "single_arm_cable_press",
+   "name": "Single-Arm Cable Press",
+   "category": "strength",
+   "pattern": "horizontal_push",
+   "measure": "load_reps",
+   "mechanic": "compound",
+   "level": "beginner",
+   "unilateral": true,
+   "primary_muscles": [
+    "chest"
+   ],
+   "secondary_muscles": [
+    "front_delts",
+    "triceps",
+    "obliques"
+   ],
+   "equipment": [
+    "cable_machine"
+   ],
+   "instructions": [
+    "Set a pulley at chest height and stand facing away from it, holding the handle in one hand at your chest.",
+    "Brace your core and press the handle straight forward until your arm is extended.",
+    "Return under control. Finish all reps, then switch arms."
+   ]
+  },
+  {
    "id": "single_arm_linear_jammer",
    "name": "Single-Arm Linear Jammer",
    "aliases": [],
@@ -26392,6 +26908,37 @@
     "name": "free-exercise-db",
     "id": "Single-Leg_Leg_Extension"
    }
+  },
+  {
+   "aliases": [
+    "single leg standing calf raise",
+    "single leg calf raise",
+    "one leg calf raise"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "single_leg_calf_raise",
+   "name": "Single-Leg Standing Calf Raise",
+   "category": "strength",
+   "pattern": "calf_raise",
+   "measure": "bodyweight",
+   "mechanic": "isolation",
+   "level": "beginner",
+   "unilateral": true,
+   "primary_muscles": [
+    "calves"
+   ],
+   "secondary_muscles": [],
+   "equipment": [],
+   "instructions": [
+    "Stand on one foot, on a step if you have one so your heel can drop below it, holding something for balance.",
+    "Rise as high as you can onto the ball of your foot.",
+    "Lower slowly. Finish all reps, then switch legs. Hold a dumbbell to add load."
+   ]
   },
   {
    "id": "single_leg_stride_jump",
@@ -30297,6 +30844,47 @@
    }
   },
   {
+   "aliases": [
+    "dumbbell sumo squat",
+    "kettlebell sumo squat",
+    "plie squat",
+    "sumo goblet squat"
+   ],
+   "staple": false,
+   "equipment_alternatives": [
+    [
+     "kettlebells"
+    ]
+   ],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "sumo_squat",
+   "name": "Sumo Squat",
+   "category": "strength",
+   "pattern": "squat",
+   "measure": "load_reps",
+   "mechanic": "compound",
+   "level": "beginner",
+   "unilateral": false,
+   "primary_muscles": [
+    "quads",
+    "adductors"
+   ],
+   "secondary_muscles": [
+    "glutes"
+   ],
+   "equipment": [
+    "dumbbells"
+   ],
+   "instructions": [
+    "Stand with your feet wide and toes turned out, holding one dumbbell or kettlebell between your legs with both hands.",
+    "Keeping your chest up, push your knees out and squat straight down.",
+    "Drive through your heels to stand back up."
+   ]
+  },
+  {
    "id": "superman",
    "name": "Superman",
    "aliases": [],
@@ -30735,6 +31323,37 @@
     "name": "free-exercise-db",
     "id": "The_Straddle"
    }
+  },
+  {
+   "aliases": [
+    "tib raise",
+    "tibialis raises",
+    "toe raise"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "tibialis_raise",
+   "name": "Tibialis Raise",
+   "category": "strength",
+   "pattern": "other",
+   "measure": "reps",
+   "mechanic": "isolation",
+   "level": "beginner",
+   "unilateral": false,
+   "primary_muscles": [
+    "calves"
+   ],
+   "secondary_muscles": [],
+   "equipment": [],
+   "instructions": [
+    "Lean your back against a wall with your heels about a foot in front of you.",
+    "Keeping your legs straight, lift your toes and the balls of your feet toward your shins.",
+    "Lower them slowly without letting them slap down."
+   ]
   },
   {
    "id": "tire_flip",
@@ -31512,6 +32131,40 @@
     "name": "free-exercise-db",
     "id": "Vertical_Swing"
    }
+  },
+  {
+   "aliases": [
+    "waiter curls",
+    "waiter's curl"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "waiter_curl",
+   "name": "Waiter Curl",
+   "category": "strength",
+   "pattern": "elbow_flexion",
+   "measure": "load_reps",
+   "mechanic": "isolation",
+   "level": "beginner",
+   "unilateral": false,
+   "primary_muscles": [
+    "biceps"
+   ],
+   "secondary_muscles": [
+    "forearms"
+   ],
+   "equipment": [
+    "dumbbells"
+   ],
+   "instructions": [
+    "Hold one dumbbell vertically, cupping the top plate with both palms facing up.",
+    "Keeping your elbows at your sides, curl the dumbbell up to your shoulders.",
+    "Lower it slowly."
+   ]
   },
   {
    "id": "weighted_ball_hyperextension",

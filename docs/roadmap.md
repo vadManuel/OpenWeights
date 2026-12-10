@@ -5,7 +5,7 @@ Where things stand and what's next. Update this as items land.
 ## Done
 
 - Design: [snapshot](snapshot-schema.md) and [plan](plan-schema.md) formats, gyms, model-agnostic tools
-- Exercise catalog (881 exercises), equipment vocabulary with aliases, gym presets
+- Exercise catalog (900 exercises), equipment vocabulary with aliases, gym presets
 - Server on Cloudflare Workers + D1: MCP tools (read, write, import links), validation,
   encryption at rest, abuse limits; deployed and passing the full live loop
 - iOS app: onboarding (incl. server URL), Today (plans, programs), workout logging with

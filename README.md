@@ -68,7 +68,7 @@ Then try *"Plan tomorrow's workout and save it to OpenWeights."* Open the app an
 |---|---|
 | [`ios/`](ios/README.md) | SwiftUI app + `OpenWeightsKit` (database, sync, snapshot builder, load math) |
 | [`server/`](server/README.md) | Cloudflare Worker: MCP tools, validation, encrypted storage |
-| [`catalog/`](catalog/README.md) | 881 exercises, equipment vocabulary, gym presets |
+| [`catalog/`](catalog/README.md) | 900 exercises, equipment vocabulary, gym presets |
 | [`docs/`](docs/) | The [snapshot](docs/snapshot-schema.md) and [plan](docs/plan-schema.md) formats |
 
 ## Hacking on it
