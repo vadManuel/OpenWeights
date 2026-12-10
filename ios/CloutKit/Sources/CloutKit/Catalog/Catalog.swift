@@ -56,7 +56,7 @@ public struct Catalog: Sendable {
 
     init(bundle: Bundle) throws {
         func load<T: Decodable>(_ name: String, _ type: T.Type) throws -> T {
-            let url = bundle.url(forResource: name, withExtension: "json", subdirectory: "Resources")!
+            let url = bundle.url(forResource: name, withExtension: "json", subdirectory: "CatalogData")!
             return try JSONDecoder().decode(T.self, from: Data(contentsOf: url))
         }
         struct File: Decodable {

@@ -12,7 +12,7 @@ let package = Package(
         .target(
             name: "CloutKit",
             dependencies: [.product(name: "GRDB", package: "GRDB.swift")],
-            resources: [.copy("Resources")]
+            resources: [.copy("CatalogData")]
         ),
         .testTarget(
             name: "CloutKitTests",

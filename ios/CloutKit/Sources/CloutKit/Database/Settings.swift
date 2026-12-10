@@ -3,6 +3,7 @@ import Foundation
 /// Rarely-queried, single-value data lives in a key/value table as JSON.
 public enum SettingKey: String, Sendable {
     case account, units, profile, goals, schedule, gymSettings = "gym_settings", sharing, program
+    case activeWorkout = "active_workout"
 }
 
 public struct AccountSettings: Codable, Sendable, Equatable {
@@ -92,6 +93,11 @@ public struct SchedulePrefs: Codable, Sendable, Equatable {
 public struct GymSettings: Codable, Sendable, Equatable {
     public var default_gym_id: String
     public var by_day: [String: String]
+
+    public init(default_gym_id: String, by_day: [String: String] = [:]) {
+        self.default_gym_id = default_gym_id
+        self.by_day = by_day
+    }
 }
 
 /// What the user lets the assistant see. Everything is shared by default.

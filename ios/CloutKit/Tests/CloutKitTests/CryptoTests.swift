@@ -76,7 +76,7 @@ struct BundledCatalogTests {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appending(path: "catalog")
         for name in ["exercises", "vocab", "gym-presets"] {
-            let bundled = try Data(contentsOf: Catalog.resourceBundle.url(forResource: name, withExtension: "json", subdirectory: "Resources")!)
+            let bundled = try Data(contentsOf: Catalog.resourceBundle.url(forResource: name, withExtension: "json", subdirectory: "CatalogData")!)
             let source = try Data(contentsOf: repo.appending(path: "\(name).json"))
             #expect(bundled == source, "\(name).json is out of date: run catalog/scripts/build_catalog.py")
         }

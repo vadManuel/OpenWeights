@@ -3,8 +3,8 @@ import GRDB
 
 /// A workout being logged. Built from a planned session (or empty), edited by the UI,
 /// then saved by `Workouts.finish`. Loads here are in the user's units.
-public struct WorkoutDraft: Sendable, Equatable {
-    public struct PlannedSet: Sendable, Equatable, Identifiable {
+public struct WorkoutDraft: Codable, Sendable, Equatable {
+    public struct PlannedSet: Codable, Sendable, Equatable, Identifiable {
         public var id = UUID()
         public var kind: String? // top | backoff | ...
         public var targetReps: Reps?
@@ -28,7 +28,7 @@ public struct WorkoutDraft: Sendable, Equatable {
         }
     }
 
-    public struct Item: Sendable, Equatable, Identifiable {
+    public struct Item: Codable, Sendable, Equatable, Identifiable {
         public var id = UUID()
         public var exerciseId: String
         public var name: String

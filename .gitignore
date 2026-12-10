@@ -7,3 +7,4 @@ ios/CloutKit/.swiftpm/
 ios/**/*.xcodeproj/
 ios/**/xcuserdata/
 ios/build/
+ios/Clout/Sources/Info.plist
