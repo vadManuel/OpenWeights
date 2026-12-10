@@ -86,7 +86,7 @@ function checkSession(
       return;
     }
   } else {
-    gym = resolveGym(state.gyms, undefined, s.date);
+    gym = resolveGym(state.gyms, undefined, date);
   }
   const gymName = gym?.name ?? "bodyweight only";
   const owned = gymEquipment(gym);
@@ -95,6 +95,14 @@ function checkSession(
   const setsByMuscle = new Map<string, number>();
 
   truncate(s as Record<string, unknown>, "intent", LIMITS.intent, `${sp}.intent`, out.warnings);
+
+  for (const [i, b] of s.blocks.entries()) {
+    if (b.type !== "superset" || b.rounds === undefined) continue;
+    const counts = (b.exercises ?? []).map((p) => p.sets.reduce((n, g) => n + g.count, 0));
+    if (counts.some((c) => c !== b.rounds)) {
+      out.warnings.push({ path: `${sp}.blocks[${i}].rounds`, message: `rounds ${b.rounds} doesn't match the set counts (${counts.join(", ")}); the app follows the set counts` });
+    }
+  }
 
   {
     for (const { p, path } of prescriptions(s.blocks, `${sp}.blocks`)) {

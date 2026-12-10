@@ -111,3 +111,73 @@ struct WorkoutsTests {
         #expect(try w.currentE1rmKg("barbell_back_squat") != nil)
     }
 }
+
+struct ProgramTests {
+    static let program: JSONValue = try! JSONDecoder().decode(JSONValue.self, from: Data("""
+    {"program_id":"prog1","program":{"based_on_snapshot_id":"S","name":"6-Week Strength","intent":"x","start_date":"2026-12-21",
+     "split":"Upper/Lower","days":["mon","tue","thu","fri"],
+     "templates":[
+       {"ref":"UA","name":"Upper A","estimated_minutes":60,"blocks":[{"type":"straight","exercises":[{"exercise_id":"barbell_bench_press","name":"Bench","sets":[{"count":4,"reps":5,"intensity":{"rpe":8}}]}]}]},
+       {"ref":"LA","name":"Lower A","estimated_minutes":60,"blocks":[{"type":"straight","exercises":[{"exercise_id":"barbell_back_squat","name":"Squat","sets":[{"count":4,"reps":5,"intensity":{"rpe":8}}]}]}]}],
+     "rotation":["UA","LA","UA","LA"],
+     "weeks":[{"week":1,"phase":"accumulation","rpe_offset":-1},{"week":2,"phase":"accumulation"},{"week":3,"phase":"deload","rpe_offset":-2,"volume_scale":0.5}]}}
+    """.utf8))
+
+    @Test func expandsWeeksIntoDatedAdjustedSessions() throws {
+        let record = PlanRecord(id: "prog1", kind: "program", source: "outbox", receivedAt: Fixture.now, status: "inbox", payload: Self.program)
+        let p = try #require(record.programPlan)
+        let s = ProgramSchedule(p, calendar: Fixture.cal)
+        #expect(s.entries.count == 12)
+        #expect(s.entries.prefix(4).map(\.date) == ["2026-12-21", "2026-12-22", "2026-12-24", "2026-12-25"])
+        #expect(s.entries[4].date == "2026-12-28")
+        #expect(s.entries[0].session.name == "Upper A" && s.entries[1].session.name == "Lower A")
+        let w1 = s.entries[0].session.blocks[0].exercises![0].sets[0]
+        #expect(w1.intensity.rpe == 7 && w1.count == 4)
+        let deload = s.entries[8].session.blocks[0].exercises![0].sets[0]
+        #expect(deload.intensity.rpe == 6 && deload.count == 2)
+        #expect(s.week(containing: "2026-12-30") == 2)
+        #expect(s.lastDate == "2027-01-08")
+    }
+
+    @Test func acceptTrackAndFinish() throws {
+        let f = try Fixture()
+        let programs = Programs(db: f.db, timeZone: Fixture.tz)
+        try f.db.writer.write { db in
+            try PlanRecord(id: "old", kind: "program", source: "outbox", receivedAt: Fixture.now, status: "active", payload: Self.program).insert(db)
+            try PlanRecord(id: "prog1", kind: "program", source: "outbox", receivedAt: Fixture.now, status: "inbox", payload: Self.program).insert(db)
+        }
+        #expect(try programs.incoming().map(\.id) == ["prog1"])
+        try programs.accept("prog1")
+        #expect(try programs.active()?.id == "prog1")
+        #expect(try f.db.writer.read { try PlanRecord.fetchOne($0, key: "old")?.status } == "replaced")
+
+        // Log the first scheduled session.
+        let schedule = ProgramSchedule(try #require(try programs.active()?.programPlan), calendar: Fixture.cal)
+        let entry = schedule.entries[0]
+        let w = Workouts(db: f.db, timeZone: Fixture.tz)
+        var draft = try w.draft(plan: nil, session: entry.session, gym: f.home)
+        draft.planId = Programs.sessionPlanId(program: "prog1", entry: entry.id)
+        draft.items[0].sets[0].done = true
+        try w.finish(draft, sessionRpe: 7)
+        #expect(try programs.completed("prog1") == ["w1-1"])
+        #expect(try f.db.writer.read { try PlanRecord.fetchOne($0, key: "prog1")?.status } == "active") // logging doesn't end it
+
+        // The snapshot reports the active program.
+        let snap = try f.snapshot()
+        #expect(snap.program?.name == "6-Week Strength")
+        #expect(snap.program?.total_weeks == 3)
+
+        try programs.finishIfOver(today: "2027-01-09")
+        #expect(try programs.active() == nil)
+    }
+
+    @Test func tripGymWinsDuringItsDates() {
+        let home = Gym(id: "h", name: "Home", items: [])
+        let hotel = Gym(id: "t", name: "Hotel", items: [], temporaryFrom: "2026-12-14", temporaryUntil: "2026-12-18")
+        let settings = GymSettings(default_gym_id: "h", by_day: ["tue": "h"])
+        let pick = { (d: String) in GymResolution.gym(for: nil, date: d, gyms: [home, hotel], settings: settings, today: "2026-12-10", calendar: Fixture.cal)?.id }
+        #expect(pick("2026-12-15") == "t")
+        #expect(pick("2026-12-22") == "h")
+        #expect(pick("2026-12-13") == "h")
+    }
+}

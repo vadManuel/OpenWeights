@@ -6,7 +6,7 @@
  * (catalog, gyms, constraints, recovery) live in validate.ts.
  */
 import { z } from "zod";
-import { CARDIO_MODALITIES, EQUIPMENT, MEASURES, MUSCLES, PATTERNS } from "./catalog";
+import { CARDIO_MODALITIES, EQUIPMENT, EQUIPMENT_COVERAGE, MEASURES, MUSCLES, PATTERNS, normalizeEquipment } from "./catalog";
 
 // Equipment and pattern ids are plain strings in the published schema (the full
 // lists would be repeated in every tool definition) and checked here instead.
@@ -15,7 +15,7 @@ const PATTERN_SET = new Set<string>(PATTERNS);
 const MEASURE_SET = new Set<string>(MEASURES);
 
 const Day = z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]);
-const EquipmentId = z.string().superRefine((v, ctx) => {
+const EquipmentId = z.string().transform(normalizeEquipment).superRefine((v, ctx) => {
   if (!EQUIPMENT_SET.has(v)) {
     ctx.addIssue({ code: "custom", message: `unknown equipment "${v}". Valid ids: ${EQUIPMENT.join(", ")}` });
   }
@@ -177,7 +177,7 @@ export const Block = z
     exercises: z.array(Prescription).max(10).optional().describe("straight, superset, circuit."),
     rest_between_s: int(0, 300).optional().describe("superset: rest between exercises in a round."),
     format: z.enum(["rounds", "amrap", "emom"]).optional().describe("circuit only."),
-    rounds: int(1, 20).optional(),
+    rounds: int(1, 20).optional().describe("circuit rounds. On a superset, optional and should match each exercise's set count."),
     time_cap_s: int(60, 3600).optional().describe("circuit amrap/emom."),
     rest_between_rounds_s: int(0, 600).optional(),
     modality: z.enum(CARDIO_MODALITIES).optional().describe("cardio only."),
@@ -199,6 +199,9 @@ export const Block = z
       if (!b.format) issue("circuit blocks need format");
       else if (b.format === "rounds" && b.rounds === undefined) issue("format rounds needs rounds");
       else if (b.format !== "rounds" && b.time_cap_s === undefined) issue(`format ${b.format} needs time_cap_s`);
+    } else if (b.type === "superset") {
+      // "3 rounds" is how people describe supersets; accept it (format "rounds" too).
+      if ((b.format && b.format !== "rounds") || b.time_cap_s) issue("a timed superset is a circuit: use type circuit with format amrap or emom");
     } else if (b.format || b.rounds || b.time_cap_s) {
       issue("format, rounds, and time_cap_s are for circuit blocks");
     }
@@ -310,12 +313,19 @@ export const GymChange = z
     id: z.string().optional().describe("Existing gym id to update. Omit to create (in prepare_import, use \"new:<slug>\")."),
     preset: z.string().optional().describe("Create only: start from a preset id (commercial_gym, home_rack, hotel_gym, …)."),
     name: z.string().min(1).max(60).optional(),
-    items: z.array(EquipmentId).max(45).optional().describe("Full replacement. Prefer add_items/remove_items."),
-    add_items: z.array(EquipmentId).max(45).optional(),
-    remove_items: z.array(EquipmentId).max(45).optional(),
+    items: z
+      .array(EquipmentId)
+      .max(45)
+      .optional()
+      .describe(
+        `Full replacement; prefer add_items/remove_items. Ids: ${EQUIPMENT.join(", ")}. Common names (e.g. "adjustable bench", "cables") are mapped to these. Coverage: ${EQUIPMENT_COVERAGE}.`,
+      ),
+    add_items: z.array(EquipmentId).max(45).optional().describe("Same ids as items."),
+    remove_items: z.array(EquipmentId).max(45).optional().describe("Same ids as items."),
     weights: AvailableWeights.optional().describe("Merged field by field, in the user's units."),
     notes: z.string().max(280).optional(),
-    temporary_until: IsoDate.optional(),
+    temporary_from: IsoDate.optional().describe("Trips: first day. Between from and until this gym is the default."),
+    temporary_until: IsoDate.optional().describe("Trips: last day. The gym archives itself after it."),
     make_default: z.boolean().optional(),
     set_days: z.array(Day).max(7).optional().describe("Make this the gym for these weekdays."),
     archive: z.boolean().optional(),

@@ -24,7 +24,7 @@ export interface Exercise {
 interface Vocab {
   cardio_modalities: { id: string }[];
   muscle_groups: { id: string }[];
-  equipment: { id: string; satisfies?: string[] }[];
+  equipment: { id: string; satisfies?: string[]; aliases?: string[] }[];
   patterns: { id: string }[];
   measures: { id: string }[];
 }
@@ -42,6 +42,28 @@ export const MEASURES = vocab.measures.map((m) => m.id) as [string, ...string[]]
 export const EQUIPMENT = vocab.equipment.map((e) => e.id) as [string, ...string[]];
 export const CARDIO_MODALITIES = vocab.cardio_modalities.map((m) => m.id) as [string, ...string[]];
 export const CATALOG_VERSION = catalog.version;
+
+const equipmentIds = new Set(vocab.equipment.map((e) => e.id));
+const equipmentAliases = new Map(vocab.equipment.flatMap((e) => (e.aliases ?? []).map((a) => [a, e.id] as const)));
+
+/** Maps what people (and models) call equipment to catalog ids: "Adjustable bench" → incline_bench. */
+export function normalizeEquipment(raw: string): string {
+  const key = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (equipmentIds.has(key)) return key;
+  if (equipmentAliases.has(key)) return equipmentAliases.get(key)!;
+  for (const variant of [key.replace(/s$/, ""), `${key}s`]) {
+    if (equipmentIds.has(variant)) return variant;
+    const alias = equipmentAliases.get(variant);
+    if (alias) return alias;
+  }
+  return key; // unknown: validation reports it with the list of valid ids
+}
+
+/** "cable_machine covers lat_pulldown; …" for tool descriptions. */
+export const EQUIPMENT_COVERAGE = vocab.equipment
+  .filter((e) => e.satisfies?.length)
+  .map((e) => `${e.id} covers ${e.satisfies!.join(", ")}`)
+  .join("; ");
 
 const byId = new Map(catalog.exercises.map((e) => [e.id, e]));
 const deprecated = new Map(catalog.deprecated.map((d) => [d.id, d.replaced_by]));

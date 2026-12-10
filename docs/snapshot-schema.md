@@ -143,6 +143,7 @@ interface Gym {
   items: EquipmentId[];               // empty = bodyweight only
   weights?: AvailableWeights;         // omitted = generic defaults for units.load
   notes?: string;                     // ≤ 280 chars: "rack busy 5–7pm", "cables max 90 lb"
+  temporary_from?: string;            // date; with until, the default gym on those dates (a trip)
   temporary_until?: string;           // date; travel gyms archive themselves after it
   updated_by: "user" | "assistant";
   updated_at: string;

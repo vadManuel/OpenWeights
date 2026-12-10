@@ -150,6 +150,9 @@ public final class AppDatabase: Sendable {
                 t.column("applied_at", .datetime).notNull()
             }
         }
+        m.registerMigration("v2: trip gyms") { db in
+            try db.alter(table: "gym") { t in t.add(column: "temporary_from", .text) }
+        }
         return m
     }
 }

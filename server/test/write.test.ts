@@ -356,3 +356,55 @@ describe("programs and plan management", () => {
     expect(items[0]).toMatchObject({ kind: "cancel", payload: { plan_id: "p_999" } });
   });
 });
+
+describe("live-test fixes", () => {
+  it("accepts rounds on supersets and warns when they disagree with set counts", async () => {
+    const { client } = await setup();
+    const plan = upperPlan();
+    plan.sessions[0]!.blocks[1] = { ...(plan.sessions[0]!.blocks[1] as any), format: "rounds", rounds: 4 };
+    const r = await callJson(client, "save_workout_plan", plan);
+    expect(r.isError, r.text).toBe(false);
+    expect(r.body.warnings.join(" ")).toMatch(/rounds 4 doesn't match the set counts \(3, 3\)/);
+    const timed = upperPlan();
+    timed.sessions[0]!.blocks[1] = { ...(timed.sessions[0]!.blocks[1] as any), format: "emom", time_cap_s: 600 };
+    expect((await callJson(client, "save_workout_plan", timed)).text).toMatch(/a timed superset is a circuit/);
+  });
+
+  it("maps common equipment names to catalog ids", async () => {
+    const { client } = await setup();
+    const g = await callJson(client, "save_gym", {
+      name: "Hotel",
+      items: ["dumbbells", "Adjustable bench", "cables", "treadmills", "Pull-up bar"],
+    });
+    expect(g.isError, g.text).toBe(false);
+    expect(g.body.gym.items).toEqual(["dumbbells", "incline_bench", "cable_machine", "treadmill", "pull_up_bar"]);
+    const bad = await callJson(client, "save_gym", { name: "X", items: ["flux capacitor"] });
+    expect(bad.text).toMatch(/unknown equipment "flux_capacitor". Valid ids: barbell/);
+    const search = await callJson(client, "search_exercises", { gym_id: g.body.gym_id, query: "lat pulldown" });
+    expect(search.body.exercises[0].id).toBe("lat_pulldown"); // a cable machine covers it
+  });
+
+  it("makes a trip gym the default between its dates", async () => {
+    const { client } = await setup();
+    const g = await callJson(client, "save_gym", {
+      name: "Hotel", preset: "hotel_gym", temporary_from: "2026-12-14", temporary_until: "2026-12-18",
+    });
+    const plan = upperPlan();
+    delete (plan.sessions[0] as any).gym_id;
+    plan.sessions[0]!.blocks = [plan.sessions[0]!.blocks[0]!];
+    plan.sessions[0]!.date = "2026-12-15";
+    const during = await callJson(client, "save_workout_plan", plan);
+    expect(during.body.sessions[0].gym).toBe("Hotel");
+    plan.sessions[0]!.date = "2026-12-21";
+    const after = await callJson(client, "save_workout_plan", plan);
+    expect(after.body.sessions[0].gym).toBe("Home garage");
+    expect(g.body.gym.temporary_from).toBe("2026-12-14");
+  });
+
+  it("describes equipment coverage to the assistant", async () => {
+    const { client } = await setup();
+    expect(client.getInstructions()).toMatch(/cable_machine covers lat_pulldown/);
+    const { tools } = await client.listTools();
+    expect(JSON.stringify(tools.find((t) => t.name === "save_gym")!.inputSchema)).toMatch(/incline_bench/);
+  });
+});

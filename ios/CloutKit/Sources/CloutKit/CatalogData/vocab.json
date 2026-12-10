@@ -1,122 +1,662 @@
 {
   "version": 1,
   "muscle_groups": [
-    { "id": "chest", "label": "Chest" },
-    { "id": "front_delts", "label": "Front Delts" },
-    { "id": "side_delts", "label": "Side Delts" },
-    { "id": "rear_delts", "label": "Rear Delts" },
-    { "id": "biceps", "label": "Biceps" },
-    { "id": "triceps", "label": "Triceps" },
-    { "id": "forearms", "label": "Forearms" },
-    { "id": "lats", "label": "Lats" },
-    { "id": "upper_back", "label": "Upper Back" },
-    { "id": "traps", "label": "Traps" },
-    { "id": "lower_back", "label": "Lower Back" },
-    { "id": "abs", "label": "Abs" },
-    { "id": "obliques", "label": "Obliques" },
-    { "id": "glutes", "label": "Glutes" },
-    { "id": "quads", "label": "Quads" },
-    { "id": "hamstrings", "label": "Hamstrings" },
-    { "id": "adductors", "label": "Adductors" },
-    { "id": "abductors", "label": "Abductors" },
-    { "id": "calves", "label": "Calves" },
-    { "id": "neck", "label": "Neck" }
+    {
+      "id": "chest",
+      "label": "Chest"
+    },
+    {
+      "id": "front_delts",
+      "label": "Front Delts"
+    },
+    {
+      "id": "side_delts",
+      "label": "Side Delts"
+    },
+    {
+      "id": "rear_delts",
+      "label": "Rear Delts"
+    },
+    {
+      "id": "biceps",
+      "label": "Biceps"
+    },
+    {
+      "id": "triceps",
+      "label": "Triceps"
+    },
+    {
+      "id": "forearms",
+      "label": "Forearms"
+    },
+    {
+      "id": "lats",
+      "label": "Lats"
+    },
+    {
+      "id": "upper_back",
+      "label": "Upper Back"
+    },
+    {
+      "id": "traps",
+      "label": "Traps"
+    },
+    {
+      "id": "lower_back",
+      "label": "Lower Back"
+    },
+    {
+      "id": "abs",
+      "label": "Abs"
+    },
+    {
+      "id": "obliques",
+      "label": "Obliques"
+    },
+    {
+      "id": "glutes",
+      "label": "Glutes"
+    },
+    {
+      "id": "quads",
+      "label": "Quads"
+    },
+    {
+      "id": "hamstrings",
+      "label": "Hamstrings"
+    },
+    {
+      "id": "adductors",
+      "label": "Adductors"
+    },
+    {
+      "id": "abductors",
+      "label": "Abductors"
+    },
+    {
+      "id": "calves",
+      "label": "Calves"
+    },
+    {
+      "id": "neck",
+      "label": "Neck"
+    }
   ],
   "equipment": [
-    { "id": "barbell", "label": "Barbell", "satisfies": ["weight_plates"] },
-    { "id": "squat_rack", "label": "Squat Rack / Power Rack" },
-    { "id": "bench", "label": "Flat Bench" },
-    { "id": "incline_bench", "label": "Adjustable / Incline Bench", "satisfies": ["bench"] },
-    { "id": "dumbbells", "label": "Dumbbells" },
-    { "id": "adjustable_dumbbells", "label": "Adjustable Dumbbells", "satisfies": ["dumbbells"] },
-    { "id": "kettlebells", "label": "Kettlebells" },
-    { "id": "ez_bar", "label": "EZ Curl Bar" },
-    { "id": "trap_bar", "label": "Trap / Hex Bar" },
-    { "id": "weight_plates", "label": "Weight Plates" },
-    { "id": "landmine", "label": "Landmine" },
-    { "id": "cable_machine", "label": "Cable Machine", "satisfies": ["lat_pulldown"] },
-    { "id": "lat_pulldown", "label": "Lat Pulldown" },
-    { "id": "leg_press", "label": "Leg Press" },
-    { "id": "smith_machine", "label": "Smith Machine" },
-    { "id": "machines", "label": "Gym Machines (standard lineup)" },
-    { "id": "pull_up_bar", "label": "Pull-Up Bar" },
-    { "id": "dip_station", "label": "Dip Station" },
-    { "id": "rings", "label": "Gymnastic Rings", "satisfies": ["suspension_trainer"] },
-    { "id": "suspension_trainer", "label": "Suspension Trainer (TRX)" },
-    { "id": "resistance_bands", "label": "Resistance Bands" },
-    { "id": "medicine_ball", "label": "Medicine Ball" },
-    { "id": "stability_ball", "label": "Stability Ball" },
-    { "id": "foam_roller", "label": "Foam Roller" },
-    { "id": "ab_wheel", "label": "Ab Wheel" },
-    { "id": "plyo_box", "label": "Plyo Box" },
-    { "id": "sled", "label": "Sled / Prowler" },
-    { "id": "battle_ropes", "label": "Battle Ropes" },
-    { "id": "jump_rope", "label": "Jump Rope" },
-    { "id": "strongman_implements", "label": "Strongman Implements" },
-    { "id": "specialty", "label": "Specialty (chains, axle, climbing rope, …)" },
-    { "id": "rower", "label": "Rowing Machine", "cardio": true },
-    { "id": "bike", "label": "Stationary Bike", "cardio": true },
-    { "id": "air_bike", "label": "Air Bike", "cardio": true },
-    { "id": "treadmill", "label": "Treadmill", "cardio": true },
-    { "id": "elliptical", "label": "Elliptical", "cardio": true },
-    { "id": "stair_climber", "label": "Stair Climber", "cardio": true },
-    { "id": "ski_erg", "label": "Ski Erg", "cardio": true },
-    { "id": "pool", "label": "Pool", "cardio": true },
-    { "id": "outdoor_running", "label": "Outdoor Running", "cardio": true },
-    { "id": "outdoor_cycling", "label": "Outdoor Cycling", "cardio": true }
+    {
+      "id": "barbell",
+      "label": "Barbell",
+      "satisfies": [
+        "weight_plates"
+      ],
+      "aliases": [
+        "olympic_bar",
+        "bar"
+      ]
+    },
+    {
+      "id": "squat_rack",
+      "label": "Squat Rack / Power Rack",
+      "aliases": [
+        "power_rack",
+        "rack",
+        "squat_stand",
+        "squat_stands",
+        "half_rack"
+      ]
+    },
+    {
+      "id": "bench",
+      "label": "Flat Bench",
+      "aliases": [
+        "flat_bench",
+        "weight_bench"
+      ]
+    },
+    {
+      "id": "incline_bench",
+      "label": "Adjustable / Incline Bench",
+      "satisfies": [
+        "bench"
+      ],
+      "aliases": [
+        "adjustable_bench",
+        "incline_decline_bench",
+        "fid_bench"
+      ]
+    },
+    {
+      "id": "dumbbells",
+      "label": "Dumbbells",
+      "aliases": [
+        "dumbbell",
+        "db",
+        "dbs",
+        "fixed_dumbbells"
+      ]
+    },
+    {
+      "id": "adjustable_dumbbells",
+      "label": "Adjustable Dumbbells",
+      "satisfies": [
+        "dumbbells"
+      ],
+      "aliases": [
+        "adjustable_dumbbell",
+        "powerblocks",
+        "bowflex_dumbbells"
+      ]
+    },
+    {
+      "id": "kettlebells",
+      "label": "Kettlebells",
+      "aliases": [
+        "kettlebell",
+        "kb",
+        "kbs"
+      ]
+    },
+    {
+      "id": "ez_bar",
+      "label": "EZ Curl Bar",
+      "aliases": [
+        "ez_curl_bar",
+        "curl_bar"
+      ]
+    },
+    {
+      "id": "trap_bar",
+      "label": "Trap / Hex Bar",
+      "aliases": [
+        "hex_bar"
+      ]
+    },
+    {
+      "id": "weight_plates",
+      "label": "Weight Plates",
+      "aliases": [
+        "plates",
+        "plate"
+      ]
+    },
+    {
+      "id": "landmine",
+      "label": "Landmine"
+    },
+    {
+      "id": "cable_machine",
+      "label": "Cable Machine",
+      "satisfies": [
+        "lat_pulldown"
+      ],
+      "aliases": [
+        "cable",
+        "cables",
+        "cable_station",
+        "cable_crossover",
+        "functional_trainer"
+      ]
+    },
+    {
+      "id": "lat_pulldown",
+      "label": "Lat Pulldown",
+      "aliases": [
+        "pulldown",
+        "lat_pulldown_machine",
+        "pulldown_machine"
+      ]
+    },
+    {
+      "id": "leg_press",
+      "label": "Leg Press",
+      "aliases": [
+        "leg_press_machine"
+      ]
+    },
+    {
+      "id": "smith_machine",
+      "label": "Smith Machine",
+      "aliases": [
+        "smith"
+      ]
+    },
+    {
+      "id": "machines",
+      "label": "Gym Machines (standard lineup)",
+      "aliases": [
+        "machine",
+        "selectorized_machines",
+        "weight_machines",
+        "gym_machines"
+      ]
+    },
+    {
+      "id": "pull_up_bar",
+      "label": "Pull-Up Bar",
+      "aliases": [
+        "pullup_bar",
+        "chin_up_bar",
+        "chinup_bar",
+        "doorway_pull_up_bar"
+      ]
+    },
+    {
+      "id": "dip_station",
+      "label": "Dip Station",
+      "aliases": [
+        "dip_bars",
+        "parallel_bars",
+        "dip_bar"
+      ]
+    },
+    {
+      "id": "rings",
+      "label": "Gymnastic Rings",
+      "satisfies": [
+        "suspension_trainer"
+      ],
+      "aliases": [
+        "gymnastic_rings"
+      ]
+    },
+    {
+      "id": "suspension_trainer",
+      "label": "Suspension Trainer (TRX)",
+      "aliases": [
+        "trx"
+      ]
+    },
+    {
+      "id": "resistance_bands",
+      "label": "Resistance Bands",
+      "aliases": [
+        "bands",
+        "band",
+        "resistance_band",
+        "loop_bands"
+      ]
+    },
+    {
+      "id": "medicine_ball",
+      "label": "Medicine Ball",
+      "aliases": [
+        "med_ball",
+        "medball"
+      ]
+    },
+    {
+      "id": "stability_ball",
+      "label": "Stability Ball",
+      "aliases": [
+        "swiss_ball",
+        "exercise_ball",
+        "yoga_ball"
+      ]
+    },
+    {
+      "id": "foam_roller",
+      "label": "Foam Roller",
+      "aliases": [
+        "foam_roll"
+      ]
+    },
+    {
+      "id": "ab_wheel",
+      "label": "Ab Wheel",
+      "aliases": [
+        "ab_roller"
+      ]
+    },
+    {
+      "id": "plyo_box",
+      "label": "Plyo Box",
+      "aliases": [
+        "box",
+        "jump_box"
+      ]
+    },
+    {
+      "id": "sled",
+      "label": "Sled / Prowler",
+      "aliases": [
+        "prowler"
+      ]
+    },
+    {
+      "id": "battle_ropes",
+      "label": "Battle Ropes",
+      "aliases": [
+        "battle_rope",
+        "battling_ropes"
+      ]
+    },
+    {
+      "id": "jump_rope",
+      "label": "Jump Rope",
+      "aliases": [
+        "skipping_rope",
+        "skip_rope"
+      ]
+    },
+    {
+      "id": "strongman_implements",
+      "label": "Strongman Implements"
+    },
+    {
+      "id": "specialty",
+      "label": "Specialty (chains, axle, climbing rope, …)"
+    },
+    {
+      "id": "rower",
+      "label": "Rowing Machine",
+      "cardio": true,
+      "aliases": [
+        "rowing_machine",
+        "row_erg",
+        "erg",
+        "concept2"
+      ]
+    },
+    {
+      "id": "bike",
+      "label": "Stationary Bike",
+      "cardio": true,
+      "aliases": [
+        "stationary_bike",
+        "exercise_bike",
+        "spin_bike"
+      ]
+    },
+    {
+      "id": "air_bike",
+      "label": "Air Bike",
+      "cardio": true,
+      "aliases": [
+        "assault_bike",
+        "fan_bike",
+        "echo_bike"
+      ]
+    },
+    {
+      "id": "treadmill",
+      "label": "Treadmill",
+      "cardio": true,
+      "aliases": [
+        "treadmills"
+      ]
+    },
+    {
+      "id": "elliptical",
+      "label": "Elliptical",
+      "cardio": true,
+      "aliases": [
+        "elliptical_trainer",
+        "cross_trainer"
+      ]
+    },
+    {
+      "id": "stair_climber",
+      "label": "Stair Climber",
+      "cardio": true,
+      "aliases": [
+        "stairmaster",
+        "stair_mill",
+        "stepmill"
+      ]
+    },
+    {
+      "id": "ski_erg",
+      "label": "Ski Erg",
+      "cardio": true,
+      "aliases": [
+        "skierg"
+      ]
+    },
+    {
+      "id": "pool",
+      "label": "Pool",
+      "cardio": true,
+      "aliases": [
+        "swimming_pool"
+      ]
+    },
+    {
+      "id": "outdoor_running",
+      "label": "Outdoor Running",
+      "cardio": true
+    },
+    {
+      "id": "outdoor_cycling",
+      "label": "Outdoor Cycling",
+      "cardio": true
+    }
   ],
   "patterns": [
-    { "id": "squat", "label": "Squat" },
-    { "id": "lunge", "label": "Lunge / Single-Leg" },
-    { "id": "hinge", "label": "Hip Hinge" },
-    { "id": "horizontal_push", "label": "Horizontal Push" },
-    { "id": "vertical_push", "label": "Vertical Push" },
-    { "id": "horizontal_pull", "label": "Horizontal Pull" },
-    { "id": "vertical_pull", "label": "Vertical Pull" },
-    { "id": "fly", "label": "Chest Fly / Pullover" },
-    { "id": "shoulder_isolation", "label": "Shoulder Isolation" },
-    { "id": "elbow_flexion", "label": "Biceps / Elbow Flexion" },
-    { "id": "elbow_extension", "label": "Triceps / Elbow Extension" },
-    { "id": "knee_extension", "label": "Knee Extension" },
-    { "id": "knee_flexion", "label": "Knee Flexion" },
-    { "id": "hip_abduction", "label": "Hip Abduction" },
-    { "id": "hip_adduction", "label": "Hip Adduction" },
-    { "id": "glute_isolation", "label": "Glute Isolation" },
-    { "id": "calf_raise", "label": "Calf Raise" },
-    { "id": "shrug", "label": "Shrug" },
-    { "id": "core_flexion", "label": "Core Flexion" },
-    { "id": "core_stability", "label": "Core Stability (anti-movement)" },
-    { "id": "core_rotation", "label": "Core Rotation / Lateral" },
-    { "id": "carry", "label": "Carry / Drag / Push" },
-    { "id": "olympic", "label": "Olympic Lift" },
-    { "id": "jump", "label": "Jump / Plyometric" },
-    { "id": "throw", "label": "Throw / Slam" },
-    { "id": "conditioning", "label": "Conditioning" },
-    { "id": "grip", "label": "Grip / Forearm" },
-    { "id": "neck", "label": "Neck" },
-    { "id": "mobility", "label": "Mobility / Stretch" },
-    { "id": "other", "label": "Other" }
+    {
+      "id": "squat",
+      "label": "Squat"
+    },
+    {
+      "id": "lunge",
+      "label": "Lunge / Single-Leg"
+    },
+    {
+      "id": "hinge",
+      "label": "Hip Hinge"
+    },
+    {
+      "id": "horizontal_push",
+      "label": "Horizontal Push"
+    },
+    {
+      "id": "vertical_push",
+      "label": "Vertical Push"
+    },
+    {
+      "id": "horizontal_pull",
+      "label": "Horizontal Pull"
+    },
+    {
+      "id": "vertical_pull",
+      "label": "Vertical Pull"
+    },
+    {
+      "id": "fly",
+      "label": "Chest Fly / Pullover"
+    },
+    {
+      "id": "shoulder_isolation",
+      "label": "Shoulder Isolation"
+    },
+    {
+      "id": "elbow_flexion",
+      "label": "Biceps / Elbow Flexion"
+    },
+    {
+      "id": "elbow_extension",
+      "label": "Triceps / Elbow Extension"
+    },
+    {
+      "id": "knee_extension",
+      "label": "Knee Extension"
+    },
+    {
+      "id": "knee_flexion",
+      "label": "Knee Flexion"
+    },
+    {
+      "id": "hip_abduction",
+      "label": "Hip Abduction"
+    },
+    {
+      "id": "hip_adduction",
+      "label": "Hip Adduction"
+    },
+    {
+      "id": "glute_isolation",
+      "label": "Glute Isolation"
+    },
+    {
+      "id": "calf_raise",
+      "label": "Calf Raise"
+    },
+    {
+      "id": "shrug",
+      "label": "Shrug"
+    },
+    {
+      "id": "core_flexion",
+      "label": "Core Flexion"
+    },
+    {
+      "id": "core_stability",
+      "label": "Core Stability (anti-movement)"
+    },
+    {
+      "id": "core_rotation",
+      "label": "Core Rotation / Lateral"
+    },
+    {
+      "id": "carry",
+      "label": "Carry / Drag / Push"
+    },
+    {
+      "id": "olympic",
+      "label": "Olympic Lift"
+    },
+    {
+      "id": "jump",
+      "label": "Jump / Plyometric"
+    },
+    {
+      "id": "throw",
+      "label": "Throw / Slam"
+    },
+    {
+      "id": "conditioning",
+      "label": "Conditioning"
+    },
+    {
+      "id": "grip",
+      "label": "Grip / Forearm"
+    },
+    {
+      "id": "neck",
+      "label": "Neck"
+    },
+    {
+      "id": "mobility",
+      "label": "Mobility / Stretch"
+    },
+    {
+      "id": "other",
+      "label": "Other"
+    }
   ],
   "measures": [
-    { "id": "load_reps", "set_format": "LOADxREPS[@RPE]", "example": "100x5@8" },
-    { "id": "bodyweight", "set_format": "REPS[@RPE] | +LOADxREPS[@RPE] | -LOADxREPS[@RPE]", "example": "+20x6@8", "note": "+ is added load, - is assistance" },
-    { "id": "reps", "set_format": "REPS[@RPE]", "example": "12@9" },
-    { "id": "time", "set_format": "SECONDSs[@RPE]", "example": "45s" },
-    { "id": "load_distance", "set_format": "LOADxMETERS", "example": "70x40" }
+    {
+      "id": "load_reps",
+      "set_format": "LOADxREPS[@RPE]",
+      "example": "100x5@8"
+    },
+    {
+      "id": "bodyweight",
+      "set_format": "REPS[@RPE] | +LOADxREPS[@RPE] | -LOADxREPS[@RPE]",
+      "example": "+20x6@8",
+      "note": "+ is added load, - is assistance"
+    },
+    {
+      "id": "reps",
+      "set_format": "REPS[@RPE]",
+      "example": "12@9"
+    },
+    {
+      "id": "time",
+      "set_format": "SECONDSs[@RPE]",
+      "example": "45s"
+    },
+    {
+      "id": "load_distance",
+      "set_format": "LOADxMETERS",
+      "example": "70x40"
+    }
   ],
-  "categories": ["strength", "olympic", "strongman", "plyometric", "conditioning", "mobility"],
-  "levels": ["beginner", "intermediate", "expert"],
+  "categories": [
+    "strength",
+    "olympic",
+    "strongman",
+    "plyometric",
+    "conditioning",
+    "mobility"
+  ],
+  "levels": [
+    "beginner",
+    "intermediate",
+    "expert"
+  ],
   "cardio_modalities": [
-    { "id": "run", "equipment_any": ["outdoor_running", "treadmill"] },
-    { "id": "walk", "equipment_any": [] },
-    { "id": "hike", "equipment_any": [] },
-    { "id": "bike", "equipment_any": ["outdoor_cycling", "bike", "air_bike"] },
-    { "id": "row", "equipment_any": ["rower"] },
-    { "id": "swim", "equipment_any": ["pool"] },
-    { "id": "elliptical", "equipment_any": ["elliptical"] },
-    { "id": "stair", "equipment_any": ["stair_climber"] },
-    { "id": "ski_erg", "equipment_any": ["ski_erg"] },
-    { "id": "jump_rope", "equipment_any": ["jump_rope"] },
-    { "id": "other", "equipment_any": [] }
+    {
+      "id": "run",
+      "equipment_any": [
+        "outdoor_running",
+        "treadmill"
+      ]
+    },
+    {
+      "id": "walk",
+      "equipment_any": []
+    },
+    {
+      "id": "hike",
+      "equipment_any": []
+    },
+    {
+      "id": "bike",
+      "equipment_any": [
+        "outdoor_cycling",
+        "bike",
+        "air_bike"
+      ]
+    },
+    {
+      "id": "row",
+      "equipment_any": [
+        "rower"
+      ]
+    },
+    {
+      "id": "swim",
+      "equipment_any": [
+        "pool"
+      ]
+    },
+    {
+      "id": "elliptical",
+      "equipment_any": [
+        "elliptical"
+      ]
+    },
+    {
+      "id": "stair",
+      "equipment_any": [
+        "stair_climber"
+      ]
+    },
+    {
+      "id": "ski_erg",
+      "equipment_any": [
+        "ski_erg"
+      ]
+    },
+    {
+      "id": "jump_rope",
+      "equipment_any": [
+        "jump_rope"
+      ]
+    },
+    {
+      "id": "other",
+      "equipment_any": []
+    }
   ]
 }

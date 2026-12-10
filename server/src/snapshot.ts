@@ -16,6 +16,7 @@ export const Gym = z.looseObject({
   items: z.array(EquipmentId),
   weights: z.looseObject({}).optional(),
   notes: z.string().optional(),
+  temporary_from: z.string().optional(),
   temporary_until: z.string().optional(),
 });
 export type Gym = z.infer<typeof Gym>;
@@ -100,9 +101,16 @@ export function staleness(asOf: string, now: Date): { hours: number; note?: stri
 
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 
-/** The gym a session uses: explicit id, else the by_day gym for the date, else the default. */
+/**
+ * The gym a session uses: explicit id, else a temporary gym whose dates cover the day
+ * (a trip), else the by_day gym for the weekday, else the default.
+ */
 export function resolveGym(gyms: Gyms, gymId?: string, date?: string): Gym | undefined {
   if (gymId) return gyms.gyms.find((g) => g.id === gymId);
+  if (date) {
+    const trip = gyms.gyms.find((g) => g.temporary_until && g.temporary_until >= date && (g.temporary_from ?? "") <= date);
+    if (trip) return trip;
+  }
   if (date && gyms.by_day) {
     const day = DAYS[new Date(`${date}T12:00:00Z`).getUTCDay()]!;
     const id = gyms.by_day[day];

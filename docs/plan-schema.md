@@ -253,8 +253,12 @@ bodyweight only), each with its equipment. Every session runs against one gym, a
 both plan validation and `search_exercises` only allow what that gym has.
 The [snapshot schema](./snapshot-schema.md) defines the `Gym` type.
 
-**Which gym a session uses:** the plan's `gym_id`, else `gyms.by_day` for that
-date, else `default_gym_id`. The user can always switch at the start of the session.
+**Which gym a session uses:** the plan's `gym_id`, else a trip gym whose
+`temporary_from`–`temporary_until` covers the date, else `gyms.by_day` for that
+weekday, else `default_gym_id`. The user can always switch at the start of the session.
+
+**Equipment names:** the tools map common names to catalog ids ("adjustable bench" →
+`incline_bench`, "cables" → `cable_machine`) using the `aliases` in `vocab.json`.
 
 ### Managing gyms in the app
 
@@ -282,6 +286,7 @@ interface GymChange {
   remove_items?: EquipmentId[];
   weights?: AvailableWeights;         // merged field by field
   notes?: string;
+  temporary_from?: string;            // trip start; the gym is the default from..until
   temporary_until?: string;
   make_default?: boolean;
   set_days?: Day[];                   // make this the by_day gym for these days

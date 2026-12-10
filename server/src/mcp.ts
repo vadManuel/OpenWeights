@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { type Exercise, MEASURES, MUSCLES, PATTERNS, getExercise, searchExercises, summarize } from "./catalog";
+import { EQUIPMENT_COVERAGE, type Exercise, MEASURES, MUSCLES, PATTERNS, getExercise, searchExercises, summarize } from "./catalog";
 import { type Account, open, seal } from "./crypto";
 import { applyGymChange } from "./gyms";
 import { MAX_IMPORT_CHARS, encodeImport } from "./importlink";
@@ -31,7 +31,8 @@ const OUTBOX_TTL_DAYS = 30;
 export const INSTRUCTIONS = `Clout is the user's workout tracker. Their training history lives on their phone; this server holds the latest summary the phone synced.
 
 - Call get_training_context before advising or planning. Respect every entry in constraints (injuries, exercises to avoid). If the data is stale, say so.
-- Each workout happens at one of the user's gyms: the one the user names, else gyms.by_day for that weekday, else gyms.default_gym_id. Pass that gym's id to search_exercises on every search, and only use exercises it returns.
+- Each workout happens at one of the user's gyms: the one the user names, else a temporary gym whose dates cover the day (a trip), else gyms.by_day for that weekday, else gyms.default_gym_id. Pass that gym's id to search_exercises on every search, and only use exercises it returns.
+- Some equipment covers other items (${EQUIPMENT_COVERAGE}); search_exercises already accounts for this.
 - Use exact exercise ids from search_exercises. Prefer staples unless the user wants variety.
 - Prescribe sets, reps or rep ranges, and effort (RPE). Do not prescribe weights: the app works them out from the user's current strength and the gym's equipment.
 - Explain the reasoning briefly, in terms of the user's goals, recovery, and recent training.
@@ -147,9 +148,9 @@ function countExercises(session: { blocks: WorkoutPlan["sessions"][number]["bloc
   return session.blocks.reduce((n, b) => n + (b.type === "cardio" ? 1 : (b.exercises?.length ?? 0)), 0);
 }
 
-function describeSessions(sessions: WorkoutPlan["sessions"], gyms: Gyms) {
+function describeSessions(sessions: WorkoutPlan["sessions"], gyms: Gyms, today?: string) {
   return sessions.map((s) => {
-    const gym = s.gym_id ? gyms.gyms.find((g) => g.id === s.gym_id) : resolveGym(gyms, undefined, s.date);
+    const gym = s.gym_id ? gyms.gyms.find((g) => g.id === s.gym_id) : resolveGym(gyms, undefined, s.date ?? today);
     return {
       ref: s.ref,
       name: s.name,
@@ -200,7 +201,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     {
       title: "Search exercises",
       description:
-        "Find exercises in the catalog and the user's custom exercises. Results only include exercises the given gym can do. Always pass gym_id for the gym the workout is at (check gyms.by_day for the weekday); without it, results are for the default gym only. Pass \"any\" to ignore equipment. Staples rank first. Returns ids to use in plans, with pattern, measure, muscles, and equipment.",
+        "Find exercises in the catalog and the user's custom exercises. Results only include exercises the given gym can do, counting equipment that covers other items (e.g. a cable machine covers lat pulldowns). Always pass gym_id for the gym the workout is at; without it, results are for the gym in use today. Pass \"any\" to ignore equipment. Staples rank first. Returns ids to use in plans, with pattern, measure, muscles, and equipment.",
       inputSchema: {
         query: z.string().optional().describe('Name or keywords, e.g. "romanian deadlift" or "lateral raise".'),
         gym_id: z.string().optional().describe('A gym id from get_training_context, or "any".'),
@@ -218,7 +219,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
       let owned: Set<string> | null = null;
       let gymName = "any equipment";
       if (gym_id !== "any") {
-        const gym = resolveGym(state.gyms, gym_id);
+        const gym = resolveGym(state.gyms, gym_id, gym_id ? undefined : state.today);
         if (gym_id && !gym) {
           const ids = state.gyms.gyms.map((g) => `${g.id} (${g.name})`).join(", ");
           return error(`Unknown gym_id "${gym_id}". The user's gyms are: ${ids}. Or pass "any".`);
@@ -270,7 +271,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
         .filter((i) => i.kind === "plan" || i.kind === "program")
         .map((i) =>
           i.kind === "plan"
-            ? { plan_id: i.id, kind: "plan", saved_at: i.createdAt, status: "waiting for the app", sessions: describeSessions(i.payload.plan.sessions, state.gyms) }
+            ? { plan_id: i.id, kind: "plan", saved_at: i.createdAt, status: "waiting for the app", sessions: describeSessions(i.payload.plan.sessions, state.gyms, state.today) }
             : { plan_id: i.id, kind: "program", saved_at: i.createdAt, status: "waiting for the app", name: i.payload.program.name, start_date: i.payload.program.start_date },
         );
       return text({ pending, recent: state.snapshot.plan_outcomes ?? [], current_program: state.snapshot.program ?? null });
@@ -336,7 +337,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
         );
       }
       const summary: Record<string, unknown> = {};
-      if (input.plan) summary.sessions = describeSessions(input.plan.sessions, state.gyms);
+      if (input.plan) summary.sessions = describeSessions(input.plan.sessions, state.gyms, state.today);
       if (input.program) summary.program = { name: input.program.name, start_date: input.program.start_date, weeks: input.program.weeks.length };
       if (input.gyms) summary.gyms = input.gyms.map((g) => g.name ?? g.id);
       return text({
@@ -378,7 +379,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
       return text({
         plan_id: planId,
         status: "saved",
-        sessions: describeSessions(plan.sessions, state.gyms),
+        sessions: describeSessions(plan.sessions, state.gyms, state.today),
         ...(replaced.length ? { replaced } : {}),
         ...warningsOut(v.warnings),
         note: "It will appear in the user's Clout app the next time the app opens.",
@@ -419,7 +420,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     {
       title: "Save gym",
       description:
-        "Creates or updates one of the user's gyms (where they train and what equipment it has). Omit id to create; give a preset to start from a template. For updates, prefer add_items/remove_items. The change applies immediately for planning in this chat, and the app shows it with an undo.",
+        "Creates or updates one of the user's gyms (where they train and what equipment it has). Omit id to create; give a preset to start from a template (commercial_gym, functional_gym, home_rack, dumbbells_only, kettlebells_home, bands_and_bar, hotel_gym, outdoor_park, bodyweight). For updates, prefer add_items/remove_items. For trips, set temporary_from and temporary_until: the gym is then the default on those dates. The change applies immediately for planning in this chat, and the app shows it with an undo.",
       inputSchema: GymChange,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },

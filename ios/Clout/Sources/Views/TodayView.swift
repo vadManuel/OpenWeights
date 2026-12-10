@@ -6,7 +6,7 @@ struct TodayView: View {
     @State private var starting: Starting?
     @State private var startingEmpty = false
 
-    struct Starting { var plan: PlanRecord; var session: SessionPlan }
+    struct Starting { var plan: PlanRecord?; var entry: ProgramSchedule.Entry?; var session: SessionPlan }
 
     var body: some View {
         NavigationStack {
@@ -14,13 +14,19 @@ struct TodayView: View {
                 if model.account?.lastSyncAt == nil {
                     Section { ConnectCard() }
                 }
+                if !model.incomingPrograms.isEmpty {
+                    Section("New program from your assistant") {
+                        ForEach(model.incomingPrograms) { IncomingProgramRow(record: $0) }
+                    }
+                }
+                ProgramSection { starting = Starting(plan: nil, entry: $0, session: $0.session) }
                 Section {
                     if model.inbox.isEmpty {
                         Text("No workouts yet. Ask your assistant to plan one, for example: \u{201C}Plan tomorrow's workout with Clout.\u{201D}")
                             .font(.callout).foregroundStyle(.secondary)
                     }
                     ForEach(model.inbox) { plan in
-                        PlanRows(plan: plan) { starting = Starting(plan: plan, session: $0) }
+                        PlanRows(plan: plan) { starting = Starting(plan: plan, entry: nil, session: $0) }
                     }
                 } header: { Text("From your assistant") }
                 Section {
@@ -33,18 +39,27 @@ struct TodayView: View {
                 if model.syncing { ProgressView() }
             }
             .confirmationDialog("Where are you training?", isPresented: .init(get: { starting != nil }, set: { if !$0 { starting = nil } })) {
-                if let s = starting { gymButtons { model.start(plan: s.plan, session: s.session, gym: $0) } }
+                if let s = starting {
+                    gymButtons { gym in
+                        if let e = s.entry { model.start(entry: e, gym: gym) }
+                        else if let p = s.plan { model.start(plan: p, session: s.session, gym: gym) }
+                    }
+                }
             } message: {
                 if let s = starting?.session, let g = model.gymFor(session: s) { Text("Planned for \(g.name)") }
             }
             .confirmationDialog("Where are you training?", isPresented: $startingEmpty) {
                 gymButtons { model.startEmpty(gym: $0) }
+            } message: {
+                if let g = model.todaysGym { Text("Today's gym: \(g.name)") }
             }
         }
     }
 
     @ViewBuilder func gymButtons(_ action: @escaping (Gym) -> Void) -> some View {
-        ForEach(model.gyms) { g in Button(g.name) { action(g) } }
+        let suggested = starting.map { model.gymFor(session: $0.session) } ?? model.todaysGym
+        let ordered = model.gyms.sorted { a, _ in a.id == suggested?.id }
+        ForEach(ordered) { g in Button(g.id == suggested?.id ? "\(g.name) (planned)" : g.name) { action(g) } }
     }
 }
 

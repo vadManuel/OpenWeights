@@ -62,6 +62,7 @@ export function applyGymChange(current: Gyms, change: GymChange, opts: ApplyOpti
   if (change.remove_items) gym.items = gym.items.filter((i) => !change.remove_items!.includes(i));
   if (change.weights) gym.weights = { ...(gym.weights ?? {}), ...change.weights };
   if (change.notes !== undefined) gym.notes = change.notes;
+  if (change.temporary_from) gym.temporary_from = change.temporary_from;
   if (change.temporary_until) gym.temporary_until = change.temporary_until;
   if (change.make_default) gyms.default_gym_id = gym.id;
   if (change.set_days?.length) {

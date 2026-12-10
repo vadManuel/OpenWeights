@@ -347,7 +347,7 @@ public struct SnapshotBuilder: Sendable {
             default_gym_id: defaultGym,
             by_day: input.gymSettings?.by_day.filter { day in liveGyms.contains { $0.id == day.value } }.nilIfEmpty,
             gyms: liveGyms.map { .init(id: $0.id, name: $0.name, items: $0.items, weights: $0.weights, notes: $0.notes,
-                                       temporary_until: $0.temporaryUntil, updated_by: $0.updatedBy,
+                                       temporary_from: $0.temporaryFrom, temporary_until: $0.temporaryUntil, updated_by: $0.updatedBy,
                                        updated_at: cal.timestamp($0.updatedAt)) })
 
         // MARK: program and plan outcomes

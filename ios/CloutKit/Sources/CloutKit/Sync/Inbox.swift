@@ -13,6 +13,7 @@ public struct GymChange: Codable, Sendable, Equatable {
     public var remove_items: [String]?
     public var weights: AvailableWeights?
     public var notes: String?
+    public var temporary_from: String?
     public var temporary_until: String?
     public var make_default: Bool?
     public var set_days: [String]?
@@ -96,6 +97,7 @@ public struct InboxApplier: Sendable {
         if let remove = change.remove_items { gym.items.removeAll { remove.contains($0) } }
         if let w = change.weights { gym.weights = Self.merge(gym.weights, w) }
         if let notes = change.notes { gym.notes = notes }
+        if let from = change.temporary_from { gym.temporaryFrom = from }
         if let until = change.temporary_until { gym.temporaryUntil = until }
         gym.updatedBy = "assistant"
         gym.updatedAt = now

@@ -117,7 +117,9 @@ describe("MCP", () => {
 
   it("filters exercise search by gym", async () => {
     const { client } = await setup();
-    const home = await callJson(client, "search_exercises", { muscles: ["quads"], limit: 50 });
+    const today = await callJson(client, "search_exercises", { muscles: ["quads"], limit: 5 });
+    expect(today.body.gym).toBe("Work gym"); // Thursday: by_day → Work gym
+    const home = await callJson(client, "search_exercises", { muscles: ["quads"], gym_id: HOME, limit: 50 });
     expect(home.body.gym).toBe("Home garage");
     const homeIds = home.body.exercises.map((e: any) => e.id);
     expect(homeIds).toContain("barbell_back_squat");
@@ -136,7 +138,7 @@ describe("MCP", () => {
     const any = await callJson(client, "search_exercises", { query: "landmine row", gym_id: "any" });
     expect(any.body.exercises[0].id).toBe("custom:landmine_row_kneeling");
     // Home has a barbell but no landmine.
-    const home = await callJson(client, "search_exercises", { query: "landmine row" });
+    const home = await callJson(client, "search_exercises", { query: "landmine row", gym_id: HOME });
     expect(home.body.exercises.map((e: any) => e.id)).not.toContain("custom:landmine_row_kneeling");
     const detail = await callJson(client, "get_exercise", { id: "custom:landmine_row_kneeling" });
     expect(detail.body.name).toBe("Kneeling Landmine Row");

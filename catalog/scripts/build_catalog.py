@@ -297,6 +297,16 @@ def check_vocab(entry, vocab):
         raise SystemExit(f"vocab error in {entry['id']}: {', '.join(errs)}")
 
 
+def check_equipment_aliases(vocab):
+    ids = {e["id"] for e in vocab["equipment"]}
+    seen = {}
+    for e in vocab["equipment"]:
+        for a in e.get("aliases", []):
+            if a in ids or a in seen:
+                raise SystemExit(f"equipment alias {a} clashes ({e['id']} / {seen.get(a, a)})")
+            seen[a] = e["id"]
+
+
 def check_gym_presets(presets, vocab):
     equipment = {e["id"] for e in vocab["equipment"]}
     ids = set()
@@ -320,6 +330,7 @@ def main():
     curation = json.loads((CATALOG / "curation.json").read_text())
     additions = json.loads((CATALOG / "additions.json").read_text())
     check_gym_presets(json.loads((CATALOG / "gym-presets.json").read_text()), vocab)
+    check_equipment_aliases(vocab)
     out_path = CATALOG / "exercises.json"
     previous = json.loads(out_path.read_text()) if out_path.exists() else None
 

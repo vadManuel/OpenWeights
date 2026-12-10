@@ -9,7 +9,9 @@ import Observation
 final class AppModel {
     let db: AppDatabase
     let workouts: Workouts
+    let programs: Programs
     let sync: SyncEngine
+    let calendar = LocalCalendar(timeZone: .current)
     let serverURL: URL
 
     private(set) var account: AccountSettings?
@@ -19,6 +21,11 @@ final class AppModel {
     private(set) var inbox: [PlanRecord] = []
     private(set) var history: [WorkoutSession] = []
     private(set) var sharing = Sharing()
+    private(set) var activeProgram: PlanRecord?
+    private(set) var schedule: ProgramSchedule?
+    private(set) var programDone: Set<String> = []
+    private(set) var incomingPrograms: [PlanRecord] = []
+    var today: String { calendar.day(.now) }
     var activeWorkout: WorkoutDraft? { didSet { persistWorkout() } }
     var syncing = false
     var message: String?
@@ -29,6 +36,7 @@ final class AppModel {
         self.db = db
         self.serverURL = serverURL
         workouts = Workouts(db: db)
+        programs = Programs(db: db)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         sync = SyncEngine(db: db, builder: SnapshotBuilder(appVersion: version))
         reload()
@@ -54,6 +62,11 @@ final class AppModel {
                     .order(Column("received_at").desc).fetchAll(db)
                 history = try WorkoutSession.order(Column("started_at").desc).limit(100).fetchAll(db)
             }
+            try programs.finishIfOver(today: today)
+            activeProgram = try programs.active()
+            schedule = activeProgram?.programPlan.map { ProgramSchedule($0, calendar: calendar) }
+            programDone = try activeProgram.map { try programs.completed($0.id) } ?? []
+            incomingPrograms = try programs.incoming()
         } catch {
             message = "Couldn't load data: \(error.localizedDescription)"
         }
@@ -112,10 +125,40 @@ final class AppModel {
     // MARK: Workouts
 
     func gymFor(session: SessionPlan) -> Gym? {
-        if let id = session.gym_id, let g = gyms.first(where: { $0.id == id }) { return g }
-        if let date = session.date, let id = gymSettings?.by_day[LocalCalendar(timeZone: .current).weekdayKey(date)],
-           let g = gyms.first(where: { $0.id == id }) { return g }
-        return gyms.first { $0.id == gymSettings?.default_gym_id } ?? gyms.first
+        GymResolution.gym(for: session.gym_id, date: session.date, gyms: gyms, settings: gymSettings, today: today, calendar: calendar)
+    }
+
+    var todaysGym: Gym? {
+        GymResolution.gym(for: nil, date: nil, gyms: gyms, settings: gymSettings, today: today, calendar: calendar)
+    }
+
+    // MARK: Programs
+
+    /// This week's sessions of the active program, or the first week if it hasn't started.
+    var thisWeek: [ProgramSchedule.Entry] {
+        guard let s = schedule else { return [] }
+        let week = s.week(containing: today) ?? 1
+        return s.entries.filter { $0.week == week }
+    }
+
+    func acceptProgram(_ p: PlanRecord) {
+        do { try programs.accept(p.id); message = "Program started" } catch { message = error.localizedDescription }
+        reload()
+        Task { await syncNow() }
+    }
+
+    func declineProgram(_ p: PlanRecord) {
+        try? programs.decline(p.id)
+        reload()
+    }
+
+    func start(entry: ProgramSchedule.Entry, gym: Gym?) {
+        guard let program = activeProgram else { return }
+        do {
+            var draft = try workouts.draft(plan: nil, session: entry.session, gym: gym)
+            draft.planId = Programs.sessionPlanId(program: program.id, entry: entry.id)
+            activeWorkout = draft
+        } catch { message = "Couldn't start: \(error.localizedDescription)" }
     }
 
     func start(plan: PlanRecord, session: SessionPlan, gym: Gym?) {

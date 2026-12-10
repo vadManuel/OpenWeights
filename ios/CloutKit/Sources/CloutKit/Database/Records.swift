@@ -19,16 +19,17 @@ public struct Gym: CloutRecord, Equatable, Hashable {
     public var items: [String]
     public var weights: AvailableWeights?
     public var notes: String?
+    public var temporaryFrom: String? // YYYY-MM-DD; with temporaryUntil: a trip, the default gym on those dates
     public var temporaryUntil: String? // YYYY-MM-DD
     public var updatedBy: String // user | assistant
     public var updatedAt: Date
     public var archivedAt: Date?
 
     public init(id: String = ULID.make(), name: String, items: [String], weights: AvailableWeights? = nil,
-                notes: String? = nil, temporaryUntil: String? = nil, updatedBy: String = "user",
+                notes: String? = nil, temporaryFrom: String? = nil, temporaryUntil: String? = nil, updatedBy: String = "user",
                 updatedAt: Date = .now, archivedAt: Date? = nil) {
         self.id = id; self.name = name; self.items = items; self.weights = weights; self.notes = notes
-        self.temporaryUntil = temporaryUntil; self.updatedBy = updatedBy; self.updatedAt = updatedAt
+        self.temporaryFrom = temporaryFrom; self.temporaryUntil = temporaryUntil; self.updatedBy = updatedBy; self.updatedAt = updatedAt
         self.archivedAt = archivedAt
     }
 }

@@ -78,6 +78,7 @@ public struct Snapshot: Codable, Sendable, Equatable {
         public var items: [String]
         public var weights: AvailableWeights?
         public var notes: String?
+        public var temporary_from: String?
         public var temporary_until: String?
         public var updated_by: String
         public var updated_at: String
