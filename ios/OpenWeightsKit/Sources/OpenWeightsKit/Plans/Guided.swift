@@ -40,8 +40,10 @@ public struct GuideState: Codable, Sendable, Equatable {
     public var pausedAt: Date?
     public var pausedLeft: Double?
     public var pausedSeconds: Double
-    /// The set logged last (shown and editable during the rest).
+    /// The set logged last (shown and editable during the rest), and when: the start of
+    /// the rest actually taken before the next set ("Rested 2:42").
     public var lastLogged: UUID?
+    public var lastLoggedAt: Date?
     /// Exercises (item ids) to ask "how many more could you have done?" about in this rest.
     public var rate: [UUID]?
     /// The last whole second a countdown cue was sent for.
@@ -180,6 +182,7 @@ extension WorkoutDraft {
         }
         let lastLoggedId = id(of: step)
         guide?.lastLogged = lastLoggedId
+        guide?.lastLoggedAt = now
         return advance(from: step, at: now)
     }
 
@@ -350,6 +353,7 @@ extension WorkoutDraft {
             items[i].sets[j].done = true
             let lastLoggedId = id(of: step)
             guide?.lastLogged = lastLoggedId
+            guide?.lastLoggedAt = t
             return advance(from: step, at: t)
         case .interval:
             guard case let .cardio(k) = step, let n = g.interval, let intervals = cardio[k].intervals else { return [] }

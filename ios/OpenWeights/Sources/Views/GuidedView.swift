@@ -154,7 +154,7 @@ struct SetStepView: View {
                 HStack {
                     if run.count > 1 { SupersetChain(run: run, current: item, round: set) }
                     Spacer()
-                    if w.guide?.lastLogged != nil, let since = w.guide?.since {
+                    if let since = w.guide?.lastLoggedAt, w.guide?.lastLogged != w.guide?.current {
                         TimelineView(.periodic(from: .now, by: 1)) { ctx in
                             Text("Rested \(Duration.seconds(max(0, ctx.date.timeIntervalSince(since))).formatted(.time(pattern: .minuteSecond)))")
                                 .font(.footnote).monospacedDigit().foregroundStyle(Palette.secondary)

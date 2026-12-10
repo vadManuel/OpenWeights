@@ -243,3 +243,15 @@ extension GuidedTests {
         #expect(s.pausedS == 400 && s.activeSeconds == 100)
     }
 }
+
+extension GuidedTests {
+    @Test func restedCountsFromTheLastLoggedSet() {
+        var w = draft([item("squat", group: 0, sets: 3, rest: 120)])
+        _ = w.startGuide(now: at(0))
+        #expect(w.guide?.lastLoggedAt == nil)
+        _ = w.completeStep(now: at(30))
+        _ = w.tick(now: at(150)) // rest over; the next set's screen appears
+        #expect(w.guide?.phase == .set)
+        #expect(w.guide?.lastLoggedAt == at(30)) // not when the screen appeared (150)
+    }
+}
