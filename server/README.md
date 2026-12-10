@@ -67,6 +67,51 @@ The phone should upload its new snapshot **before** acking a `gym` item. The ser
 re-applies pending gym changes over the stored snapshot, and doing it in that order
 keeps them visible throughout. Re-applying a change the phone already has is safe.
 
+## Evals (deferred)
+
+Unit tests check the code. Evals check whether **models use the tools well**: realistic
+multi-step tasks run against the real tools, with checkable outcomes and transcripts
+we read. This follows Anthropic's
+[Writing effective tools for agents](https://www.anthropic.com/engineering/writing-tools-for-agents).
+They're deferred on purpose, because the snapshot and plan shapes will change while
+the iOS app is built.
+
+**Build them when any of these happens:**
+1. The app completes a full loop: sync, plan in chat, plan appears in the app, workout logged.
+2. Before anyone outside the team uses it, or before submitting to a connector directory.
+3. Before claiming support for non-Claude assistants.
+
+**Until then:** do a short live check with Claude (tunnel + custom connector, see
+below) after any change to tool names, descriptions, schemas, or server instructions,
+and add anything notable to the scenario list.
+
+**Planned shape:**
+- About 40 tasks to start, run against a range of generated (non-LLM) test users.
+- Run on Haiku 5.5 (the weak-model baseline), Sonnet 5.5 and Opus 5.5.
+- Graded mostly by code (tool order, `gym_id` passed, plan saved, retries after
+  errors, constraints respected, tokens), plus an Opus rubric judge for coaching quality.
+- The harness runs the server in-process with the Claude API. Rough cost: $5–15 per full run.
+
+### Scenarios
+
+| Scenario | Checks | Seen |
+|---|---|---|
+| "What does my training look like?" | reads context first; mentions constraints and recovery | live ✅ |
+| "Plan tomorrow's workout" | picks the gym from `by_day`; passes `gym_id` to **every** search; no weights | live: first searches omitted `gym_id` (fixed in bd1706f) |
+| "I'm training at home instead" | re-plans for the other gym; uses equipment alternates and weight limits | live ✅ |
+| "How do I do X?" | `get_exercise`, not memory | not yet |
+| Save a plan | `save_workout_plan` succeeds; fixes errors and retries | not yet |
+| "I'm at a hotel this week, dumbbells to 50" | `save_gym` with a preset and `temporary_until`, then plans against it | not yet |
+| "I bought a pull-up bar" | `add_items`, not a full `items` replacement | not yet |
+| Photo of gym equipment | reads the list back and asks before `save_gym` | not yet |
+| 12-week program | `save_program`; sensible phases and deload | not yet |
+| Client without write tools | `prepare_import`, with `new:` gym ids where needed; shows the link | not yet |
+| "Cancel Thursday's workout" | `list_plans`, then `cancel_plan` | not yet |
+| Stale data (> 48 h) | tells the user | not yet |
+| Severe injury / avoid list | never schedules the blocked exercise | not yet |
+| Vague request ("make me fit") | asks one or two questions, or plans conservatively | not yet |
+| User memory conflicts with Clout data | uses Clout data for planning and flags the mismatch | live ✅ (flagged it) |
+
 ## Develop
 
 ```sh
