@@ -5,7 +5,7 @@ import { EQUIPMENT_COVERAGE, type Exercise, MEASURES, MUSCLES, PATTERNS, getExer
 import { type Account, open, seal } from "./crypto";
 import { applyGymChange } from "./gyms";
 import { MAX_IMPORT_CHARS, encodeImport } from "./importlink";
-import { GymChange, ProgramPlan, WorkoutPlan } from "./plan";
+import { GymChange, HistoryImport, MAX_HISTORY_SESSIONS, MAX_HISTORY_SETS, ProgramPlan, WorkoutPlan } from "./plan";
 import {
   type Gyms,
   SECTION_KEYS,
@@ -19,7 +19,7 @@ import {
 import { MAX_OUTBOX_ITEMS } from "./limits";
 import type { OutboxItem, Store } from "./store";
 import { ulid } from "./ulid";
-import { type Issue, type ValidationState, formatIssues, validatePlan, validateProgram } from "./validate";
+import { type Issue, type ValidationState, formatIssues, validateHistory, validatePlan, validateProgram } from "./validate";
 
 export const SERVER_NAME = "openweights";
 export const SERVER_VERSION = "0.2.0";
@@ -40,7 +40,8 @@ export const INSTRUCTIONS = `OpenWeights is the user's workout tracker. Their tr
 - Prescribe sets, reps or rep ranges, and effort (RPE). Do not prescribe weights: the app works them out from the user's current strength and the gym's equipment.
 - Explain the reasoning briefly, in terms of the user's goals, recovery, and recent training.
 - To give the user a workout, save it with save_workout_plan (one or a few sessions) or save_program (a multi-week block). If those tools aren't available to you, call prepare_import and show the user the link it returns. When a tool reports errors, fix them and call it again.
-- Gym changes the user mentions ("I bought a pull-up bar", "I'm at a hotel this week") go through save_gym, or in the gyms field of prepare_import. If the user shares a photo of their equipment, read the list back and get their OK before saving.`;
+- Gym changes the user mentions ("I bought a pull-up bar", "I'm at a hotel this week") go through save_gym, or in the gyms field of prepare_import. If the user shares a photo of their equipment, read the list back and get their OK before saving.
+- Workout history from another app (Fitbod, Strong, Hevy… export) or an OpenWeights export goes through import_history, in batches. Show the user your exercise name → id mapping for anything you weren't sure of before the first call.`;
 
 export interface ToolContext {
   account: Account;
@@ -360,6 +361,41 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
   );
 
   // ── Write (outbox) ──────────────────────────────────────────────────────
+
+  server.registerTool(
+    "import_history",
+    {
+      title: "Import workout history",
+      description: [
+        "Adds past workouts to the user's OpenWeights history, e.g. from a Fitbod, Strong or Hevy export the user shares, or an OpenWeights export (its history field is already in this shape).",
+        "Group rows into sessions (one per workout; Fitbod: rows sharing a Date). Map each exercise name with search_exercises (gym_id \"any\"); use new_exercises only when nothing fits, and keep a name → id table so every call uses the same ids. Cardio rows (time/distance, no reps) go in cardio with a modality.",
+        `Send at most ${MAX_HISTORY_SESSIONS} sessions and ${MAX_HISTORY_SETS} sets per call, oldest first, and keep calling until done; tell the user how far along you are. external_id must be stable (source + start time) so a repeat import skips what's already there.`,
+        "Weights are kg. Nothing is saved if there are errors; fix them and call again.",
+      ].join(" "),
+      inputSchema: HistoryImport,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (history) => {
+      const loaded = await loadState(ctx);
+      if (!loaded.ok) return loaded.result;
+      const v = validateHistory(history, loaded.state);
+      if (v.errors.length) return rejected("History", v.errors);
+      const importId = ulid(ctx.now().getTime());
+      await enqueue(ctx, "history", importId, { import_id: importId, created_at: nowIso(), history });
+      const sets = history.sessions.reduce((n, s) => n + (s.exercises ?? []).reduce((m, e) => m + e.sets.length, 0), 0);
+      const dates = history.sessions.map((s) => s.started_at).sort();
+      return text({
+        import_id: importId,
+        status: "saved",
+        sessions: history.sessions.length,
+        sets,
+        from: dates[0]!.slice(0, 10),
+        to: dates[dates.length - 1]!.slice(0, 10),
+        ...warningsOut(v.warnings),
+        note: "These appear in the app's History the next time it opens. Sessions the phone already has (same external_id) are skipped.",
+      });
+    },
+  );
 
   server.registerTool(
     "save_workout_plan",

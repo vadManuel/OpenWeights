@@ -439,6 +439,7 @@ struct SettingsView: View {
                 } header: { Text("Shared with your assistant") } footer: {
                     Text("Workouts, goals, gyms and injuries are always shared: your assistant needs them to plan.")
                 }
+                YourDataSection()
                 Section {
                     Button("Delete my data from the server", role: .destructive) { confirmDelete = true }
                         .frame(maxWidth: .infinity)
@@ -538,4 +539,51 @@ struct VoicePicker: View {
     func quality(_ v: AVSpeechSynthesisVoice) -> String {
         switch v.quality { case .premium: "Premium"; case .enhanced: "Enhanced"; default: "Default" }
     }
+}
+
+
+// MARK: Export and import
+
+struct YourDataSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var shared: SharedFile?
+
+    struct SharedFile: Identifiable { let url: URL; var id: URL { url } }
+
+    var body: some View {
+        Section {
+            Button { export(json: true) } label: {
+                Label("Export everything", systemImage: "square.and.arrow.up")
+            }
+            Button { export(json: false) } label: {
+                Label("Export workouts as CSV", systemImage: "tablecells")
+            }
+        } header: { Text("Your data") } footer: {
+            Text("Everything is one JSON file: workouts, gyms, plans, programs, settings, notes and body data (your connector link is left out). The CSV has one row per set, for spreadsheets.\n\nComing from Fitbod, Strong or Hevy? Give your assistant the export file and ask it to import it into OpenWeights. An OpenWeights export imports the same way on a new phone.")
+        }
+        .sheet(item: $shared) { ShareSheet(items: [$0.url]).ignoresSafeArea() }
+    }
+
+    func export(json: Bool) {
+        let day = model.today
+        let url = FileManager.default.temporaryDirectory.appending(path: "OpenWeights-\(json ? "export" : "workouts")-\(day).\(json ? "json" : "csv")")
+        do {
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+            let data = json ? try DataExport.json(model.db, appVersion: version)
+                            : Data(try DataExport.csv(model.db, units: model.units).utf8)
+            try data.write(to: url, options: .atomic)
+            shared = SharedFile(url: url)
+        } catch {
+            model.message = "Couldn't export: \(error.localizedDescription)"
+        }
+    }
+}
+
+/// The system share sheet (Save to Files, AirDrop, Mail…).
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }

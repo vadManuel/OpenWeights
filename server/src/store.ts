@@ -17,7 +17,7 @@ export interface AccountRow {
 
 export interface OutboxItem {
   id: string;
-  kind: "plan" | "program" | "gym" | "cancel";
+  kind: "plan" | "program" | "gym" | "cancel" | "history";
   createdAt: string;
   expiresAt: string;
   envelope: Envelope;

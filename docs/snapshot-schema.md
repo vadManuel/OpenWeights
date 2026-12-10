@@ -239,7 +239,7 @@ interface SessionSummary {
   name?: string;                      // "Push A"
   duration_min: number;
   kind: "strength" | "cardio" | "mixed";
-  source: "app" | "healthkit";        // healthkit = imported (e.g. Apple Watch run)
+  source: "app" | "healthkit" | "import"; // healthkit = Apple Health; import = import_history
   plan_id?: string;                   // set if started from an assistant plan
   session_rpe?: number;               // 1–10, user-rated
   notes?: string;                     // ≤ 280 chars

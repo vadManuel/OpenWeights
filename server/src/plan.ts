@@ -338,3 +338,68 @@ export const GymChange = z
     }
   });
 export type GymChange = z.infer<typeof GymChange>;
+
+
+// ── Workout history (import from another app, or an OpenWeights export) ─────────
+
+export const HistorySet = z.strictObject({
+  reps: int(0, 1000).optional(),
+  load_kg: z
+    .number()
+    .min(-500)
+    .max(1000)
+    .optional()
+    .describe(
+      "Barbell: bar + plates. Dumbbells/kettlebells: ONE implement (Fitbod's Weight is already per dumbbell; ignore its multiplier). Machine: the stack. Bodyweight moves: added load (+) or assistance (−); omit if none.",
+    ),
+  time_s: int(0, 86_400).optional(),
+  distance_m: z.number().min(0).max(1_000_000).optional(),
+  rpe: z.number().min(1).max(10).optional(),
+  warmup: z.boolean().optional().describe("Warm-up set: kept out of strength estimates."),
+});
+
+export const HistoryExercise = z.strictObject({
+  exercise_id: z.string().describe("Id from search_exercises, or a new_exercises id."),
+  sets: z.array(HistorySet).min(1).max(100),
+});
+
+export const HistoryCardio = z.strictObject({
+  modality: z.enum(CARDIO_MODALITIES),
+  indoor: z.boolean().optional(),
+  duration_s: int(1, 86_400),
+  distance_m: z.number().min(0).max(1_000_000).optional(),
+  avg_hr: z.number().min(30).max(250).optional(),
+  max_hr: z.number().min(30).max(250).optional(),
+  avg_power_w: z.number().min(0).max(3000).optional(),
+  rpe: z.number().min(1).max(10).optional(),
+});
+
+export const HistorySession = z.strictObject({
+  external_id: z
+    .string()
+    .min(1)
+    .max(120)
+    .describe('Stable id from the source, e.g. "fitbod:2026-12-09T23:40:59Z". The phone skips ids it already has, so re-importing is safe.'),
+  started_at: z.iso.datetime({ offset: true }).describe("ISO 8601 with offset or Z. Only a date? Use local noon."),
+  ended_at: z.iso.datetime({ offset: true }).optional(),
+  name: z.string().min(1).max(80).optional(),
+  notes: z.string().max(1000).optional(),
+  session_rpe: z.number().min(1).max(10).optional(),
+  exercises: z.array(HistoryExercise).max(40).optional(),
+  cardio: z.array(HistoryCardio).max(10).optional(),
+});
+export type HistorySession = z.infer<typeof HistorySession>;
+
+export const MAX_HISTORY_SESSIONS = 30;
+export const MAX_HISTORY_SETS = 1500;
+
+export const HistoryImport = z.strictObject({
+  source: z.string().min(1).max(40).describe('Where it comes from: "fitbod", "strong", "hevy", "openweights", "csv"…'),
+  sessions: z.array(HistorySession).min(1).max(MAX_HISTORY_SESSIONS),
+  new_exercises: z
+    .array(NewExercise)
+    .max(20)
+    .optional()
+    .describe("Only for exercises search_exercises can't match. Reuse the same ids across calls; don't create one twice."),
+});
+export type HistoryImport = z.infer<typeof HistoryImport>;

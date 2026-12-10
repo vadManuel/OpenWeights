@@ -454,3 +454,45 @@ plan tiers, mobile) before release.
 - **Plan inbox UX:** do queued plans need the user to accept them, or do they appear on the calendar directly?
 - **Recovery overrides:** when a planned muscle is still under 40% recovered at start time, should the phone offer alternates, cut sets, or just warn?
 - **Watch:** live cardio segments on Apple Watch, v1 or later?
+
+
+## History import (`import_history`)
+
+Past workouts from another app's export (Fitbod, Strong, Hevy…) or an OpenWeights export.
+The assistant reads the file, maps exercise names with `search_exercises`, and sends the
+sessions in batches of at most 30 sessions and 1,500 sets. The phone saves each session once:
+`external_id` is checked, so repeating an import adds nothing. An OpenWeights export's
+`history` field is already in this shape.
+
+```ts
+interface HistoryImport {
+  source: string;                     // "fitbod", "strong", "hevy", "openweights", …
+  sessions: HistorySession[];         // 1–30, oldest first
+  new_exercises?: NewExercise[];      // only for names nothing in the catalog matches
+}
+
+interface HistorySession {
+  external_id: string;                // stable: "fitbod:2026-12-09T23:40:59Z"
+  started_at: string;                 // ISO 8601 with offset; only a date → local noon
+  ended_at?: string;
+  name?: string;
+  notes?: string;
+  session_rpe?: number;
+  exercises?: { exercise_id: string; sets: HistorySet[] }[];
+  cardio?: { modality: CardioModality; indoor?: boolean; duration_s: number; distance_m?: number;
+             avg_hr?: number; max_hr?: number; avg_power_w?: number; rpe?: number }[];
+}
+
+interface HistorySet {
+  reps?: number;
+  load_kg?: number;   // barbell: bar + plates; dumbbells/kettlebells: ONE implement
+                      // (Fitbod's Weight is per dumbbell; ignore its multiplier);
+                      // machine: the stack; bodyweight: added (+) or assisted (−)
+  time_s?: number;
+  distance_m?: number;
+  rpe?: number;
+  warmup?: boolean;   // kept out of strength estimates
+}
+```
+
+Sessions arrive with `source: "import"`.

@@ -96,7 +96,7 @@ describe("MCP", () => {
     const readOnly = tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort();
     expect(readOnly).toEqual(["get_exercise", "get_training_context", "list_plans", "prepare_import", "search_exercises"]);
     const writes = tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name).sort();
-    expect(writes).toEqual(["cancel_plan", "save_gym", "save_program", "save_workout_plan"]);
+    expect(writes).toEqual(["cancel_plan", "import_history", "save_gym", "save_program", "save_workout_plan"]);
   });
 
   it("returns the training context, limited by sections, with a staleness note when old", async () => {

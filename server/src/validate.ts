@@ -1,5 +1,5 @@
 import { type Exercise, canDo, getExercise } from "./catalog";
-import type { Block, NewExercise, ProgramPlan, SessionPlan, WorkoutPlan } from "./plan";
+import { type Block, type HistoryImport, MAX_HISTORY_SETS, type NewExercise, type ProgramPlan, type SessionPlan, type WorkoutPlan } from "./plan";
 import { type Gym, type Gyms, type Snapshot, gymEquipment, resolveGym } from "./snapshot";
 
 export interface Issue {
@@ -247,5 +247,35 @@ export function validateProgram(program: ProgramPlan, state: ValidationState): V
   if (program.days && program.days.length !== program.rotation.length) {
     out.warnings.push({ path: "days", message: `${program.days.length} days but ${program.rotation.length} sessions in the rotation` });
   }
+  return out;
+}
+
+
+/** Checks a history import: known exercises, something in every session, unique ids. */
+export function validateHistory(h: HistoryImport, state: ValidationState): ValidationResult {
+  const out: ValidationResult = { errors: [], warnings: [] };
+  for (const [i, n] of (h.new_exercises ?? []).entries()) {
+    if (getExercise(n.id, state.custom)) out.warnings.push({ path: `new_exercises[${i}].id`, message: `"${n.id}" already exists; kept as is` });
+  }
+  const extra = newExercisesToCatalog((h.new_exercises ?? []).filter((n) => !getExercise(n.id, state.custom)));
+  const seen = new Set<string>();
+  let sets = 0;
+  h.sessions.forEach((s, i) => {
+    const path = `sessions[${i}]`;
+    if (seen.has(s.external_id)) out.errors.push({ path: `${path}.external_id`, message: `"${s.external_id}" appears twice` });
+    seen.add(s.external_id);
+    if (!s.exercises?.length && !s.cardio?.length) out.errors.push({ path, message: "a session needs exercises or cardio" });
+    if (s.ended_at && s.ended_at < s.started_at) out.errors.push({ path: `${path}.ended_at`, message: "ends before it starts" });
+    s.exercises?.forEach((e, j) => {
+      sets += e.sets.length;
+      if (!getExercise(e.exercise_id, [...state.custom, ...extra])) {
+        out.errors.push({
+          path: `${path}.exercises[${j}].exercise_id`,
+          message: `unknown exercise "${e.exercise_id}": use search_exercises, or add it to new_exercises`,
+        });
+      }
+    });
+  });
+  if (sets > MAX_HISTORY_SETS) out.errors.push({ path: "sessions", message: `${sets} sets in one call; send at most ${MAX_HISTORY_SETS} (fewer sessions per call)` });
   return out;
 }

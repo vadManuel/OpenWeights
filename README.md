@@ -20,6 +20,7 @@ and what your gym actually has. No subscription, no ads, and your history stays 
 - **Weights you can actually load.** Plans say *5 reps @ RPE 8*; the app turns that into a real weight from your history and rounds it to your plates and dumbbells.
 - **Knows your gyms.** Home garage, work gym, hotel, park. Each workout only uses equipment that gym has.
 - **Respects your body.** Injuries and "never again" exercises are enforced by the server, not just mentioned to the model.
+- **Bring your history, take it with you.** Give your assistant a Fitbod, Strong or Hevy export and it imports the workouts. Settings → *Export everything* gives you one JSON file (and a CSV of every set).
 - **Yours.** Full history lives on the phone. The server only holds an encrypted summary it can't read without the secret in *your* connector URL.
 
 ## Run your own (about 15 minutes)

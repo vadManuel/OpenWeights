@@ -107,6 +107,10 @@ public actor SyncEngine {
         case "cancel":
             guard case .string(let planId) = payload["plan_id"] ?? .null else { return nil }
             return .init(id: raw.id, kind: .cancel(planId: planId))
+        case "history":
+            struct H: Decodable { var history: HistoryImport }
+            let h = try token.open(H.self, raw.envelope, kind: raw.kind, recordId: raw.id)
+            return .init(id: raw.id, kind: .history(id: raw.id, payload: h.history))
         default:
             return nil // from a newer server: leave it for a newer app
         }

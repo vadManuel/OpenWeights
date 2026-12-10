@@ -29,13 +29,17 @@ Where things stand and what's next. Update this as items land.
   run first/last, skip the whole round in one tap, left out of plan completion, warm-up
   sets logged as warm-ups. Circuits now repeat for their `rounds`. No round is added by
   the app on its own (`warmup: "auto"` is reserved)
+- Import history through the assistant (`import_history`: Fitbod, Strong, Hevy or an
+  OpenWeights export; batches of 30, re-imports skip what's there) and export everything
+  from Settings (JSON with every table and an importable `history`, plus a CSV of sets).
+  Custom exercises the assistant defines in plans are now saved on the phone too
 - Two live passes with Claude (results in [server/README.md](../server/README.md#evals-deferred))
 - Licenses (AGPL server, MPL app, CC0 catalog), README with self-hosting guide
 
 ## Next (agreed, not started)
 
-1. **Backup:** iCloud (CloudKit private database, the user's own iCloud) plus JSON/CSV
-   export. History lives only on the phone today.
+1. **Backup:** iCloud (CloudKit private database, the user's own iCloud). JSON/CSV export
+   is done; its workouts can be brought back through the assistant (`import_history`). Restoring gyms, plans and settings from an export is not built yet.
 2. **Import links open the app:** serve `/.well-known/apple-app-site-association` from the
    Worker and add the Associated Domains entitlement. Today import links open a web page.
 3. **Expire abandoned accounts:** delete server data for accounts that haven't synced in

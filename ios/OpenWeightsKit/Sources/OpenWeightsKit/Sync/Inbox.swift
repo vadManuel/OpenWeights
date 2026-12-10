@@ -27,6 +27,7 @@ public struct InboxItem: Sendable {
         case program(id: String, payload: JSONValue)
         case gym(gymId: String, created: Bool, change: GymChange)
         case cancel(planId: String)
+        case history(id: String, payload: HistoryImport)
     }
     public var id: String // outbox item id, or a generated one for imports
     public var kind: Kind
@@ -61,6 +62,7 @@ public struct InboxApplier: Sendable {
         switch item.kind {
         case let .plan(id, payload):
             try PlanRecord(id: id, kind: "plan", source: source, receivedAt: now, status: "inbox", payload: payload).save(db)
+            try NewExercise.save(payload["plan"]?["new_exercises"].flatMap { try? $0.decoded([NewExercise].self) } ?? [], db, now: now)
             if case .array(let ids) = payload["plan"]?["supersedes"] ?? .null {
                 for case .string(let old) in ids {
                     try db.execute(sql: "UPDATE plan SET status = 'replaced' WHERE id = ? AND status IN ('inbox', 'scheduled')", arguments: [old])
@@ -68,10 +70,13 @@ public struct InboxApplier: Sendable {
             }
         case let .program(id, payload):
             try PlanRecord(id: id, kind: "program", source: source, receivedAt: now, status: "inbox", payload: payload).save(db)
+            try NewExercise.save(payload["program"]?["new_exercises"].flatMap { try? $0.decoded([NewExercise].self) } ?? [], db, now: now)
         case let .gym(gymId, created, change):
             try applyGym(change, gymId: gymId, created: created, db, now: now)
         case let .cancel(planId):
             try db.execute(sql: "UPDATE plan SET status = 'cancelled' WHERE id = ? AND status IN ('inbox', 'scheduled')", arguments: [planId])
+        case let .history(_, history):
+            try history.apply(db, timeZone: .current, now: now)
         }
     }
 
