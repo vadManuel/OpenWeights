@@ -22,6 +22,9 @@ Where things stand and what's next. Update this as items land.
 - Guided cardio intervals (timed segments, push = Go, ease off = Rest, then log), cues and
   voice with the phone locked (background audio while guided with sound on), paused time
   left out of session duration (`session.paused_s`)
+- Liquid Glass (iOS 26.1+): glass on the control layer only (guided header, list toolbar and
+  rest bar, pause sheet, toast), capsule buttons, the running workout minimizes into the
+  tab bar accessory, tab bar minimizes on scroll; content stays solid
 - Two live passes with Claude (results in [server/README.md](../server/README.md#evals-deferred))
 - Licenses (AGPL server, MPL app, CC0 catalog), README with self-hosting guide
 
@@ -40,6 +43,7 @@ Where things stand and what's next. Update this as items land.
   (snapshot fields already exist)
 - Progress charts: e1RM trends, weekly volume per muscle
 - Swap an exercise mid-workout
+- Layered app icon in Icon Composer (layers in docs/brand) so the home screen icon gets glass
 - Guided intervals for distance-only segments (needs live distance, e.g. from a watch)
 - Climbing as a cardio modality (today it's "other", which shows a meaningless distance field)
 - Ask for notification permission during onboarding instead of at the first rest timer

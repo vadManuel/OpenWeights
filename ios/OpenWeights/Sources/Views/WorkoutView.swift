@@ -61,21 +61,26 @@ struct WorkoutView: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .screenBackground()
-                .safeAreaInset(edge: .top, spacing: 0) { ProgressHeader(done: workout.doneSetCount, total: workout.plannedSetCount) }
+                .safeAreaBar(edge: .top, spacing: 0) { ProgressHeader(done: workout.doneSetCount, total: workout.plannedSetCount) }
                 .safeAreaInset(edge: .bottom) {
                     if let ends = workout.restEndsAt {
                         RestTimerBar(endsAt: ends, next: current.flatMap { workout.describe($0) })
                     } else if !workout.guideSteps.isEmpty {
                         Button { model.endRest(); model.enterGuide() } label: {
                             Label(workout.guide == nil ? "Guide me through it" : "Back to guided", systemImage: "play.fill")
+                                .font(.headline).foregroundStyle(Palette.onVolt).frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(PrimaryButtonStyle(height: 56))
+                        .buttonStyle(.glassProminent).tint(Palette.volt).controlSize(.extraLarge)
                         .padding(.horizontal, 16).padding(.bottom, 4)
                     }
                 }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .principal) { WorkoutTitle(workout: workout) }
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button { model.workoutOpen = false } label: { Image(systemName: "chevron.down") }
+                            .accessibilityLabel("Minimize workout")
+                    }
                     ToolbarItem(placement: .cancellationAction) {
                         Menu {
                             Button { adding = true } label: { Label("Add exercise", systemImage: "plus") }
@@ -88,7 +93,8 @@ struct WorkoutView: View {
                             .accessibilityLabel("More")
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Finish") { finishing = true }.fontWeight(.bold).tint(Palette.voltText)
+                        Button { finishing = true } label: { Text("Finish").fontWeight(.bold).foregroundStyle(Palette.onVolt) }
+                            .buttonStyle(.glassProminent).tint(Palette.volt)
                     }
                     ToolbarItemGroup(placement: .keyboard) {
                         Spacer()
@@ -145,7 +151,6 @@ struct ProgressHeader: View {
             Text("\(done) of \(total) sets").font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.secondary)
         }
         .padding(.horizontal, 20).padding(.vertical, 10)
-        .background(Palette.ground)
         .accessibilityElement(children: .combine)
     }
 }
@@ -543,13 +548,12 @@ struct RestTimerBar: View {
                 }
                 Spacer(minLength: 0)
                 Button("+15s") { model.extendRest(by: 15) }
-                    .buttonStyle(SecondaryButtonStyle(height: 48, fill: true)).frame(width: 68)
+                    .buttonStyle(.glass).controlSize(.large)
                 Button(left == 0 ? "Done" : "Skip") { model.endRest() }
-                    .buttonStyle(PrimaryButtonStyle(height: 48)).frame(width: 72)
+                    .buttonStyle(.glass).controlSize(.large)
             }
-            .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 12)
-            .background(Palette.raised, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .shadow(color: .black.opacity(0.35), radius: 20, y: -4)
+            .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)
+            .glassEffect(.regular, in: .capsule)
             .padding(.horizontal, 12).padding(.bottom, 4)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(left == 0 ? "Rest is over" : "Rest, \(left) seconds left")

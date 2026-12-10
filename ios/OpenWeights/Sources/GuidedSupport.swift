@@ -263,3 +263,80 @@ extension WorkoutDraft {
         return run.count > 1 && lastInRound ? "Then \(clock) rest: end of round \(j + 1)" : "Then \(clock) rest"
     }
 }
+
+// MARK: Minimized workout
+
+/// The running workout in the tab bar's accessory, like Now Playing: tap to open it.
+struct WorkoutAccessory: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+
+    var body: some View {
+        if let w = model.activeWorkout {
+            let g = w.guide
+            HStack(spacing: 10) {
+                if let end = g?.endsAt, let total = g?.total {
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        let left = max(0, end.timeIntervalSince(ctx.date))
+                        ZStack {
+                            Circle().stroke(Palette.text.opacity(0.2), lineWidth: 3)
+                            Circle().trim(from: 0, to: min(1, left / max(total, 1)))
+                                .stroke(Palette.volt, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+                        }
+                        .frame(width: 26, height: 26)
+                    }
+                } else {
+                    Image(systemName: g?.isPaused == true ? "pause.fill" : "figure.strengthtraining.traditional")
+                        .foregroundStyle(Palette.voltText).frame(width: 26)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title(w)).font(.subheadline.weight(.bold)).lineLimit(1)
+                    if placement != .inline, let sub = subtitle(w) {
+                        Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                if let g, g.phase != .done {
+                    Button {
+                        model.guide { w, now in
+                            if w.guide?.isPaused == true { w.resumeGuide(now: now) } else { w.pauseGuide(now: now) }
+                            return []
+                        }
+                    } label: { Image(systemName: g.isPaused ? "play.fill" : "pause.fill").frame(width: 36, height: 36) }
+                    .accessibilityLabel(g.isPaused ? "Resume" : "Pause")
+                }
+            }
+            .padding(.horizontal, 12)
+            .contentShape(Rectangle())
+            .onTapGesture { model.workoutOpen = true }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Opens the workout")
+        }
+    }
+
+    func title(_ w: WorkoutDraft) -> String {
+        guard let g = w.guide else { return w.name }
+        if g.isPaused { return "Paused · \(w.name)" }
+        switch g.phase {
+        case .rest:
+            let left = g.endsAt.map { Duration.seconds(Int(max(0, $0.timeIntervalSinceNow).rounded(.up))).formatted(.time(pattern: .minuteSecond)) } ?? ""
+            return "Rest \(left) · \(w.name)"
+        case .done: return "Done · \(w.name)"
+        default: return w.nextLine(units: .metric) ?? w.name
+        }
+    }
+
+    func subtitle(_ w: WorkoutDraft) -> String? {
+        guard let g = w.guide else { return "\(w.doneSetCount) of \(w.plannedSetCount) sets" }
+        switch g.phase {
+        case .rest: return w.nextLine(units: .metric).map { "Next: \($0)" }
+        default: return "\(w.doneSetCount) of \(w.plannedSetCount) sets"
+        }
+    }
+}
+
+
+extension String {
+    /// "SET 2 OF 3 · LAST SET" → "Set 2 of 3 · last set"
+    var sentenceCased: String { prefix(1).uppercased() + dropFirst().lowercased() }
+}

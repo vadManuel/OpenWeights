@@ -2,7 +2,7 @@ name: OpenWeights
 options:
   bundleIdPrefix: app.openweights
   deploymentTarget:
-    iOS: "18.0"
+    iOS: "26.1"
   createIntermediateGroups: true
 packages:
   OpenWeightsKit:

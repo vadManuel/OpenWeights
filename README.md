@@ -24,7 +24,7 @@ and what your gym actually has. No subscription, no ads, and your history stays 
 
 ## Run your own (about 15 minutes)
 
-You need: a Mac with **Xcode 26+**, **Node 22+**, a free **Cloudflare** account, and an iPhone.
+You need: a Mac with **Xcode 26+**, **Node 22+**, a free **Cloudflare** account, and an iPhone on **iOS 26.1+**.
 
 ### 1. Server (Cloudflare Workers, free tier is plenty)
 

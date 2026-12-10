@@ -35,6 +35,7 @@ extension AppModel {
             }
             activeWorkout = w
         }
+        if defaults.bool(forKey: "OpenWeightsMinimize"), activeWorkout != nil { workoutOpen = false }
         if let url = connectorURL { print("OPENWEIGHTS_CONNECTOR_URL \(url.absoluteString)") }
     }
 

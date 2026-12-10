@@ -50,7 +50,7 @@ extension Color {
 
 extension View {
     /// A rounded card on the screen background.
-    func card(padding: CGFloat = 16, radius: CGFloat = 22) -> some View {
+    func card(padding: CGFloat = 16, radius: CGFloat = 26) -> some View {
         self.padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
@@ -99,7 +99,8 @@ struct PrimaryButtonStyle: ButtonStyle {
             .font(.headline)
             .foregroundStyle(Palette.onVolt)
             .frame(maxWidth: .infinity, minHeight: height)
-            .background(Palette.volt.opacity(enabled ? 1 : 0.4), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Palette.volt.opacity(enabled ? 1 : 0.4), in: Capsule())
+            .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.snappy(duration: 0.15), value: configuration.isPressed)
@@ -115,10 +116,11 @@ struct SecondaryButtonStyle: ButtonStyle {
             .font(.body.weight(.semibold))
             .foregroundStyle(Palette.text)
             .frame(maxWidth: .infinity, minHeight: height)
-            .background(fill ? Palette.well : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(fill ? Palette.well : .clear, in: Capsule())
             .overlay {
-                if !fill { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.hairline) }
+                if !fill { Capsule().strokeBorder(Palette.stroke) }
             }
+            .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }

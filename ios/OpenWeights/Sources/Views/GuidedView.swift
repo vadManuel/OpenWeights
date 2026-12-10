@@ -36,16 +36,14 @@ struct GuidedView: View {
         .overlay {
             if let c = model.flash { c.opacity(0.25).ignoresSafeArea().allowsHitTesting(false).transition(.opacity) }
         }
-        .overlay {
-            if model.activeWorkout?.guide?.isPaused == true {
-                ZStack(alignment: .bottom) {
-                    Color.black.opacity(0.6).ignoresSafeArea()
-                    pausePanel
-                }
-                .transition(.opacity)
-            }
+        // Paused: a system sheet at half height, which iOS draws as Liquid Glass.
+        // Swiping it away resumes.
+        .sheet(isPresented: Binding(
+            get: { model.activeWorkout?.guide?.isPaused == true && !confirmEnd },
+            set: { shown in if !shown && !confirmEnd && model.activeWorkout?.guide?.isPaused == true {
+                model.guide { w, now in w.resumeGuide(now: now); return [] } } })) {
+            pauseSheet.presentationDetents([.medium])
         }
-        .animation(.easeOut(duration: 0.2), value: model.activeWorkout?.guide?.isPaused)
         .task { model.enterGuide() }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
@@ -60,60 +58,67 @@ struct GuidedView: View {
 
     // MARK: Header
 
+    /// Controls float in Liquid Glass over solid content: minimize and All sets on the
+    /// left, sound and pause grouped on the right.
     func header(_ w: WorkoutDraft) -> some View {
         let (n, total) = w.exercisePosition(of: w.guideStep)
         let finished = w.guide?.phase == .done
-        return HStack(spacing: 8) {
-            Button { model.showingList = true } label: {
-                Label("All sets", systemImage: "list.bullet").font(.subheadline.weight(.bold))
-                    .padding(.horizontal, 12).frame(height: 44)
-                    .overlay { Capsule().strokeBorder(Palette.stroke) }
-            }
-            .foregroundStyle(Palette.text)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text(finished ? "All done" : "Exercise \(n) of \(total)").font(.caption.weight(.bold)).foregroundStyle(Palette.text)
-                    Spacer()
-                    TimelineView(.periodic(from: .now, by: 30)) { ctx in
-                        Text("\(max(0, Int(ctx.date.timeIntervalSince(w.startedAt) / 60))) min")
-                            .font(.caption).monospacedDigit().foregroundStyle(Palette.secondary)
+        return GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                Button { model.workoutOpen = false } label: { Image(systemName: "chevron.down").frame(width: 24, height: 30) }
+                    .buttonStyle(.glass).buttonBorderShape(.circle)
+                    .accessibilityLabel("Minimize workout")
+                Button { model.showingList = true } label: { Image(systemName: "list.bullet").frame(width: 24, height: 30) }
+                    .buttonStyle(.glass).buttonBorderShape(.circle)
+                    .accessibilityLabel("All sets")
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text(finished ? "All done" : "Exercise \(n) of \(total)").font(.caption.weight(.bold)).foregroundStyle(Palette.text)
+                        Spacer()
+                        TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                            let paused = w.pausedSeconds(at: ctx.date) ?? 0
+                            Text("\(max(0, Int((ctx.date.timeIntervalSince(w.startedAt) - paused) / 60))) min")
+                                .font(.caption).monospacedDigit().foregroundStyle(Palette.secondary)
+                        }
+                    }
+                    HStack(spacing: 4) {
+                        ForEach(1...max(total, 1), id: \.self) { k in
+                            Capsule()
+                                .fill(k < n || finished ? Palette.volt : k == n ? Color.clear : Palette.well)
+                                .overlay { if k == n && !finished { Capsule().strokeBorder(Palette.volt, lineWidth: 2) } }
+                                .frame(height: 6)
+                        }
                     }
                 }
-                HStack(spacing: 4) {
-                    ForEach(1...max(total, 1), id: \.self) { k in
-                        Capsule()
-                            .fill(k < n || finished ? Palette.volt : k == n ? Color.clear : Palette.well)
-                            .overlay { if k == n && !finished { Capsule().strokeBorder(Palette.volt, lineWidth: 2) } }
-                            .frame(height: 8)
+                .padding(.horizontal, 4)
+                .accessibilityElement(children: .combine)
+                HStack(spacing: 0) {
+                    Menu {
+                        Toggle(isOn: $sounds) { Label("Sounds", systemImage: "speaker.wave.2") }
+                        Toggle(isOn: $voice) { Label("Voice", systemImage: "waveform") }
+                        Toggle(isOn: $haptics) { Label("Haptics", systemImage: "iphone.radiowaves.left.and.right") }
+                    } label: {
+                        Image(systemName: voice ? "speaker.wave.3.fill" : sounds ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                            .foregroundStyle(sounds || voice ? Palette.voltText : Palette.secondary)
+                            .frame(width: 44, height: 44)
                     }
+                    .accessibilityLabel("Sound, voice and haptics")
+                    Button { model.guide { w, now in w.pauseGuide(now: now); return [] } } label: {
+                        Image(systemName: "pause.fill").foregroundStyle(Palette.text).frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Pause")
+                    .disabled(finished)
                 }
+                .padding(.horizontal, 2)
+                .glassEffect(.regular.interactive(), in: .capsule)
             }
-            .accessibilityElement(children: .combine)
-            Menu {
-                Toggle(isOn: $sounds) { Label("Sounds", systemImage: "speaker.wave.2") }
-                Toggle(isOn: $voice) { Label("Voice", systemImage: "waveform") }
-                Toggle(isOn: $haptics) { Label("Haptics", systemImage: "iphone.radiowaves.left.and.right") }
-            } label: {
-                Image(systemName: voice ? "speaker.wave.3.fill" : sounds ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                    .frame(width: 44, height: 44)
-                    .overlay { Circle().strokeBorder(Palette.stroke) }
-            }
-            .foregroundStyle(sounds || voice ? Palette.voltText : Palette.secondary)
-            .accessibilityLabel("Sound, voice and haptics")
-            Button { model.guide { w, now in w.pauseGuide(now: now); return [] } } label: {
-                Image(systemName: "pause.fill").frame(width: 44, height: 44)
-                    .overlay { Circle().strokeBorder(Palette.stroke) }
-            }
-            .foregroundStyle(Palette.text)
-            .accessibilityLabel("Pause")
-            .disabled(finished)
         }
         .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 14)
     }
 
     // MARK: Paused
 
-    var pausePanel: some View {
+    var pauseSheet: some View {
         let g = model.activeWorkout?.guide
         return VStack(alignment: .leading, spacing: 10) {
             Text("Paused").font(.title.weight(.heavy)).foregroundStyle(Palette.text)
@@ -123,12 +128,13 @@ struct GuidedView: View {
                 .padding(.bottom, 6)
             Button { model.guide { w, now in w.resumeGuide(now: now); return [] } } label: { Label("Resume", systemImage: "play.fill") }
                 .buttonStyle(PrimaryButtonStyle(height: 64))
-            Button("All sets") { model.showingList = true }.buttonStyle(SecondaryButtonStyle(height: 52))
-            Button("Finish early…") { confirmEnd = true }.buttonStyle(SecondaryButtonStyle(height: 52))
+            Button { model.showingList = true } label: { Text("All sets").frame(maxWidth: .infinity) }
+                .buttonStyle(.glass).controlSize(.extraLarge)
+            Button { confirmEnd = true } label: { Text("Finish early…").frame(maxWidth: .infinity) }
+                .buttonStyle(.glass).controlSize(.extraLarge)
         }
-        .padding(20).padding(.bottom, 8)
-        .background(Palette.surface, in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28))
-        .background(alignment: .bottom) { Palette.surface.frame(height: 40).offset(y: 40).ignoresSafeArea() }
+        .padding(24)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -444,7 +450,7 @@ struct RestStepView: View {
     func nextDetail(_ w: WorkoutDraft) -> String? {
         guard case let .set(i, j)? = w.guideStep else { return nil }
         let s = w.items[i].sets[j]
-        let label = w.setLabel(item: i, set: j).split(separator: "·").first.map { $0.trimmingCharacters(in: .whitespaces).capitalized } ?? ""
+        let label = w.setLabel(item: i, set: j).split(separator: "·").first.map { $0.trimmingCharacters(in: .whitespaces).sentenceCased } ?? ""
         var lines = ["\(label) · \(w.hero(item: i, set: j).main)"]
         if let load = s.load, let imp = w.items[i].implement, let plates = LoadResolver.platesPerSide(load: load, implement: imp), !plates.isEmpty {
             lines.append(plates.map { TrainingMath.number($0) }.joined(separator: " · ") + " per side")

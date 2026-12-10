@@ -37,6 +37,8 @@ final class AppModel {
     var restTotal: Double?
     /// The workout shows every set as a list instead of one step at a time.
     var showingList = false
+    /// The workout is on screen (false: minimized to the tab bar accessory, still running).
+    var workoutOpen = false
     /// Taps on guided controls are ignored until then, after the screen changed by itself.
     var guideGuardUntil = Date.distantPast
     /// A full-screen flash for a cue (accessibility setting).
@@ -55,6 +57,7 @@ final class AppModel {
         sync = SyncEngine(db: db, builder: SnapshotBuilder(appVersion: version))
         reload()
         activeWorkout = try? db.setting(.activeWorkout, as: WorkoutDraft.self)
+        workoutOpen = activeWorkout != nil
         // Lock-screen buttons run here, in the app's process.
         GuideActionHandler.handle = { [weak self] in self?.handleGuideAction($0) }
         // A phone call pauses guided mode; it never resumes by itself.
@@ -184,6 +187,7 @@ final class AppModel {
             draft.planId = Programs.sessionPlanId(program: program.id, entry: entry.id)
             showingList = false
             activeWorkout = draft
+            workoutOpen = true
         } catch { message = "Couldn't start: \(error.localizedDescription)" }
     }
 
@@ -191,6 +195,7 @@ final class AppModel {
         do {
             showingList = false
             activeWorkout = try workouts.draft(plan: plan, session: session, gym: gym)
+            workoutOpen = true
         }
         catch { message = "Couldn't start: \(error.localizedDescription)" }
     }
@@ -198,6 +203,7 @@ final class AppModel {
     func startEmpty(gym: Gym?) {
         showingList = true // nothing to guide through yet
         activeWorkout = workouts.emptyDraft(gym: gym)
+        workoutOpen = true
     }
 
     func addExercise(_ id: String) {
@@ -278,6 +284,7 @@ final class AppModel {
     }
 
     func endGuide() {
+        workoutOpen = false
         guideTicker?.cancel()
         guideTicker = nil
         CuePlayer.shared.keepAlive(false)

@@ -25,7 +25,7 @@ struct IncomingProgramCard: View {
                     Button("Start program") { model.acceptProgram(record) }.buttonStyle(PrimaryButtonStyle(height: 52))
                 }
             }
-            .card(padding: 20, radius: 24)
+            .card(padding: 20, radius: 28)
         }
     }
 }
@@ -74,7 +74,7 @@ struct ProgramDetail: View {
                                 if e != entries.last { Divider().overlay(Palette.hairline).padding(.leading, 52) }
                             }
                         }
-                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                     }
                 }
             }

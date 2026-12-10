@@ -54,7 +54,10 @@ struct RootView: View {
                     Tab("Settings", systemImage: "gearshape", value: "settings") { SettingsView() }
                 }
                 .tint(Palette.voltText)
-                .fullScreenCover(isPresented: .init(get: { model.activeWorkout != nil }, set: { if !$0 { model.discardWorkout() } })) {
+                .tabBarMinimizeBehavior(.onScrollDown)
+                .tabViewBottomAccessory(isEnabled: model.activeWorkout != nil && !model.workoutOpen) { WorkoutAccessory() }
+                .fullScreenCover(isPresented: .init(get: { model.activeWorkout != nil && model.workoutOpen },
+                                                    set: { if !$0 { model.workoutOpen = false } })) {
                     WorkoutView()
                 }
             }
@@ -65,9 +68,7 @@ struct RootView: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Palette.text)
                     .padding(.horizontal, 16).padding(.vertical, 12)
-                    .background(Palette.raised, in: Capsule())
-                    .overlay { Capsule().strokeBorder(Palette.hairline) }
-                    .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+                    .glassEffect(.regular, in: .capsule)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 64)
                     .transition(.move(edge: .bottom).combined(with: .opacity))

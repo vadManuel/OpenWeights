@@ -95,7 +95,7 @@ struct UpNextCard: View {
             Button { model.start(item, gym: chosen) } label: { Label("Start workout", systemImage: "play.fill") }
                 .buttonStyle(PrimaryButtonStyle())
         }
-        .card(padding: 20, radius: 24)
+        .card(padding: 20, radius: 28)
     }
 }
 
@@ -158,7 +158,7 @@ struct EmptyPlanCard: View {
             Text("Ask your assistant: \u{201C}Plan tomorrow's workout with OpenWeights.\u{201D} It shows up here after the next sync.")
                 .font(.subheadline).foregroundStyle(Palette.secondary)
         }
-        .card(padding: 20, radius: 24)
+        .card(padding: 20, radius: 28)
     }
 }
 
@@ -232,7 +232,7 @@ struct PlanCard: View {
                     .padding(.horizontal, 16).padding(.bottom, 14).padding(.top, 2)
             }
         }
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }
 
@@ -293,6 +293,6 @@ struct ConnectCard: View {
                 ProgressView()
             }
         }
-        .card(padding: 20, radius: 24)
+        .card(padding: 20, radius: 28)
     }
 }
