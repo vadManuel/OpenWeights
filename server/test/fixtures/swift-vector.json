@@ -1,0 +1,18 @@
+{
+  "account_id_hex" : "3bf90d8d4285c1d92c68f47402173c3d",
+  "envelope" : {
+    "ciphertext" : "06hfGkYuUXDwT1QBL6AVqEm5By0b7w1xYY5ZiEy0tE_A5eboFfkhnupkJaHEUuLE4xQZXX2Ixd84y_JfO3n45mkCCCHX",
+    "nonce" : "0gW6I1Yvq1wj_H3h",
+    "v" : 1
+  },
+  "kind" : "snapshot",
+  "plaintext" : {
+    "hello" : "from swift",
+    "n" : 42,
+    "nested" : {
+      "units" : "kg"
+    }
+  },
+  "record_id" : "vector-2",
+  "token" : "O_kNjUKFwdksaPR0Ahc8PV817Rvea83kKTRpGqiQ6y8iTIWkyGEe7A7Yzb4o4ASY"
+}

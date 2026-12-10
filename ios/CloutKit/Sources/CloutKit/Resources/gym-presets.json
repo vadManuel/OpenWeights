@@ -1,0 +1,79 @@
+{
+  "_comment": "Templates for new gyms. Creating a gym from a preset copies its items, notes, and the default_weights for the user's units.load into the gym; the gym keeps no link to the preset.",
+  "version": 1,
+  "presets": [
+    {
+      "id": "commercial_gym", "name": "Commercial gym",
+      "items": ["barbell", "squat_rack", "bench", "incline_bench", "dumbbells", "kettlebells", "ez_bar",
+                "trap_bar", "weight_plates", "landmine", "cable_machine", "lat_pulldown", "leg_press",
+                "smith_machine", "machines", "pull_up_bar", "dip_station", "resistance_bands",
+                "medicine_ball", "stability_ball", "foam_roller", "ab_wheel", "plyo_box",
+                "rower", "bike", "treadmill", "elliptical", "stair_climber"],
+      "default_weights": {
+        "lb": { "dumbbells": { "min": 5, "max": 100, "step": 5 }, "barbell": 45,
+                "plates": [45, 45, 45, 45, 35, 25, 10, 5, 2.5], "machine_step": 10 },
+        "kg": { "dumbbells": { "min": 2, "max": 50, "step": 2 }, "barbell": 20,
+                "plates": [20, 20, 20, 20, 15, 10, 5, 2.5, 1.25], "machine_step": 5 }
+      }
+    },
+    {
+      "id": "functional_gym", "name": "CrossFit / functional gym",
+      "items": ["barbell", "squat_rack", "bench", "dumbbells", "kettlebells", "weight_plates",
+                "pull_up_bar", "rings", "medicine_ball", "plyo_box", "jump_rope", "sled",
+                "battle_ropes", "ab_wheel", "resistance_bands", "rower", "air_bike", "ski_erg"],
+      "default_weights": {
+        "lb": { "dumbbells": { "min": 10, "max": 70, "step": 5 }, "kettlebells": [18, 26, 35, 44, 53, 62, 70],
+                "barbell": 45, "plates": [45, 45, 35, 25, 15, 10, 5, 2.5] },
+        "kg": { "dumbbells": { "min": 5, "max": 32.5, "step": 2.5 }, "kettlebells": [8, 12, 16, 20, 24, 28, 32],
+                "barbell": 20, "plates": [20, 20, 15, 10, 5, 2.5, 1.25] }
+      }
+    },
+    {
+      "id": "home_rack", "name": "Home gym with rack",
+      "items": ["barbell", "squat_rack", "incline_bench", "adjustable_dumbbells", "pull_up_bar", "resistance_bands"],
+      "default_weights": {
+        "lb": { "dumbbells": { "min": 5, "max": 52.5, "step": 2.5 }, "barbell": 45,
+                "plates": [45, 45, 25, 10, 5, 2.5] },
+        "kg": { "dumbbells": { "min": 2, "max": 24, "step": 2 }, "barbell": 20,
+                "plates": [20, 20, 10, 5, 2.5, 1.25] }
+      }
+    },
+    {
+      "id": "dumbbells_only", "name": "Dumbbells and a bench",
+      "items": ["adjustable_dumbbells", "incline_bench"],
+      "default_weights": {
+        "lb": { "dumbbells": { "min": 5, "max": 52.5, "step": 2.5 } },
+        "kg": { "dumbbells": { "min": 2, "max": 24, "step": 2 } }
+      }
+    },
+    {
+      "id": "kettlebells_home", "name": "Kettlebells at home",
+      "items": ["kettlebells", "resistance_bands"],
+      "default_weights": {
+        "lb": { "kettlebells": [26, 35, 53] },
+        "kg": { "kettlebells": [12, 16, 24] }
+      }
+    },
+    {
+      "id": "bands_and_bar", "name": "Bands and a doorway pull-up bar",
+      "items": ["resistance_bands", "pull_up_bar", "jump_rope"]
+    },
+    {
+      "id": "hotel_gym", "name": "Hotel gym",
+      "items": ["dumbbells", "incline_bench", "stability_ball", "treadmill", "bike", "elliptical"],
+      "notes": "Hotel dumbbells usually stop around 50 lb / 25 kg.",
+      "default_weights": {
+        "lb": { "dumbbells": { "min": 5, "max": 50, "step": 5 } },
+        "kg": { "dumbbells": { "min": 2, "max": 24, "step": 2 } }
+      }
+    },
+    {
+      "id": "outdoor_park", "name": "Park / outdoor bars",
+      "items": ["pull_up_bar", "dip_station", "outdoor_running"]
+    },
+    {
+      "id": "bodyweight", "name": "Bodyweight only",
+      "items": []
+    }
+  ]
+}

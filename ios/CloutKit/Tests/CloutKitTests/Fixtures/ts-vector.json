@@ -1,0 +1,18 @@
+{
+  "token": "E3rXVoBjsUbnlZEvQQN2RkFGECo_6JeyQkM2s4g0OMgJFZqPhg0AfeI_6HHrboxK",
+  "account_id_hex": "137ad7568063b146e795912f41037646",
+  "kind": "snapshot",
+  "record_id": "vector-1",
+  "plaintext": {
+    "hello": "from typescript",
+    "n": 42,
+    "nested": {
+      "units": "lb"
+    }
+  },
+  "envelope": {
+    "v": 1,
+    "nonce": "71l2nelGbKvKnGjO",
+    "ciphertext": "Ix3sPRCCNL79jlkJs7TOhbUzjZHXYH6rzCuzE-Jy3Y7oErWJfvgmRVDLepGCRTiyzkWRidS4Wvq9m2Amrzrt9jUSukb-FF_V97g"
+  }
+}

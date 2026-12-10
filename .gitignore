@@ -2,3 +2,8 @@ catalog/.source/
 .DS_Store
 node_modules/
 server/.wrangler/
+ios/CloutKit/.build/
+ios/CloutKit/.swiftpm/
+ios/**/*.xcodeproj/
+ios/**/xcuserdata/
+ios/build/

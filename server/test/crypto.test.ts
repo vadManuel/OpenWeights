@@ -26,3 +26,13 @@ describe("tokens and envelopes", () => {
     await expect(open(other, "snapshot", "s1", env)).rejects.toThrow();
   });
 });
+
+describe("cross-language", () => {
+  it("opens an envelope sealed by the iOS app (CloutKit)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const v = JSON.parse(readFileSync(new URL("./fixtures/swift-vector.json", import.meta.url), "utf8"));
+    const account = (await openAccount(v.token))!;
+    expect(account.accountId).toBe(v.account_id_hex);
+    expect(await open(account, v.kind, v.record_id, v.envelope)).toEqual(v.plaintext);
+  });
+});

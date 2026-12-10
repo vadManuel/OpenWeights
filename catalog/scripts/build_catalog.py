@@ -398,6 +398,13 @@ def main():
     }
     out_path.write_text(json.dumps(catalog, indent=1, ensure_ascii=False) + "\n")
 
+    # The iOS app bundles copies (SwiftPM can't bundle symlinks). Keep them identical;
+    # CloutKit's tests fail if they drift.
+    ios = CATALOG.parent / "ios" / "CloutKit" / "Sources" / "CloutKit" / "Resources"
+    if ios.is_dir():
+        for name in ("exercises.json", "vocab.json", "gym-presets.json"):
+            (ios / name).write_bytes((CATALOG / name).read_bytes())
+
     # Report
     from collections import Counter
     print(f"{len(exercises)} exercises ({sum(e['staple'] for e in exercises)} staples, "
