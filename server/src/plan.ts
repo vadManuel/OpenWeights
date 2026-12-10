@@ -401,8 +401,9 @@ export const HistoryImport = z.strictObject({
     .max(20)
     .optional()
     .describe("Only for exercises search_exercises can't match. Reuse the same ids across calls; don't create one twice."),
+  // Some clients send flags they don't have a schema for as text: accept "true"/"false".
   replace: z
-    .boolean()
+    .preprocess((v) => (v === "true" ? true : v === "false" ? false : v), z.boolean())
     .optional()
     .describe(
       "Correct an earlier import: each session here replaces the imported session with the same external_id (exercises, sets and cardio included). Only when the user asks to fix imported workouts; sessions logged in the app are never touched.",
