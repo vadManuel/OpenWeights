@@ -429,6 +429,17 @@
       "id": "outdoor_cycling",
       "label": "Outdoor Cycling",
       "cardio": true
+    },
+    {
+      "id": "climbing_wall",
+      "label": "Climbing Wall (bouldering or ropes)",
+      "cardio": true,
+      "aliases": [
+        "bouldering_wall",
+        "climbing_gym",
+        "rock_wall",
+        "bouldering"
+      ]
     }
   ],
   "patterns": [
@@ -652,6 +663,12 @@
       "id": "jump_rope",
       "equipment_any": [
         "jump_rope"
+      ]
+    },
+    {
+      "id": "climb",
+      "equipment_any": [
+        "climbing_wall"
       ]
     },
     {

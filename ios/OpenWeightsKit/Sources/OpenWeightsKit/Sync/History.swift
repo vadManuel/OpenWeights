@@ -43,6 +43,8 @@ public struct HistoryImport: Codable, Sendable, Equatable {
     public var source: String
     public var sessions: [Session]
     public var new_exercises: [NewExercise]?
+    /// Corrections: each session replaces the imported one with the same external id.
+    public var replace: Bool?
 }
 
 extension HistoryImport {
@@ -60,7 +62,8 @@ extension HistoryImport {
         return f.string(from: d)
     }
 
-    /// Saves the sessions the phone doesn't have yet (by external id). Returns how many.
+    /// Saves the sessions the phone doesn't have yet (by external id), or with `replace`,
+    /// swaps imported sessions for the corrected ones. Returns how many were written.
     @discardableResult
     func apply(_ db: Database, timeZone: TimeZone, now: Date) throws -> Int {
         try NewExercise.save(new_exercises ?? [], db, now: now)
@@ -69,7 +72,14 @@ extension HistoryImport {
         for s in sessions {
             guard let start = Self.date(s.started_at) else { continue }
             let externalId = s.external_id
-            if try WorkoutSession.filter(Column("external_id") == externalId).fetchCount(db) > 0 { continue }
+            let existing = WorkoutSession.filter(Column("external_id") == externalId)
+            if try existing.fetchCount(db) > 0 {
+                guard replace == true else { continue }
+                // Only imported sessions: one logged in the app is never overwritten. Sets and
+                // cardio go with the session (ON DELETE CASCADE).
+                try existing.filter(Column("source") == "import").deleteAll(db)
+                if try existing.fetchCount(db) > 0 { continue }
+            }
             let session = WorkoutSession(startedAt: start, endedAt: s.ended_at.flatMap(Self.date), localDate: cal.day(start),
                                          name: s.name, sessionRpe: s.session_rpe, notes: s.notes,
                                          source: "import", externalId: externalId)

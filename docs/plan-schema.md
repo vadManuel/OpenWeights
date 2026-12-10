@@ -461,7 +461,10 @@ plan tiers, mobile) before release.
 Past workouts from another app's export (Fitbod, Strong, Hevy…) or an OpenWeights export.
 The assistant reads the file, maps exercise names with `search_exercises`, and sends the
 sessions in batches of at most 30 sessions and 1,500 sets. The phone saves each session once:
-`external_id` is checked, so repeating an import adds nothing. An OpenWeights export's
+`external_id` is checked, so repeating an import adds nothing. To correct an earlier import
+(a wrong exercise or cardio type, a missing set), send the fixed sessions again with
+`replace: true`: each replaces the imported session with the same `external_id`, sets and
+cardio included. Sessions logged in the app are never replaced. An OpenWeights export's
 `history` field is already in this shape.
 
 ```ts
@@ -469,6 +472,7 @@ interface HistoryImport {
   source: string;                     // "fitbod", "strong", "hevy", "openweights", …
   sessions: HistorySession[];         // 1–30, oldest first
   new_exercises?: NewExercise[];      // only for names nothing in the catalog matches
+  replace?: boolean;                  // corrections: replace imported sessions by external_id
 }
 
 interface HistorySession {

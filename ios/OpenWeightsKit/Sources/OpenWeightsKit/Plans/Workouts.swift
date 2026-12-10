@@ -170,13 +170,13 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
 }
 
 /// How cardio distance is entered and shown: km/mi for most, meters for rowing and ski
-/// erg, m/yd for swimming, nothing for jump rope.
+/// erg, m/yd for swimming, nothing for jump rope or climbing.
 public enum CardioUnits {
     public static func unit(_ modality: String, _ units: Units) -> (label: String, meters: Double)? {
         switch modality {
         case "row", "ski_erg": return ("m", 1)
         case "swim": return units.swim_distance == .m ? ("m", 1) : ("yd", 0.9144)
-        case "jump_rope": return nil
+        case "jump_rope", "climb": return nil
         default: return units.distance == .km ? ("km", 1000) : ("mi", 1609.344)
         }
     }

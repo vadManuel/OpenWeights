@@ -25,6 +25,20 @@ const session = (id: string, at: string, extra: Record<string, unknown> = {}) =>
 });
 
 describe("import_history", () => {
+  it("takes climbing, and corrections that replace an earlier import", async () => {
+    const { client, phoneOutbox } = await setup();
+    const res = await callJson(client, "import_history", {
+      source: "fitbod",
+      replace: true,
+      sessions: [session("a", "2025-01-13T18:00:00Z", { cardio: [{ modality: "climb", duration_s: 3600, indoor: true }] })],
+    });
+    expect(res.isError).toBe(false);
+    expect(res.body.note).toContain("replace");
+    const h = (await phoneOutbox()).find((i: any) => i.kind === "history");
+    expect(h.payload.history.replace).toBe(true);
+    expect(h.payload.history.sessions[0].cardio[0].modality).toBe("climb");
+  });
+
   it("queues past workouts for the phone", async () => {
     const { client, phoneOutbox } = await setup();
     const res = await callJson(client, "import_history", {

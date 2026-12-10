@@ -295,7 +295,7 @@ struct GymEditor: View {
                                         "foam_roller", "ab_wheel", "plyo_box", "jump_rope"]),
         ("Conditioning", ["sled", "battle_ropes", "strongman_implements", "specialty"]),
         ("Cardio", ["rower", "bike", "air_bike", "treadmill", "elliptical", "stair_climber", "ski_erg", "pool",
-                    "outdoor_running", "outdoor_cycling"]),
+                    "outdoor_running", "outdoor_cycling", "climbing_wall"]),
     ]
 
     var body: some View {

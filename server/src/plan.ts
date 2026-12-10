@@ -379,7 +379,7 @@ export const HistorySession = z.strictObject({
     .string()
     .min(1)
     .max(120)
-    .describe('Stable id from the source, e.g. "fitbod:2026-12-09T23:40:59Z". The phone skips ids it already has, so re-importing is safe.'),
+    .describe('Stable id from the source, e.g. "fitbod:2026-12-09T23:40:59Z". The phone skips ids it already has (unless replace), so re-importing is safe.'),
   started_at: z.iso.datetime({ offset: true }).describe("ISO 8601 with offset or Z. Only a date? Use local noon."),
   ended_at: z.iso.datetime({ offset: true }).optional(),
   name: z.string().min(1).max(80).optional(),
@@ -401,5 +401,11 @@ export const HistoryImport = z.strictObject({
     .max(20)
     .optional()
     .describe("Only for exercises search_exercises can't match. Reuse the same ids across calls; don't create one twice."),
+  replace: z
+    .boolean()
+    .optional()
+    .describe(
+      "Correct an earlier import: each session here replaces the imported session with the same external_id (exercises, sets and cardio included). Only when the user asks to fix imported workouts; sessions logged in the app are never touched.",
+    ),
 });
 export type HistoryImport = z.infer<typeof HistoryImport>;

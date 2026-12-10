@@ -535,14 +535,15 @@ struct CardioCard: View {
 }
 
 enum CardioSection {
-    static let modalities = ["run", "walk", "bike", "row", "swim", "elliptical", "stair", "ski_erg", "jump_rope", "hike", "other"]
+    static let modalities = ["run", "walk", "bike", "row", "swim", "elliptical", "stair", "ski_erg", "jump_rope", "hike", "climb", "other"]
     static func label(_ m: String) -> String {
-        ["ski_erg": "Ski Erg", "jump_rope": "Jump Rope", "stair": "Stair Climber"][m] ?? m.capitalized
+        ["ski_erg": "Ski Erg", "jump_rope": "Jump Rope", "stair": "Stair Climber", "climb": "Climbing"][m] ?? m.capitalized
     }
     static func symbol(_ m: String) -> String {
         ["run": "figure.run", "walk": "figure.walk", "bike": "figure.outdoor.cycle", "row": "figure.rower",
          "swim": "figure.pool.swim", "elliptical": "figure.elliptical", "stair": "figure.stair.stepper",
-         "ski_erg": "figure.skiing.crosscountry", "jump_rope": "figure.jumprope", "hike": "figure.hiking"][m] ?? "heart"
+         "ski_erg": "figure.skiing.crosscountry", "jump_rope": "figure.jumprope", "hike": "figure.hiking",
+         "climb": "figure.climbing"][m] ?? "heart"
     }
 }
 

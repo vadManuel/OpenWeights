@@ -273,7 +273,7 @@ interface ExerciseStat {
 ```ts
 type CardioModality =
   | "run" | "walk" | "hike" | "bike" | "row" | "swim" | "elliptical"
-  | "stair" | "ski_erg" | "jump_rope" | "other";
+  | "stair" | "ski_erg" | "jump_rope" | "climb" | "other";
 
 interface CardioBlock {
   modality: CardioModality;

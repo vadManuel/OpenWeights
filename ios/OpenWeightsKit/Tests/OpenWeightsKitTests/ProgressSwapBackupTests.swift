@@ -179,3 +179,32 @@ struct BackupTests {
         #expect(try DatabaseBackup.summary(dst).workouts == 1)
     }
 }
+
+struct ReplaceImportTests {
+    func history(_ modality: String, replace: Bool?, id: String = "fitbod:2025-12-11T01:13:00Z") -> HistoryImport {
+        HistoryImport(source: "fitbod", sessions: [.init(external_id: id, started_at: "2025-12-11T01:13:00Z",
+                                                          cardio: [.init(modality: modality, indoor: true, duration_s: 3600)])],
+                      replace: replace)
+    }
+
+    func apply(_ h: HistoryImport, _ db: AppDatabase) throws -> Int {
+        try db.writer.write { try h.apply($0, timeZone: TimeZone(identifier: "UTC")!, now: .now) }
+    }
+
+    @Test func correctionsReplaceImportedSessionsOnly() throws {
+        let db = try AppDatabase.inMemory()
+        #expect(try apply(history("other", replace: nil), db) == 1)
+        // Without replace, a repeat is skipped.
+        #expect(try apply(history("climb", replace: nil), db) == 0)
+        // With replace, the imported session is swapped, not duplicated.
+        #expect(try apply(history("climb", replace: true), db) == 1)
+        let rows = try db.writer.read { db in (try WorkoutSession.fetchCount(db), try CardioLog.fetchAll(db).map(\.modality)) }
+        #expect(rows.0 == 1 && rows.1 == ["climb"])
+
+        // A session logged in the app is never overwritten, even with a matching id.
+        try db.writer.write { db in
+            try WorkoutSession(startedAt: .now, localDate: "2026-12-10", source: "app", externalId: "fitbod:mine").insert(db)
+        }
+        #expect(try apply(history("climb", replace: true, id: "fitbod:mine"), db) == 0)
+    }
+}

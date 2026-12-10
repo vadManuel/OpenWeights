@@ -368,12 +368,13 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
       title: "Import workout history",
       description: [
         "Adds past workouts to the user's OpenWeights history, e.g. from a Fitbod, Strong or Hevy export the user shares, or an OpenWeights export (its history field is already in this shape).",
-        "Group rows into sessions (one per workout; Fitbod: rows sharing a Date). Map each exercise name with search_exercises (gym_id \"any\"); use new_exercises only when nothing fits, and keep a name → id table so every call uses the same ids. Cardio rows (time/distance, no reps) go in cardio with a modality.",
+        "Group rows into sessions (one per workout; Fitbod: rows sharing a Date). Map each exercise name with search_exercises (gym_id \"any\"); use new_exercises only when nothing fits, and keep a name → id table so every call uses the same ids. Cardio rows (time/distance, no reps) go in cardio with a modality; climbing and bouldering are climb.",
         `Send at most ${MAX_HISTORY_SESSIONS} sessions and ${MAX_HISTORY_SETS} sets per call, oldest first, and keep calling until done; tell the user how far along you are. external_id must be stable (source + start time) so a repeat import skips what's already there.`,
         "Weights are kg. Nothing is saved if there are errors; fix them and call again.",
+        "To fix workouts imported earlier (a wrong exercise or cardio type, a missing set), send the corrected sessions with the same external_id and replace: true.",
       ].join(" "),
       inputSchema: HistoryImport,
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async (history) => {
       const loaded = await loadState(ctx);
@@ -392,7 +393,9 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
         from: dates[0]!.slice(0, 10),
         to: dates[dates.length - 1]!.slice(0, 10),
         ...warningsOut(v.warnings),
-        note: "These appear in the app's History the next time it opens. Sessions the phone already has (same external_id) are skipped.",
+        note: history.replace
+          ? "These replace the imported sessions with the same external_id the next time the app opens (new ones are added)."
+          : "These appear in the app's History the next time it opens. Sessions the phone already has (same external_id) are skipped.",
       });
     },
   );
