@@ -55,6 +55,8 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         /// One side at a time (the plan's per_side, or the catalog's unilateral flag): timed
         /// sets cue "switch sides" halfway.
         public var perSide: Bool? = nil
+        /// "warmup" or "cooldown": part of an optional round. Nil for the main workout.
+        public var phase: String? = nil
     }
 
     /// A cardio block: planned from a session's segments, or added during the workout.
@@ -74,6 +76,9 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         public var skipped: Bool?
         /// The plan's segments, for guided intervals.
         public var segments: [Segment]?
+        /// "warmup" or "cooldown" (optional round), and the block's place in the session.
+        public var phase: String?
+        public var block: Int?
 
         public init(modality: String, indoor: Bool? = nil, plan: String? = nil, minutes: Double? = nil) {
             self.modality = modality; self.indoor = indoor; self.plan = plan; self.minutes = minutes
@@ -125,6 +130,31 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         let roundDone = run.allSatisfy { k in items[k].sets.count <= j || items[k].sets[j].done }
         if roundDone { return item.roundRestS ?? item.restS }
         return (item.restBetweenS ?? 0) > 0 ? item.restBetweenS : nil
+    }
+
+    /// A superset/circuit or single exercise (item indices), or a cardio block.
+    public enum Unit: Equatable, Sendable { case group([Int]), cardio(Int) }
+
+    /// Everything in the order it's done: warm-up round, workout, cool-down round, each in
+    /// the plan's block order (cardio included). Exercises added during the workout join
+    /// the end of the workout, before the cool-down.
+    public var units: [Unit] {
+        func rank(_ phase: String?) -> Int { phase == "warmup" ? 0 : phase == "cooldown" ? 2 : 1 }
+        var keyed: [(Int, Int, Int, Unit)] = []
+        for (n, g) in displayGroups.enumerated() { keyed.append((rank(items[g[0]].phase), items[g[0]].group, n, .group(g))) }
+        for (k, c) in cardio.enumerated() { keyed.append((rank(c.phase), c.block ?? Int.max, 10_000 + k, .cardio(k))) }
+        return keyed.sorted { ($0.0, $0.1, $0.2) < ($1.0, $1.1, $1.2) }.map(\.3)
+    }
+
+    /// Only "warmup" and "cooldown" are optional rounds; "main" or nothing is the workout.
+    static func optionalPhase(_ p: String?) -> String? { p == "warmup" || p == "cooldown" ? p : nil }
+
+    /// Sets and cardio blocks in the workout itself, not the optional rounds.
+    public var mainPlannedCount: Int {
+        items.filter { $0.phase == nil }.reduce(0) { $0 + $1.sets.count } + cardio.filter { $0.phase == nil }.count
+    }
+    public var mainDoneCount: Int {
+        items.filter { $0.phase == nil }.reduce(0) { $0 + $1.sets.filter(\.done).count } + cardio.filter { $0.phase == nil && $0.done }.count
     }
 
     public var plannedSetCount: Int { items.reduce(0) { $0 + $1.sets.count } }
@@ -290,6 +320,8 @@ public struct Workouts: Sendable {
                                     plan: segments.isEmpty ? nil : CardioPlanText.describe(segments, unit: CardioUnits.unit(modality, units)?.label),
                                     minutes: CardioPlanText.seconds(segments).map { Double($0) / 60 })
                 item.segments = segments.isEmpty ? nil : segments
+                item.phase = WorkoutDraft.optionalPhase(block.phase)
+                item.block = g
                 cardio.append(item)
                 continue
             }
@@ -309,7 +341,9 @@ public struct Workouts: Sendable {
                 let implement = i.ex.map { resolver.implement(for: $0, gym: gym) }
                 var topSet: Double?
                 var sets: [WorkoutDraft.PlannedSet] = []
-                for group in p.sets {
+                // A circuit of N rounds is each exercise's sets, N times.
+                let rounds = block.type == "circuit" && (block.format ?? "rounds") == "rounds" ? max(1, block.rounds ?? 1) : 1
+                for group in Array(repeating: p.sets, count: rounds).flatMap({ $0 }) {
                     let target = resolver.target(group.intensity, reps: group.reps, measure: i.measure, e1rmKg: e1rm, topSet: topSet)
                     let load = target.map { t in implement.map { resolver.round(t, with: $0) } ?? TrainingMath.roundedLoad(t) }
                     if group.kind == "top", topSet == nil { topSet = load }
@@ -319,7 +353,9 @@ public struct Workouts: Sendable {
                     }
                 }
                 let needsHistory = i.measure == .loadReps && e1rm == nil && p.sets.contains { $0.intensity.rpe != nil && $0.intensity.load == nil }
-                let restS = p.rest_s ?? Self.defaultRestS(measure: i.measure, mechanic: i.ex?.mechanic)
+                let phase = WorkoutDraft.optionalPhase(block.phase)
+                // Warm-up and cool-down moves flow one into the next unless the plan says otherwise.
+                let restS = p.rest_s ?? (phase == nil ? Self.defaultRestS(measure: i.measure, mechanic: i.ex?.mechanic) : 0)
                 let grouped = block.type == "superset" || block.type == "circuit"
                 // A round's rest: circuits say so; supersets use the longest rest among their exercises.
                 let roundRest = block.type == "circuit"
@@ -332,7 +368,7 @@ public struct Workouts: Sendable {
                                    roundRestS: grouped ? roundRest : nil,
                                    sets: sets, calibrate: needsHistory,
                                    lastTime: try lastTime(chosen, measure: i.measure, units: units), implement: implement,
-                                   perSide: (p.per_side ?? i.ex?.unilateral) == true ? true : nil))
+                                   perSide: (p.per_side ?? i.ex?.unilateral) == true ? true : nil, phase: phase))
             }
         }
         return WorkoutDraft(planId: plan?.id, name: session.name, gymId: gym?.id, startedAt: now, intent: session.intent,
@@ -370,7 +406,8 @@ public struct Workouts: Sendable {
                 try e.insert(db)
                 position += 1
                 for (j, s) in item.sets.filter(\.done).enumerated() {
-                    try SetLog(sessionExerciseId: e.id, position: j, loadKg: s.load.map { units.kg(fromLoad: $0) }, reps: s.reps,
+                    try SetLog(sessionExerciseId: e.id, position: j, isWarmup: item.phase == "warmup",
+                               loadKg: s.load.map { units.kg(fromLoad: $0) }, reps: s.reps,
                                timeS: s.timeS, distanceM: s.distanceM, rpe: s.rpe, completedAt: endedAt).insert(db)
                 }
             }
@@ -381,7 +418,8 @@ public struct Workouts: Sendable {
                               rpe: c.rpe, intervals: c.plan).insert(db)
             }
             if let planId = draft.planId, var plan = try PlanRecord.fetchOne(db, key: planId) {
-                let pct = draft.plannedCount == 0 ? 100 : (Double(draft.doneCount) / Double(draft.plannedCount) * 100).rounded()
+                // Warm-up and cool-down rounds are optional: they don't count toward completion.
+                let pct = draft.mainPlannedCount == 0 ? 100 : (Double(draft.mainDoneCount) / Double(draft.mainPlannedCount) * 100).rounded()
                 plan.status = pct >= 90 ? "completed" : "partial"
                 plan.completedSessionId = session.id
                 plan.completionPct = pct

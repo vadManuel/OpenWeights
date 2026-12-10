@@ -94,21 +94,48 @@ public enum RepsLeft: Int, Codable, Sendable, CaseIterable {
 
 extension WorkoutDraft {
     public static let getReadySeconds: Double = 10
+    /// Warm-up and cool-down moves flow quicker: a short lead-in instead.
+    public static let roundGetReadySeconds: Double = 5
 
-    /// Every set and cardio block in guided order: straight sets in order, supersets and
-    /// circuits round by round, then cardio.
+    /// Every set and cardio block in guided order: the warm-up round, the workout, the
+    /// cool-down round; straight sets in order, supersets and circuits round by round.
     public var guideSteps: [GuideStep] {
         var steps: [GuideStep] = []
-        for group in displayGroups {
-            let rounds = group.map { items[$0].sets.count }.max() ?? 0
-            if group.count == 1 {
-                steps += items[group[0]].sets.indices.map { .set(item: group[0], set: $0) }
-            } else {
-                for r in 0..<rounds { for i in group where r < items[i].sets.count { steps.append(.set(item: i, set: r)) } }
+        for unit in units {
+            switch unit {
+            case .group(let group):
+                let rounds = group.map { items[$0].sets.count }.max() ?? 0
+                if group.count == 1 {
+                    steps += items[group[0]].sets.indices.map { .set(item: group[0], set: $0) }
+                } else {
+                    for r in 0..<rounds { for i in group where r < items[i].sets.count { steps.append(.set(item: i, set: r)) } }
+                }
+            case .cardio(let k):
+                steps.append(.cardio(k))
             }
         }
-        steps += cardio.indices.map { .cardio($0) }
         return steps
+    }
+
+    /// The warm-up round or cool-down round a step belongs to, or nil for the workout itself.
+    public func phase(of step: GuideStep) -> String? {
+        switch step {
+        case let .set(i, _): items[i].phase
+        case let .cardio(k): cardio[k].phase
+        }
+    }
+
+    /// Skips what's left of the optional round the current step is in, and moves on.
+    public mutating func skipRound(now: Date) -> [GuideEvent] {
+        guard let g = guide, !g.isPaused, let step = guideStep, let round = phase(of: step) else { return [] }
+        for s in guideSteps where phase(of: s) == round && isPending(s) {
+            switch s {
+            case let .set(i, j): items[i].sets[j].skipped = true
+            case let .cardio(k): cardio[k].skipped = true
+            }
+        }
+        guard let next = nextPending(after: guideIndex) else { return finishGuide(at: now) }
+        return goTo(next, at: now, from: step)
     }
 
     public func id(of step: GuideStep) -> UUID {
@@ -398,7 +425,7 @@ extension WorkoutDraft {
         let run = displayGroups.first { $0.contains(i) } ?? [i]
         let exerciseDone = run.allSatisfy { k in !items[k].sets.indices.contains { isPending(.set(item: k, set: $0)) } }
         let roundDone = run.count > 1 && run.allSatisfy { k in items[k].sets.count <= j || !isPending(.set(item: k, set: j)) }
-        let rate = exerciseDone && items[i].measure != .time ? run.map { items[$0].id } : nil
+        let rate = exerciseDone && items[i].measure != .time && items[i].phase == nil ? run.map { items[$0].id } : nil
         guard rest > 0 else {
             guide?.rate = rate
             return goTo(next, at: t, from: step)
@@ -433,9 +460,10 @@ extension WorkoutDraft {
         case let .set(i, j):
             let s = items[i].sets[j]
             if items[i].measure == .time, (s.targetTimeS ?? s.timeS ?? 0) > 0 {
+                let lead = items[i].phase == nil ? Self.getReadySeconds : Self.roundGetReadySeconds
                 guide?.phase = .ready
-                guide?.endsAt = t.addingTimeInterval(Self.getReadySeconds)
-                guide?.total = Self.getReadySeconds
+                guide?.endsAt = t.addingTimeInterval(lead)
+                guide?.total = lead
                 return [.getReady]
             }
             guide?.phase = .set

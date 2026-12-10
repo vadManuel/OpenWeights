@@ -352,6 +352,14 @@ struct StepFooter: View {
                 .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary).frame(minHeight: 44)
                 .disabled((model.activeWorkout?.guideIndex ?? 0) == 0)
             Spacer()
+            // Warm-up and cool-down are optional: one tap skips the rest of the round.
+            if let w = model.activeWorkout, let round = w.roundName(of: w.guideStep) {
+                Button("Skip \(round.lowercased())") { model.guide { w, now in w.skipRound(now: now) } }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
+                    .padding(.horizontal, 14).frame(minHeight: 40)
+                    .overlay { Capsule().strokeBorder(Palette.stroke) }
+                Spacer()
+            }
             Menu {
                 Button { model.guide { w, now in w.skipStep(now: now) } } label: { Label("Skip this set", systemImage: "forward") }
                 Button { model.showingList = true } label: { Label("All sets", systemImage: "list.bullet") }
@@ -675,7 +683,8 @@ struct IntervalStepView: View {
             let now = list[safe: n]
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(ready ? "GET READY · \(list.count) INTERVALS" : "INTERVAL \(n + 1) OF \(list.count)")
+                    Text((w.roundName(of: .cardio(index)).map { $0.uppercased() + " · " } ?? "")
+                         + (ready ? "GET READY · \(list.count) \(list.count == 1 ? "INTERVAL" : "INTERVALS")" : "INTERVAL \(n + 1) OF \(list.count)"))
                         .font(.footnote.weight(.bold)).tracking(0.8).foregroundStyle(Palette.voltText)
                     Label(CardioSection.label(c.modality), systemImage: CardioSection.symbol(c.modality))
                         .font(.title2.weight(.heavy)).foregroundStyle(Palette.text)

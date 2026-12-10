@@ -84,7 +84,7 @@ interface SessionPlan {
   gym_id?: string;                    // default: gyms.by_day for the date, else default_gym_id
   estimated_minutes: number;
   intent?: string;                    // ≤ 280 chars, coach note shown at start
-  warmup?: "auto" | "none";          // auto = phone ramps up to the first heavy lift
+  warmup?: "auto" | "none";          // reserved: the app adds no warm-up itself; plan phase: warmup blocks
   blocks: Block[];                    // 1–16, in order; warm-up/cool-down blocks set phase
 }
 ```
@@ -99,7 +99,8 @@ made the tool definitions about 3.5× larger (≈ 45k → 13k tokens across all 
 ```ts
 interface Block {
   type: "straight" | "superset" | "circuit" | "cardio";
-  phase?: "warmup" | "main" | "cooldown"; // default main
+  phase?: "warmup" | "main" | "cooldown"; // default main; warmup/cooldown are optional rounds:
+                                          // run first/last, skippable in one tap, left out of completion
   // straight: exactly 1 exercise, all sets, then move on
   // superset: 2–4 exercises, alternated set by set
   // circuit:  1–10 exercises, each with one SetGroup of count 1

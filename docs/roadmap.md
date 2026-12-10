@@ -25,6 +25,10 @@ Where things stand and what's next. Update this as items land.
 - Liquid Glass (iOS 26.1+): glass on the control layer only (guided header, list toolbar and
   rest bar, pause sheet, toast), capsule buttons, the running workout minimizes into the
   tab bar accessory, tab bar minimizes on scroll; content stays solid
+- Optional warm-up and cool-down rounds from the plan (blocks with phase warmup/cooldown):
+  run first/last, skip the whole round in one tap, left out of plan completion, warm-up
+  sets logged as warm-ups. Circuits now repeat for their `rounds`. No round is added by
+  the app on its own (`warmup: "auto"` is reserved)
 - Two live passes with Claude (results in [server/README.md](../server/README.md#evals-deferred))
 - Licenses (AGPL server, MPL app, CC0 catalog), README with self-hosting guide
 

@@ -82,21 +82,32 @@ extension AppModel {
 
 extension SessionPlan {
     /// "55 min · 6 exercises"
+    /// "55 min · 6 exercises · warm-up and cool-down"
     var summary: String {
         let n = lines.count
-        return "\(estimated_minutes) min · \(n) \(n == 1 ? "exercise" : "exercises")"
+        let rounds = [hasRound("warmup") ? "warm-up" : nil, hasRound("cooldown") ? "cool-down" : nil].compactMap { $0 }
+        return ["\(estimated_minutes) min", "\(n) \(n == 1 ? "exercise" : "exercises")", rounds.isEmpty ? nil : rounds.joined(separator: " and ")]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// One line per exercise or cardio block, with its dose: "4 × 5 @ RPE 8".
-    var lines: [(name: String, dose: String)] {
-        blocks.flatMap { block -> [(name: String, dose: String)] in
-            if let exercises = block.exercises {
-                return exercises.map { ($0.name, Self.dose($0.sets)) }
+    func hasRound(_ phase: String) -> Bool { blocks.contains { $0.phase == phase } }
+
+    /// One line per exercise or cardio block in the workout itself (not the optional
+    /// rounds), with its dose: "4 × 5 @ RPE 8".
+    var lines: [(name: String, dose: String)] { lines(phase: nil) }
+
+    /// Lines for one part: "warmup", "cooldown", or nil for the workout.
+    func lines(phase: String?) -> [(name: String, dose: String)] {
+        blocks.filter { (($0.phase == "warmup" || $0.phase == "cooldown") ? $0.phase : nil) == phase }
+            .flatMap { block -> [(name: String, dose: String)] in
+                if let exercises = block.exercises {
+                    let rounds = block.type == "circuit" ? max(1, block.rounds ?? 1) : 1
+                    return exercises.map { ($0.name, (rounds > 1 ? "\(rounds) rounds · " : "") + Self.dose($0.sets)) }
+                }
+                guard let m = block.modality else { return [] }
+                let minutes = block.segments.flatMap { CardioPlanText.seconds($0) }.map { "\($0 / 60) min" } ?? ""
+                return [(CardioSection.label(m), minutes)]
             }
-            guard let m = block.modality else { return [] }
-            let minutes = block.segments.flatMap { CardioPlanText.seconds($0) }.map { "\($0 / 60) min" } ?? ""
-            return [(CardioSection.label(m), minutes)]
-        }
     }
 
     static func dose(_ groups: [SetGroup]) -> String {

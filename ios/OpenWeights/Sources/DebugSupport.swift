@@ -9,6 +9,7 @@ import GRDB
 ///   -OpenWeightsDemoPlan YES        put a sample plan (barbell, superset, rowing) in the inbox
 ///   -OpenWeightsDemoPlan cardio     …or a cardio-only one (rowing intervals + an easy run)
 ///   -OpenWeightsDemoPlan superset   …or one that starts with a superset
+///   -OpenWeightsDemoPlan rounds     …or one with an optional warm-up and cool-down round
 ///   -OpenWeightsDemoRest YES        start a 75 s rest period in the open workout
 ///   -OpenWeightsGuideSteps N        start guided mode and complete N steps
 extension AppModel {
@@ -48,8 +49,17 @@ extension AppModel {
              {"exercise_id":"chest_supported_row","name":"Chest-Supported Row","rest_s":90,"sets":[{"count":3,"reps":[8,10],"intensity":{"rpe":8}}]}]},
            {"type":"straight","exercises":[{"exercise_id":"barbell_bench_press","name":"Barbell Bench Press","sets":[{"count":2,"reps":5,"intensity":{"rpe":8}}]}]}]}]}}
         """#
+        let rounds = #"""
+        {"plan_id":"demo-plan","plan":{"based_on_snapshot_id":"demo","rationale":"Hips felt tight last time: a short warm-up first.",
+         "sessions":[{"ref":"A","name":"Lower + Mobility","estimated_minutes":55,"blocks":[
+           {"type":"circuit","phase":"warmup","format":"rounds","rounds":2,"exercises":[
+             {"exercise_id":"arm_circles","name":"Arm Circles","sets":[{"count":1,"time_s":30,"intensity":{}}]},
+             {"exercise_id":"ankle_circles","name":"Ankle Circles","sets":[{"count":1,"time_s":30,"intensity":{}}]}]},
+           {"type":"straight","exercises":[{"exercise_id":"barbell_back_squat","name":"Back Squat","sets":[{"count":3,"reps":5,"intensity":{"rpe":8}}]}]},
+           {"type":"straight","phase":"cooldown","exercises":[{"exercise_id":"childs_pose","name":"Child's Pose","sets":[{"count":1,"time_s":45,"intensity":{}}]}]}]}]}}
+        """#
         let cardioOnly = kind == "cardio"
-        if kind == "superset", let payload = try? JSONDecoder().decode(JSONValue.self, from: Data(superset.utf8)) {
+        if kind == "superset" || kind == "rounds", let payload = try? JSONDecoder().decode(JSONValue.self, from: Data((kind == "rounds" ? rounds : superset).utf8)) {
             try? db.writer.write { db in
                 try PlanRecord(id: "demo-plan", kind: "plan", source: "import", receivedAt: .now, status: "inbox", payload: payload).save(db)
             }

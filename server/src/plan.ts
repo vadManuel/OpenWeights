@@ -173,7 +173,9 @@ export const Block = z
     type: z.enum(["straight", "superset", "circuit", "cardio"]).describe(
       "straight: 1 exercise, all sets. superset: 2–4 exercises alternated. circuit: rounds/amrap/emom. cardio: segments.",
     ),
-    phase: z.enum(["warmup", "main", "cooldown"]).optional().describe("Default main."),
+    phase: z.enum(["warmup", "main", "cooldown"]).optional().describe(
+      "Default main. warmup/cooldown blocks are optional rounds the user can skip in one tap; the app runs them first/last whatever their order. Leave them out unless useful. Mobility moves: search_exercises with pattern mobility.",
+    ),
     exercises: z.array(Prescription).max(10).optional().describe("straight, superset, circuit."),
     rest_between_s: int(0, 300).optional().describe("superset: rest between exercises in a round."),
     format: z.enum(["rounds", "amrap", "emom"]).optional().describe("circuit only."),
@@ -215,7 +217,7 @@ export const SessionPlan = z.strictObject({
   gym_id: z.string().optional().describe("Gym id. Default: gyms.by_day for the date, else the default gym."),
   estimated_minutes: int(5, 240),
   intent: z.string().max(1000).optional().describe("Coach note shown at the start, ≤ 280 chars."),
-  warmup: z.enum(["auto", "none"]).optional().describe("auto: the app ramps up to the first heavy lift. Add phase: warmup blocks for anything more."),
+  warmup: z.enum(["auto", "none"]).optional().describe("Reserved; the app adds no warm-up by itself. Plan one as phase: warmup blocks (ramp-up sets included) if wanted."),
   blocks: z.array(Block).min(1).max(16),
 });
 export type SessionPlan = z.infer<typeof SessionPlan>;

@@ -135,18 +135,29 @@ struct ExerciseLines: View {
     var body: some View {
         let lines = session.lines
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(lines.prefix(limit).enumerated()), id: \.offset) { _, line in
-                HStack(alignment: .firstTextBaseline) {
-                    Text(line.name).foregroundStyle(Palette.text)
-                    Spacer(minLength: 12)
-                    Text(line.dose).foregroundStyle(Palette.secondary).monospacedDigit().multilineTextAlignment(.trailing)
-                }
-                .font(.subheadline)
-            }
+            // The full list shows the optional rounds around the workout; the card stays short.
+            if limit == .max, session.hasRound("warmup") { part("Warm-up · optional", session.lines(phase: "warmup")) }
+            if limit == .max, session.hasRound("warmup") || session.hasRound("cooldown") { Eyebrow("Workout").padding(.top, 4) }
+            ForEach(Array(lines.prefix(limit).enumerated()), id: \.offset) { _, line in row(line) }
             if lines.count > limit {
                 Text("+ \(lines.count - limit) more").font(.subheadline).foregroundStyle(Palette.tertiary)
             }
+            if limit == .max, session.hasRound("cooldown") { part("Cool-down · optional", session.lines(phase: "cooldown")) }
         }
+    }
+
+    @ViewBuilder func part(_ title: String, _ lines: [(name: String, dose: String)]) -> some View {
+        Eyebrow(title).padding(.top, 4)
+        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in row(line) }
+    }
+
+    func row(_ line: (name: String, dose: String)) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(line.name).foregroundStyle(Palette.text)
+            Spacer(minLength: 12)
+            Text(line.dose).foregroundStyle(Palette.secondary).monospacedDigit().multilineTextAlignment(.trailing)
+        }
+        .font(.subheadline)
     }
 }
 

@@ -185,13 +185,20 @@ extension AppModel {
 extension WorkoutDraft {
     /// Which exercise (1-based) a step belongs to, counting a superset as one, and how many.
     func exercisePosition(of step: GuideStep?) -> (Int, Int) {
-        let groups = displayGroups
-        let total = groups.count + cardio.count
-        switch step {
-        case let .set(i, _)?: return ((groups.firstIndex { $0.contains(i) } ?? 0) + 1, total)
-        case let .cardio(k)?: return (groups.count + k + 1, total)
-        case nil: return (total, total)
+        let units = self.units
+        let n = units.firstIndex { unit in
+            switch (unit, step) {
+            case let (.group(g), .set(i, _)?): g.contains(i)
+            case let (.cardio(k), .cardio(c)?): k == c
+            default: false
+            }
         }
+        return ((n ?? units.count - 1) + 1, units.count)
+    }
+
+    /// "Warm-up" or "Cool-down" for a step in an optional round.
+    func roundName(of step: GuideStep?) -> String? {
+        step.flatMap { phase(of: $0) }.map { $0 == "warmup" ? "Warm-up" : "Cool-down" }
     }
 
     /// "SET 2 OF 4", "SET 4 OF 4 · LAST SET", "SUPERSET A · ROUND 2 OF 3".
@@ -200,10 +207,11 @@ extension WorkoutDraft {
         if let run = groups.first(where: { $0.contains(i) }), run.count > 1 {
             let letter = WorkoutView.letter(for: run, in: groups)
             let rounds = run.map { items[$0].sets.count }.max() ?? 0
-            let kind = items[i].groupKind == "circuit" ? "CIRCUIT" : "SUPERSET"
-            return "\(kind) \(letter) · ROUND \(j + 1) OF \(rounds)"
+            let kind = roundName(of: .set(item: i, set: j))?.uppercased() ?? (items[i].groupKind == "circuit" ? "CIRCUIT \(letter)" : "SUPERSET \(letter)")
+            return "\(kind) · ROUND \(j + 1) OF \(rounds)"
         }
         let n = items[i].sets.count
+        if let round = roundName(of: .set(item: i, set: j)) { return "\(round.uppercased()) · \(n > 1 ? "SET \(j + 1) OF \(n)" : "OPTIONAL")" }
         let kind = items[i].sets[j].kind.flatMap { $0 == "working" ? nil : $0.uppercased() }
         return ["SET \(j + 1) OF \(n)", kind, j == n - 1 && n > 1 ? "LAST SET" : nil].compactMap { $0 }.joined(separator: " · ")
     }

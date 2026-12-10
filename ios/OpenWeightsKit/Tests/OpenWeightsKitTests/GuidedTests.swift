@@ -255,3 +255,67 @@ extension GuidedTests {
         #expect(w.guide?.lastLoggedAt == at(30)) // not when the screen appeared (150)
     }
 }
+
+struct WarmupCooldownTests {
+    static let session = try! JSONDecoder().decode(SessionPlan.self, from: Data("""
+    {"ref":"A","name":"Lower","estimated_minutes":60,"blocks":[
+      {"type":"straight","phase":"cooldown","exercises":[{"exercise_id":"childs_pose","name":"Child's Pose","sets":[{"count":1,"time_s":45,"intensity":{}}]}]},
+      {"type":"straight","exercises":[{"exercise_id":"barbell_back_squat","name":"Back Squat","sets":[{"count":2,"reps":5,"intensity":{"rpe":8}}]}]},
+      {"type":"circuit","phase":"warmup","format":"rounds","rounds":2,"exercises":[
+        {"exercise_id":"arm_circles","name":"Arm Circles","sets":[{"count":1,"time_s":30,"intensity":{}}]},
+        {"exercise_id":"ankle_circles","name":"Ankle Circles","sets":[{"count":1,"time_s":30,"intensity":{}}]}]},
+      {"type":"cardio","phase":"warmup","modality":"row","segments":[{"kind":"steady","duration_s":300,"target":{"zone":1}}]}
+    ]}
+    """.utf8))
+
+    func draft() throws -> (WorkoutDraft, AppDatabase) {
+        let db = try AppDatabase.inMemory()
+        return (try Workouts(db: db).draft(plan: nil, session: Self.session, gym: nil), db)
+    }
+
+    @Test func roundsGoFirstAndLastWhateverThePlanOrder() throws {
+        let (w, _) = try draft()
+        let names = w.guideSteps.map { step -> String in
+            switch step { case let .set(i, _): w.items[i].name; case let .cardio(k): w.cardio[k].modality }
+        }
+        // Warm-up (circuit ×2, then the row, in block order), squats, cool-down.
+        #expect(names == ["Arm Circles", "Ankle Circles", "Arm Circles", "Ankle Circles", "row", "Back Squat", "Back Squat", "Child's Pose"])
+        #expect(w.items.first { $0.name == "Arm Circles" }?.restS == 0) // moves flow into each other
+        #expect(w.mainPlannedCount == 2)
+    }
+
+    @Test func skippingTheWarmUpSkipsTheWholeRound() throws {
+        var (w, _) = try draft()
+        let t = Date(timeIntervalSince1970: 0)
+        #expect(w.startGuide(now: t) == [.getReady])
+        #expect(w.guide?.endsAt == t.addingTimeInterval(5)) // short lead-in for round moves
+        _ = w.skipRound(now: t)
+        guard case let .set(i, _)? = w.guideStep else { Issue.record("expected a set"); return }
+        #expect(w.items[i].name == "Back Squat")
+        #expect(w.cardio[0].skipped == true)
+        // Squats done: no effort question is asked for the cool-down.
+        _ = w.completeStep(now: t)
+        _ = w.skipClock(now: t)
+        _ = w.completeStep(now: t)
+        #expect(w.guide?.rate != nil) // asked about the squats
+        _ = w.skipClock(now: t)
+        guard case let .set(k, _)? = w.guideStep else { Issue.record("expected the cool-down"); return }
+        #expect(w.items[k].phase == "cooldown")
+    }
+
+    @Test func optionalRoundsDontCountTowardCompletionAndWarmUpsAreFlagged() throws {
+        var (w, db) = try draft()
+        for i in w.items.indices { for j in w.items[i].sets.indices { w.items[i].sets[j].done = w.items[i].phase != "cooldown" } }
+        let record = PlanRecord(id: "p", kind: "plan", source: "import", receivedAt: .now, status: "inbox", payload: .null)
+        try db.writer.write { try record.insert($0) }
+        w.planId = "p"
+        _ = try Workouts(db: db).finish(w, sessionRpe: nil)
+        let (plan, warmups, working) = try db.writer.read { db in
+            (try PlanRecord.fetchOne(db, key: "p")!,
+             try SetLog.filter(sql: "is_warmup = 1").fetchCount(db),
+             try SetLog.filter(sql: "is_warmup = 0").fetchCount(db))
+        }
+        #expect(plan.completionPct == 100) // cool-down skipped, row not done: still complete
+        #expect(warmups == 4 && working == 2)
+    }
+}

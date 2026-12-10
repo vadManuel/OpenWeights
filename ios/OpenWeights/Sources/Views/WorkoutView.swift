@@ -33,14 +33,23 @@ struct WorkoutView: View {
                         if let intent = workout.intent {
                             Text(intent).font(.subheadline).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
                         }
-                        ForEach(groups, id: \.first) { group in
-                            if group.count == 1 {
-                                ExerciseCard(index: group[0], current: current)
-                            } else {
-                                GroupCard(indices: group, letter: WorkoutView.letter(for: group, in: groups), current: current)
+                        let units = workout.units
+                        ForEach(Array(units.enumerated()), id: \.offset) { n, unit in
+                            let phase = workout.phase(of: unit)
+                            if n == 0 || workout.phase(of: units[n - 1]) != phase {
+                                RoundHeader(phase: phase, first: n == 0)
+                            }
+                            switch unit {
+                            case .group(let group):
+                                if group.count == 1 {
+                                    ExerciseCard(index: group[0], current: current)
+                                } else {
+                                    GroupCard(indices: group, letter: WorkoutView.letter(for: group, in: groups), current: current)
+                                }
+                            case .cardio(let k):
+                                CardioCard(index: k)
                             }
                         }
-                        ForEach(workout.cardio.indices, id: \.self) { CardioCard(index: $0) }
                         HStack(spacing: 10) {
                             Button { adding = true } label: { Label("Exercise", systemImage: "plus") }
                                 .buttonStyle(SecondaryButtonStyle())
@@ -704,4 +713,26 @@ struct ExercisePicker: View {
 
 extension Array {
     subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
+}
+
+
+/// "WARM-UP · OPTIONAL" above the warm-up round, "WORKOUT" when the main part follows it.
+struct RoundHeader: View {
+    let phase: String?
+    let first: Bool
+
+    var body: some View {
+        if let title = phase.map({ $0 == "warmup" ? "Warm-up · optional" : "Cool-down · optional" }) ?? (first ? nil : "Workout") {
+            Eyebrow(title).padding(.horizontal, 6).padding(.top, first ? 0 : 6)
+        }
+    }
+}
+
+extension WorkoutDraft {
+    func phase(of unit: Unit) -> String? {
+        switch unit {
+        case .group(let g): items[g[0]].phase
+        case .cardio(let k): cardio[k].phase
+        }
+    }
 }
