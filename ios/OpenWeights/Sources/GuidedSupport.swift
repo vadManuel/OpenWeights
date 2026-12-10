@@ -15,7 +15,13 @@ extension AppModel {
         let events = change(&w, now)
         if w != activeWorkout { activeWorkout = w }
         if automatic, w.guide?.phase != before?.phase || w.guide?.current != before?.current {
-            guideGuardUntil = now.addingTimeInterval(0.8)
+            let until = now.addingTimeInterval(0.8)
+            guideGuardUntil = until
+            guideGuarded = true
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(800))
+                if self?.guideGuardUntil == until { self?.guideGuarded = false } // a later guard keeps its own
+            }
         }
         for e in events { cue(e, in: w) }
         if w.guide?.endsAt != before?.endsAt || w.guide?.phase != before?.phase || w.guide?.isPaused != before?.isPaused
@@ -27,7 +33,6 @@ extension AppModel {
 
     func guideTick() { guide(automatic: true) { w, now in w.tick(now: now) } }
 
-    var guideGuarded: Bool { Date.now < guideGuardUntil }
 
     /// Ticks the guided clock four times a second for as long as guided mode runs. In the
     /// background it keeps going only while the cue player holds audio open.

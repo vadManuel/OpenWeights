@@ -41,6 +41,8 @@ final class AppModel {
     var workoutOpen = false
     /// Taps on guided controls are ignored until then, after the screen changed by itself.
     var guideGuardUntil = Date.distantPast
+    /// True during that window, so the guarded buttons redraw when it ends.
+    var guideGuarded = false
     /// A full-screen flash for a cue (accessibility setting).
     var flash: Color?
     /// Runs the guided clock, in the foreground and (with sound on) in the background.
