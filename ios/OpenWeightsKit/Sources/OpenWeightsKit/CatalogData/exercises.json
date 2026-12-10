@@ -1,12 +1,12 @@
 {
- "version": 2,
+ "version": 3,
  "vocab_version": 1,
  "source": {
   "name": "free-exercise-db",
   "commit": "1932bd844ae839ec2d9bcdc95be43f49636ee0d4",
   "license": "Unlicense"
  },
- "count": 900,
+ "count": 906,
  "exercises": [
   {
    "id": "ab_wheel_rollout",
@@ -10980,6 +10980,44 @@
    }
   },
   {
+   "aliases": [
+    "curtsy lunge",
+    "dumbbell curtsy lunge"
+   ],
+   "staple": false,
+   "equipment_alternatives": [
+    []
+   ],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "curtsy_lunge",
+   "name": "Curtsy Lunge",
+   "category": "strength",
+   "pattern": "lunge",
+   "measure": "load_reps",
+   "mechanic": "compound",
+   "level": "beginner",
+   "unilateral": true,
+   "primary_muscles": [
+    "glutes",
+    "quads"
+   ],
+   "secondary_muscles": [
+    "adductors",
+    "abductors"
+   ],
+   "equipment": [
+    "dumbbells"
+   ],
+   "instructions": [
+    "Stand tall holding a dumbbell in each hand, or none.",
+    "Step one foot diagonally behind the other, as in a curtsy, and bend both knees until the back knee nearly touches the floor.",
+    "Push through the front foot to stand back up. Alternate legs, or finish one side first."
+   ]
+  },
+  {
    "id": "dancers_stretch",
    "name": "Dancer's Stretch",
    "aliases": [],
@@ -12215,6 +12253,79 @@
    }
   },
   {
+   "aliases": [
+    "dumbbell good morning",
+    "db good morning"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "dumbbell_good_morning",
+   "name": "Dumbbell Good Morning",
+   "category": "strength",
+   "pattern": "hinge",
+   "measure": "load_reps",
+   "mechanic": "compound",
+   "level": "beginner",
+   "primary_muscles": [
+    "hamstrings",
+    "lower_back"
+   ],
+   "secondary_muscles": [
+    "glutes"
+   ],
+   "equipment": [
+    "dumbbells"
+   ],
+   "instructions": [
+    "Hold one dumbbell against your upper chest or behind your neck, feet hip-width apart, knees soft.",
+    "Push your hips back and lower your chest toward the floor with a flat back until you feel a stretch in your hamstrings.",
+    "Drive your hips forward to stand back up."
+   ]
+  },
+  {
+   "aliases": [
+    "dumbbell hip thrust",
+    "db hip thrust"
+   ],
+   "staple": false,
+   "equipment_alternatives": [
+    [
+     "kettlebells",
+     "bench"
+    ]
+   ],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "dumbbell_hip_thrust",
+   "name": "Dumbbell Hip Thrust",
+   "category": "strength",
+   "pattern": "glute_isolation",
+   "measure": "load_reps",
+   "mechanic": "isolation",
+   "level": "beginner",
+   "primary_muscles": [
+    "glutes"
+   ],
+   "secondary_muscles": [
+    "hamstrings"
+   ],
+   "equipment": [
+    "dumbbells",
+    "bench"
+   ],
+   "instructions": [
+    "Sit on the floor with your upper back against a bench and a dumbbell across your hips, held at both ends.",
+    "Drive through your heels to lift your hips until your body is straight from shoulders to knees; squeeze your glutes at the top.",
+    "Lower your hips until they almost touch the floor, then repeat."
+   ]
+  },
+  {
    "id": "dumbbell_incline_shoulder_raise",
    "name": "Dumbbell Incline Shoulder Raise",
    "aliases": [],
@@ -12581,6 +12692,44 @@
     "name": "free-exercise-db",
     "id": "Dumbbell_Raise"
    }
+  },
+  {
+   "aliases": [
+    "dumbbell romanian deadlift to bent over row",
+    "rdl to row",
+    "dumbbell rdl to row"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "dumbbell_rdl_to_row",
+   "name": "Dumbbell Romanian Deadlift to Bent-Over Row",
+   "category": "strength",
+   "pattern": "hinge",
+   "measure": "load_reps",
+   "mechanic": "compound",
+   "level": "beginner",
+   "primary_muscles": [
+    "hamstrings",
+    "upper_back"
+   ],
+   "secondary_muscles": [
+    "glutes",
+    "lats",
+    "biceps",
+    "lower_back"
+   ],
+   "equipment": [
+    "dumbbells"
+   ],
+   "instructions": [
+    "Hold a dumbbell in each hand in front of your thighs.",
+    "Hinge at the hips with a flat back until the dumbbells pass your knees; hold that position.",
+    "Row both dumbbells to your ribs, lower them, then stand back up. That is one rep."
+   ]
   },
   {
    "id": "dumbbell_scaption",
@@ -17899,6 +18048,39 @@
     "Face a wall or post and hold it with both hands.",
     "Swing one leg across the front of your body and back out to the side, letting the range grow each swing.",
     "Keep your hips square. Finish the reps, then switch legs."
+   ]
+  },
+  {
+   "aliases": [
+    "lateral lunge stretch",
+    "side lunge stretch",
+    "cossack stretch"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "lateral_lunge_stretch",
+   "name": "Lateral Lunge Stretch",
+   "category": "mobility",
+   "pattern": "mobility",
+   "measure": "time",
+   "mechanic": "isolation",
+   "level": "beginner",
+   "primary_muscles": [
+    "adductors"
+   ],
+   "secondary_muscles": [
+    "hamstrings",
+    "glutes"
+   ],
+   "equipment": [],
+   "instructions": [
+    "Stand with your feet wide, toes forward or slightly out.",
+    "Shift your weight to one side, bending that knee and keeping the other leg straight, until you feel a stretch along the inner thigh of the straight leg.",
+    "Hold, breathing slowly, then switch sides."
    ]
   },
   {
@@ -29339,6 +29521,38 @@
     "name": "free-exercise-db",
     "id": "Standing_Concentration_Curl"
    }
+  },
+  {
+   "aliases": [
+    "standing crunch",
+    "standing dumbbell crunch",
+    "standing knee to elbow crunch"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "standing_crunch",
+   "name": "Standing Crunch",
+   "category": "strength",
+   "pattern": "core_flexion",
+   "measure": "bodyweight",
+   "mechanic": "isolation",
+   "level": "beginner",
+   "primary_muscles": [
+    "abs"
+   ],
+   "secondary_muscles": [
+    "obliques"
+   ],
+   "equipment": [],
+   "instructions": [
+    "Stand tall, hands by your head, or hold one dumbbell overhead to add load.",
+    "Crunch down while lifting one knee to meet your elbows (or the weight), rounding your upper back.",
+    "Return to standing and alternate knees."
+   ]
   },
   {
    "id": "standing_dumbbell_calf_raise",

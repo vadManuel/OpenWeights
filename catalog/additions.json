@@ -998,6 +998,192 @@
     "Rise as high as you can onto the ball of your foot.",
     "Lower slowly. Finish all reps, then switch legs. Hold a dumbbell to add load."
    ]
+  },
+  {
+   "id": "dumbbell_hip_thrust",
+   "name": "Dumbbell Hip Thrust",
+   "aliases": [
+    "dumbbell hip thrust",
+    "db hip thrust"
+   ],
+   "staple": false,
+   "category": "strength",
+   "pattern": "glute_isolation",
+   "measure": "load_reps",
+   "mechanic": "isolation",
+   "level": "beginner",
+   "primary_muscles": [
+    "glutes"
+   ],
+   "secondary_muscles": [
+    "hamstrings"
+   ],
+   "equipment": [
+    "dumbbells",
+    "bench"
+   ],
+   "equipment_alternatives": [
+    [
+     "kettlebells",
+     "bench"
+    ]
+   ],
+   "instructions": [
+    "Sit on the floor with your upper back against a bench and a dumbbell across your hips, held at both ends.",
+    "Drive through your heels to lift your hips until your body is straight from shoulders to knees; squeeze your glutes at the top.",
+    "Lower your hips until they almost touch the floor, then repeat."
+   ]
+  },
+  {
+   "id": "curtsy_lunge",
+   "name": "Curtsy Lunge",
+   "aliases": [
+    "curtsy lunge",
+    "dumbbell curtsy lunge"
+   ],
+   "staple": false,
+   "category": "strength",
+   "pattern": "lunge",
+   "measure": "load_reps",
+   "mechanic": "compound",
+   "level": "beginner",
+   "unilateral": true,
+   "primary_muscles": [
+    "glutes",
+    "quads"
+   ],
+   "secondary_muscles": [
+    "adductors",
+    "abductors"
+   ],
+   "equipment": [
+    "dumbbells"
+   ],
+   "equipment_alternatives": [
+    []
+   ],
+   "instructions": [
+    "Stand tall holding a dumbbell in each hand, or none.",
+    "Step one foot diagonally behind the other, as in a curtsy, and bend both knees until the back knee nearly touches the floor.",
+    "Push through the front foot to stand back up. Alternate legs, or finish one side first."
+   ]
+  },
+  {
+   "id": "dumbbell_good_morning",
+   "name": "Dumbbell Good Morning",
+   "aliases": [
+    "dumbbell good morning",
+    "db good morning"
+   ],
+   "staple": false,
+   "category": "strength",
+   "pattern": "hinge",
+   "measure": "load_reps",
+   "mechanic": "compound",
+   "level": "beginner",
+   "primary_muscles": [
+    "hamstrings",
+    "lower_back"
+   ],
+   "secondary_muscles": [
+    "glutes"
+   ],
+   "equipment": [
+    "dumbbells"
+   ],
+   "instructions": [
+    "Hold one dumbbell against your upper chest or behind your neck, feet hip-width apart, knees soft.",
+    "Push your hips back and lower your chest toward the floor with a flat back until you feel a stretch in your hamstrings.",
+    "Drive your hips forward to stand back up."
+   ]
+  },
+  {
+   "id": "standing_crunch",
+   "name": "Standing Crunch",
+   "aliases": [
+    "standing crunch",
+    "standing dumbbell crunch",
+    "standing knee to elbow crunch"
+   ],
+   "staple": false,
+   "category": "strength",
+   "pattern": "core_flexion",
+   "measure": "bodyweight",
+   "mechanic": "isolation",
+   "level": "beginner",
+   "primary_muscles": [
+    "abs"
+   ],
+   "secondary_muscles": [
+    "obliques"
+   ],
+   "equipment": [],
+   "instructions": [
+    "Stand tall, hands by your head, or hold one dumbbell overhead to add load.",
+    "Crunch down while lifting one knee to meet your elbows (or the weight), rounding your upper back.",
+    "Return to standing and alternate knees."
+   ]
+  },
+  {
+   "id": "dumbbell_rdl_to_row",
+   "name": "Dumbbell Romanian Deadlift to Bent-Over Row",
+   "aliases": [
+    "dumbbell romanian deadlift to bent over row",
+    "rdl to row",
+    "dumbbell rdl to row"
+   ],
+   "staple": false,
+   "category": "strength",
+   "pattern": "hinge",
+   "measure": "load_reps",
+   "mechanic": "compound",
+   "level": "beginner",
+   "primary_muscles": [
+    "hamstrings",
+    "upper_back"
+   ],
+   "secondary_muscles": [
+    "glutes",
+    "lats",
+    "biceps",
+    "lower_back"
+   ],
+   "equipment": [
+    "dumbbells"
+   ],
+   "instructions": [
+    "Hold a dumbbell in each hand in front of your thighs.",
+    "Hinge at the hips with a flat back until the dumbbells pass your knees; hold that position.",
+    "Row both dumbbells to your ribs, lower them, then stand back up. That is one rep."
+   ]
+  },
+  {
+   "id": "lateral_lunge_stretch",
+   "name": "Lateral Lunge Stretch",
+   "aliases": [
+    "lateral lunge stretch",
+    "side lunge stretch",
+    "cossack stretch"
+   ],
+   "staple": false,
+   "category": "mobility",
+   "pattern": "mobility",
+   "measure": "time",
+   "mechanic": "isolation",
+   "level": "beginner",
+   "primary_muscles": [
+    "adductors"
+   ],
+   "secondary_muscles": [
+    "hamstrings",
+    "glutes"
+   ],
+   "equipment": [],
+   "instructions": [
+    "Stand with your feet wide, toes forward or slightly out.",
+    "Shift your weight to one side, bending that knee and keeping the other leg straight, until you feel a stretch along the inner thigh of the straight leg.",
+    "Hold, breathing slowly, then switch sides."
+   ]
   }
  ]
 }

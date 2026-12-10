@@ -6,9 +6,9 @@ every plan refers to exercises by its IDs.
 | File | What it is |
 |---|---|
 | `vocab.json` | Single source of truth for muscle groups, equipment (with `satisfies` relations), movement patterns, measures, categories, cardio modalities |
-| `exercises.json` | **Generated.** The published catalog (900 exercises, 129 staples) |
+| `exercises.json` | **Generated.** The published catalog (906 exercises, 129 staples) |
 | `curation.json` | Hand edits on top of the source: canonical IDs, names, aliases, staples, field overrides, exclusions, deprecations |
-| `additions.json` | Exercises written for this project that the source lacks (Bulgarian split squat, kettlebell swing, side plank, and 19 common in Fitbod exports such as hanging knee raise and dumbbell thruster, with Fitbod's names as aliases) |
+| `additions.json` | Exercises written for this project that the source lacks (Bulgarian split squat, kettlebell swing, side plank, and 25 common in Fitbod exports such as hanging knee raise, dumbbell thruster and curtsy lunge, with Fitbod's names as aliases) |
 | `gym-presets.json` | Templates for new gyms (commercial, home rack, dumbbells only, hotel, park, bodyweight, …), with typical weights in lb and kg. The build validates them against `vocab.json` |
 | `scripts/fetch_source.sh` | Downloads the pinned source snapshot into `catalog/.source/` (gitignored) |
 | `scripts/build_catalog.py` | Maps the source into our vocabulary, applies curation and additions, validates, and writes `exercises.json` |
