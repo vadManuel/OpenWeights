@@ -18,14 +18,41 @@ struct ProgressTab: View {
     }
 
     var body: some View {
+        @Bindable var model = model
         NavigationStack(path: $path) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Picker("Range", selection: $range) {
-                        ForEach(ProgressRange.allCases) { Text($0.label).tag($0) }
+            Group {
+                if model.progressView == .history { HistoryView() } else { trends }
+            }
+            .screenBackground()
+            .navigationTitle("Progress")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // One control on the glass layer: what to look at. The range only applies to trends.
+                ToolbarItem(placement: .principal) {
+                    Picker("Show", selection: $model.progressView) {
+                        ForEach(ProgressSegment.allCases) { Text($0.label).tag($0) }
                     }
                     .pickerStyle(.segmented)
+                    .frame(width: 220)
+                }
+                if model.progressView == .trends {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Picker("Range", selection: $range) {
+                                ForEach(ProgressRange.allCases) { Text($0.label).tag($0) }
+                            }
+                        } label: { Text(range.label).font(.subheadline.weight(.semibold)) }
+                            .accessibilityLabel("Range: \(range.label)")
+                    }
+                }
+            }
+            .navigationDestination(for: LiftRoute.self) { LiftDetailView(exerciseId: $0.exerciseId, initialRange: range) }
+        }
+    }
 
+    var trends: some View {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
                     if let data {
                         if data.workouts < 3 {
                             ContentUnavailableView("Log 3 workouts to see trends", systemImage: "chart.line.uptrend.xyaxis",
@@ -41,11 +68,7 @@ struct ProgressTab: View {
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
             .defaultScrollAnchor(DebugFlags.bool("OpenWeightsScrollEnd") ? .bottom : .top)
-            .screenBackground()
-            .navigationTitle("Progress")
-            .navigationDestination(for: LiftRoute.self) { LiftDetailView(exerciseId: $0.exerciseId, initialRange: range) }
             .task(id: "\(range.rawValue)-\(model.history.first?.id ?? "")-\(model.history.count)") { load() }
-        }
     }
 
     func load() {

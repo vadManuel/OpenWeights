@@ -14,8 +14,8 @@ struct HistoryView: View {
     @State private var gymNames: [String: String] = [:]
     @State private var total = 0
 
+    /// Shown inside Progress (its History view), which owns the navigation stack.
     var body: some View {
-        NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     if model.history.isEmpty {
@@ -50,20 +50,11 @@ struct HistoryView: View {
                             }
                         }
                     }
+                    RecentlyDeletedRow()
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
-            .screenBackground()
-            .navigationTitle("History")
-            .toolbar {
-                if !model.trash.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        NavigationLink { RecentlyDeletedView() } label: { Label("Recently deleted", systemImage: "trash") }
-                    }
-                }
-            }
             .task(id: model.history.first?.id) { load() }
-        }
     }
 
     var months: [(String, [WorkoutSession])] {
@@ -234,6 +225,28 @@ extension SessionDetail {
 }
 
 /// Deleted workouts, and versions from before an edit, for 30 days.
+/// "Recently deleted ›" at the end of History and in You: where the assistant's
+/// "undo it in Recently deleted" points.
+struct RecentlyDeletedRow: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        NavigationLink { RecentlyDeletedView() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "trash").foregroundStyle(Palette.secondary)
+                Text("Recently deleted").foregroundStyle(Palette.text)
+                Spacer()
+                if !model.trash.isEmpty { Text("\(model.trash.count)").foregroundStyle(Palette.secondary) }
+                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
+            }
+            .padding(.horizontal, 16).frame(minHeight: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+}
+
 struct RecentlyDeletedView: View {
     @Environment(AppModel.self) private var model
     @State private var purging: TrashEntry?
@@ -321,17 +334,6 @@ struct LimitsSection: View {
         } header: { Text("Injuries and limits") } footer: {
             Text("Your assistant adds these when you tell it about an injury or something to avoid, and plans around them. Swipe to remove one.")
         }
-        Section {
-            LabeledContent("Experience", value: model.profile.experience.capitalized)
-            LabeledContent("Goal", value: goalText)
-            LabeledContent("Schedule", value: "\(model.schedulePrefs.target_sessions_per_week) a week · \(model.schedulePrefs.session_minutes) min")
-        } header: { Text("Profile and goals") } footer: { Text("Ask your assistant to change any of these.") }
-    }
-
-    var goalText: String {
-        let g = model.goals.primary.replacingOccurrences(of: "_", with: " ").capitalized
-        let focus = model.goals.focus_muscles.map { $0.replacingOccurrences(of: "_", with: " ") }
-        return focus.isEmpty ? g : "\(g) · focus \(focus.joined(separator: ", "))"
     }
 
     func detail(_ c: ConstraintRecord) -> String {
@@ -345,13 +347,31 @@ struct LimitsSection: View {
     }
 }
 
+struct ProfileSection: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Section {
+            LabeledContent("Experience", value: model.profile.experience.capitalized)
+            LabeledContent("Goal", value: goalText)
+            LabeledContent("Schedule", value: "\(model.schedulePrefs.target_sessions_per_week) a week · \(model.schedulePrefs.session_minutes) min")
+        } header: { Text("Profile and goals") } footer: { Text("Ask your assistant to change any of these.") }
+    }
+
+    var goalText: String {
+        let g = model.goals.primary.replacingOccurrences(of: "_", with: " ").capitalized
+        let focus = model.goals.focus_muscles.map { $0.replacingOccurrences(of: "_", with: " ") }
+        return focus.isEmpty ? g : "\(g) · focus \(focus.joined(separator: ", "))"
+    }
+}
+
 // MARK: Gyms
 
 struct GymsView: View {
     @Environment(AppModel.self) private var model
 
+    /// Pushed from You (and from "Manage gyms…" on Today's gym menu).
     var body: some View {
-        NavigationStack {
             List {
                 Section {
                     Text("Each workout only uses what that gym has. Your assistant can add gyms for trips.")
@@ -393,7 +413,6 @@ struct GymsView: View {
                 } label: { Image(systemName: "plus") }
                     .accessibilityLabel("Add gym")
             }
-        }
     }
 }
 
@@ -566,15 +585,35 @@ struct DayChipStyle: ToggleStyle {
 
 // MARK: Settings
 
-struct SettingsView: View {
+/// The You tab: profile, gyms, limits, then settings and your data.
+struct YouView: View {
     @Environment(AppModel.self) private var model
     @State private var confirmDelete = false
     @State private var copied = false
 
     var body: some View {
+        @Bindable var model = model
         NavigationStack {
             Form {
                 if DebugFlags.bool("OpenWeightsBackupFirst") { BackupSection() } // simulator screenshots
+                ProfileSection()
+                Section("Training") {
+                    NavigationLink { GymsView() } label: {
+                        LabeledContent { Text(model.gyms.count == 1 ? model.gyms[0].name : "\(model.gyms.count)") } label: {
+                            Label("Gyms", systemImage: "house")
+                        }
+                    }
+                }
+                LimitsSection()
+                GuidedSettingsSection()
+                Section("Units") {
+                    Picker("Units", selection: Binding(get: { model.units.load == .kg }, set: { model.setUnits($0 ? .metric : .imperial) })) {
+                        Text("kg · km").tag(true)
+                        Text("lb · mi").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                }
                 Section {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 10) {
@@ -601,15 +640,12 @@ struct SettingsView: View {
                 } header: { Text("Assistant") } footer: {
                     Text("Paste the connector link into Claude: Settings → Connectors → Add custom connector. It's private to you.")
                 }
-                LimitsSection()
-                GuidedSettingsSection()
-                Section("Units") {
-                    Picker("Units", selection: Binding(get: { model.units.load == .kg }, set: { model.setUnits($0 ? .metric : .imperial) })) {
-                        Text("kg · km").tag(true)
-                        Text("lb · mi").tag(false)
+                Section {
+                    NavigationLink { RecentlyDeletedView() } label: {
+                        LabeledContent { Text(model.trash.isEmpty ? "" : "\(model.trash.count)") } label: {
+                            Label("Recently deleted", systemImage: "trash")
+                        }
                     }
-                    .pickerStyle(.segmented)
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                 }
                 Section {
                     Toggle("Body data (weight, sleep, heart rate)", isOn: Binding(get: { model.sharing.body }, set: { model.setSharing(Sharing(body: $0, notes: model.sharing.notes)) }))
@@ -629,7 +665,8 @@ struct SettingsView: View {
             .tint(Palette.voltText)
             .scrollContentBackground(.hidden)
             .screenBackground()
-            .navigationTitle("Settings")
+            .navigationTitle("You")
+            .navigationDestination(isPresented: $model.showGyms) { GymsView() }
             .refreshable { await model.syncNow() }
             .confirmationDialog("Delete everything the server holds for you?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete server data", role: .destructive) { Task { await model.deleteServerData() } }

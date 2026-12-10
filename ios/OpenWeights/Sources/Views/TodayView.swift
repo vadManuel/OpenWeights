@@ -13,30 +13,19 @@ struct TodayView: View {
     @Environment(AppModel.self) private var model
     @State private var preview: Startable?
     @State private var startingEmpty = false
-    @State private var showProgram = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     if model.account?.lastSyncAt == nil { ConnectCard() }
-                    ForEach(model.incomingPrograms) { IncomingProgramCard(record: $0) }
                     if let next = model.upNext {
                         UpNextCard(item: next) { preview = next }
-                    } else if model.incomingPrograms.isEmpty {
+                    } else {
                         EmptyPlanCard()
                     }
-                    WeekStrip(showProgram: $showProgram)
-                    let others = model.startables.filter { $0 != model.upNext && $0.entry == nil }
-                    if !others.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            SectionTitle("From your assistant")
-                            ForEach(model.inbox) { plan in
-                                let rows = others.filter { $0.plan?.id == plan.id }
-                                if !rows.isEmpty { PlanCard(plan: plan, rows: rows) { preview = $0 } }
-                            }
-                        }
-                    }
+                    // The rest of the week, programs and new plans live on the Plan tab.
+                    WeekStrip()
                     Button { startingEmpty = true } label: { Label("Empty workout", systemImage: "plus") }
                         .buttonStyle(SecondaryButtonStyle())
                 }
@@ -54,9 +43,6 @@ struct TodayView: View {
             }
             .refreshable { await model.syncNow() }
             .sheet(item: $preview) { SessionPreview(item: $0) }
-            .navigationDestination(isPresented: $showProgram) {
-                if let p = model.activeProgram?.programPlan, let s = model.schedule { ProgramDetail(program: p, schedule: s) }
-            }
             .confirmationDialog("Where are you training?", isPresented: $startingEmpty, titleVisibility: .visible) {
                 ForEach(model.gyms) { g in Button(g.id == model.todaysGym?.id ? "\(g.name) (today)" : g.name) { model.startEmpty(gym: g) } }
             }
@@ -112,6 +98,8 @@ struct GymMenu: View {
                     if g.id == selected?.id { Label(g.name, systemImage: "checkmark") } else { Text(g.name) }
                 }
             }
+            Divider()
+            Button { model.manageGyms() } label: { Label("Manage gyms…", systemImage: "slider.horizontal.3") }
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "mappin.and.ellipse").foregroundStyle(Palette.secondary)
@@ -162,13 +150,22 @@ struct ExerciseLines: View {
 }
 
 struct EmptyPlanCard: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Image(systemName: "sparkles").font(.title2).foregroundStyle(Palette.voltText)
-            Text("Nothing planned yet").font(.title3.bold()).foregroundStyle(Palette.text)
-            Text("Ask your assistant: \u{201C}Plan tomorrow's workout with OpenWeights.\u{201D} It shows up here after the next sync.")
-                .font(.subheadline).foregroundStyle(Palette.secondary)
+            if model.incomingPrograms.isEmpty {
+                Text("Nothing planned yet").font(.title3.bold()).foregroundStyle(Palette.text)
+                Text("Ask your assistant: \u{201C}Plan tomorrow's workout with OpenWeights.\u{201D} It shows up here after the next sync.")
+                    .font(.subheadline).foregroundStyle(Palette.secondary)
+            } else {
+                Text("A new program is waiting").font(.title3.bold()).foregroundStyle(Palette.text)
+                Button("Review it in Plan") { model.tab = .plan }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.voltText).frame(minHeight: 44)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .card(padding: 20, radius: 28)
     }
 }
@@ -177,38 +174,51 @@ struct EmptyPlanCard: View {
 
 struct WeekStrip: View {
     @Environment(AppModel.self) private var model
-    @Binding var showProgram: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle("This week", trailing: model.activeProgram == nil ? nil : AnyView(
-                Button("Program") { showProgram = true }.font(.body).foregroundStyle(Palette.voltText)))
-            HStack(spacing: 6) {
-                ForEach(model.weekDays) { d in
-                    VStack(spacing: 8) {
-                        Text(d.letter).font(.caption.weight(.semibold)).foregroundStyle(Palette.secondary)
-                        ZStack {
-                            switch d.state {
-                            case .done:
-                                Circle().fill(Palette.volt)
-                                Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(Palette.onVolt)
-                            case .planned:
-                                Circle().strokeBorder(Palette.secondary, lineWidth: 2)
-                            case .rest:
-                                Circle().strokeBorder(Palette.hairline, style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
+        Button { model.tab = .plan } label: {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("This week").font(.title3.bold()).foregroundStyle(Palette.text)
+                    Spacer()
+                    Text("Plan").font(.body.weight(.semibold)).foregroundStyle(Palette.voltText)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.voltText)
+                }
+                .padding(.horizontal, 4)
+                HStack(spacing: 6) {
+                    ForEach(model.weekDays) { d in
+                        VStack(spacing: 8) {
+                            Text(d.letter).font(.caption.weight(.semibold)).foregroundStyle(Palette.secondary)
+                            ZStack {
+                                switch d.state {
+                                case .done:
+                                    Circle().fill(Palette.volt)
+                                    Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(Palette.onVolt)
+                                case .planned:
+                                    Circle().strokeBorder(Palette.secondary, lineWidth: 2)
+                                case .rest:
+                                    // A dash and a solid ring: the old dashed ring vanished from a meter away.
+                                    Circle().strokeBorder(Palette.tertiary, lineWidth: 2)
+                                    Image(systemName: "minus").font(.caption.weight(.heavy)).foregroundStyle(Palette.tertiary)
+                                }
+                                if d.isToday && d.state != .done { Circle().fill(Palette.voltText).frame(width: 8, height: 8) }
                             }
-                            if d.isToday && d.state != .done { Circle().fill(Palette.voltText).frame(width: 8, height: 8) }
+                            .frame(width: 30, height: 30)
                         }
-                        .frame(width: 30, height: 30)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity)
+                        .background(d.isToday ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
-                    .padding(.vertical, 10)
-                    .frame(maxWidth: .infinity)
-                    .background(d.isToday ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(d.accessibilityLabel)
                 }
             }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("This week")
+        .accessibilityValue(model.weekDays.map(\.accessibilityLabel).joined(separator: "; "))
+        .accessibilityHint("Opens Plan")
+        .accessibilityAddTraits(.isButton)
     }
 }
 

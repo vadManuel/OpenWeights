@@ -48,6 +48,15 @@ final class AppModel {
     var showingList = false
     /// The workout is on screen (false: minimized to the tab bar accessory, still running).
     var workoutOpen = false
+    /// The tab on screen. Other screens switch it: the week strip opens Plan, an import
+    /// link lands on Plan, "Manage gyms…" opens You.
+    var tab: AppTab = .today
+    /// Progress shows its trends or the workout history.
+    var progressView: ProgressSegment = .trends
+    /// Pushes Gyms on the You tab (from "Manage gyms…").
+    var showGyms = false
+    /// Bumped when Plan is opened, so the tab badge redraws.
+    var planSeenTick = 0
     /// Taps on guided controls are ignored until then, after the screen changed by itself.
     var guideGuardUntil = Date.distantPast
     /// True during that window, so the guarded buttons redraw when it ends.
@@ -182,6 +191,7 @@ final class AppModel {
             let items = ImportLink.items(try ImportLink.decode(url))
             try InboxApplier().apply(items, source: "import", to: db)
             message = "Imported from your assistant"
+            tab = .plan
             reload()
             Task { await syncNow() }
         } catch {

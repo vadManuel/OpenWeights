@@ -41,11 +41,6 @@ struct OpenWeightsApp: App {
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
-    #if DEBUG
-    @State private var tab = UserDefaults.standard.string(forKey: "OpenWeightsTab") ?? "today" // simulator checks
-    #else
-    @State private var tab = "today"
-    #endif
 
     var body: some View {
         @Bindable var model = model
@@ -53,13 +48,18 @@ struct RootView: View {
             if !model.onboarded {
                 OnboardingView()
             } else {
-                TabView(selection: $tab) {
-                    Tab("Today", systemImage: "dumbbell.fill", value: "today") { TodayView() }
-                    Tab("Progress", systemImage: "chart.line.uptrend.xyaxis", value: "progress") { ProgressTab() }
-                    Tab("History", systemImage: "calendar", value: "history") { HistoryView() }
-                    Tab("Gyms", systemImage: "mappin.and.ellipse", value: "gyms") { GymsView() }
-                    Tab("Settings", systemImage: "gearshape", value: "settings") { SettingsView() }
+                TabView(selection: $model.tab) {
+                    Tab("Today", systemImage: "dumbbell.fill", value: AppTab.today) { TodayView() }
+                    Tab("Plan", systemImage: "list.bullet.clipboard", value: AppTab.plan) { PlanView() }
+                        .badge(model.planBadge)
+                    Tab("Progress", systemImage: "chart.line.uptrend.xyaxis", value: AppTab.progress) { ProgressTab() }
+                    Tab("You", systemImage: "person.crop.circle", value: AppTab.you) { YouView() }
                 }
+                #if DEBUG
+                .onAppear { // simulator checks: -OpenWeightsTab today|plan|progress|history|you|gyms|settings
+                    if let name = UserDefaults.standard.string(forKey: "OpenWeightsTab") { model.open(tabNamed: name) }
+                }
+                #endif
                 .tint(Palette.voltText)
                 .tabBarMinimizeBehavior(.onScrollDown)
                 .tabViewBottomAccessory(isEnabled: model.activeWorkout != nil && !model.workoutOpen) { WorkoutAccessory() }

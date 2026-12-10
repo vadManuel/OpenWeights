@@ -45,6 +45,12 @@ Where things stand and what's next. Update this as items land.
   offered on a new install and in Settings (backs up the phone first)
 - Import links open the app (Universal Links: the server serves apple-app-site-association
   from `APPLE_APP_IDS`)
+- Four tabs: Today (just today), Plan (new from the assistant, the program, what it plans
+  around, this week day by day; every open day starts from its preview), Progress (Trends |
+  History in the top bar; Recently deleted at the end of History) and You (profile, gyms,
+  injuries and limits, settings, your data). Old tab names in launch arguments still land
+- The assistant can manage everything: read, edit, delete and restore workouts; profile,
+  goals, injuries, notes and body metrics. Climbing is a cardio type
 - Server deletes accounts not synced in 90 days (daily cron, `last_seen_at`)
 - Two live passes with Claude (results in [server/README.md](../server/README.md#evals-deferred))
 - Licenses (AGPL server, MPL app, CC0 catalog), README with self-hosting guide
@@ -67,7 +73,6 @@ Where things stand and what's next. Update this as items land.
 - Progress: per-muscle detail (quads, hamstrings, glutes), leave an outlier workout out of a trend
 - Layered app icon in Icon Composer (layers in docs/brand) so the home screen icon gets glass
 - Guided intervals for distance-only segments (needs live distance, e.g. from a watch)
-- Climbing as a cardio modality (today it's "other", which shows a meaningless distance field)
 - Ask for notification permission during onboarding instead of at the first rest timer
 - Onboarding: birth year, sex, height (optional; used for heart-rate zones and norms)
 - Undo for gym changes made by the assistant
