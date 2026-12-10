@@ -21,6 +21,9 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         public var rpe: Double?
         /// Passed over in guided mode: not logged, and not offered again.
         public var skipped: Bool?
+        /// Holds a round already done as the exercise this one replaced in a superset, so
+        /// rounds still line up. Always skipped; never shown, logged or counted.
+        public var standIn: Bool?
 
         public init(kind: String? = nil, targetReps: Reps? = nil, targetTimeS: Int? = nil, targetDistanceM: Double? = nil,
                     targetRpe: Double? = nil, suggestedLoad: Double? = nil) {
@@ -57,6 +60,8 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         public var perSide: Bool? = nil
         /// "warmup" or "cooldown": part of an optional round. Nil for the main workout.
         public var phase: String? = nil
+        /// The plan's alternates for this exercise, offered first when swapping.
+        public var alternates: [String]? = nil
     }
 
     /// A cardio block: planned from a session's segments, or added during the workout.
@@ -151,7 +156,7 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
 
     /// Sets and cardio blocks in the workout itself, not the optional rounds.
     public var mainPlannedCount: Int {
-        items.filter { $0.phase == nil }.reduce(0) { $0 + $1.sets.count } + cardio.filter { $0.phase == nil }.count
+        items.filter { $0.phase == nil }.reduce(0) { $0 + $1.sets.filter { $0.standIn != true }.count } + cardio.filter { $0.phase == nil }.count
     }
     public var mainDoneCount: Int {
         items.filter { $0.phase == nil }.reduce(0) { $0 + $1.sets.filter(\.done).count } + cardio.filter { $0.phase == nil && $0.done }.count
@@ -368,7 +373,8 @@ public struct Workouts: Sendable {
                                    roundRestS: grouped ? roundRest : nil,
                                    sets: sets, calibrate: needsHistory,
                                    lastTime: try lastTime(chosen, measure: i.measure, units: units), implement: implement,
-                                   perSide: (p.per_side ?? i.ex?.unilateral) == true ? true : nil, phase: phase))
+                                   perSide: (p.per_side ?? i.ex?.unilateral) == true ? true : nil, phase: phase,
+                                   alternates: ([p.exercise_id] + (p.alternates ?? [])).filter { $0 != chosen }.nilIfEmpty))
             }
         }
         return WorkoutDraft(planId: plan?.id, name: session.name, gymId: gym?.id, startedAt: now, intent: session.intent,

@@ -23,6 +23,7 @@ struct WorkoutView: View {
                 }
             }
         }
+        .toast(bottom: 110)
     }
 
     @ViewBuilder func list(_ workout: WorkoutDraft) -> some View {
@@ -204,6 +205,7 @@ struct ExerciseHeader: View {
     let item: WorkoutDraft.Item
     let index: Int
     var collapse: (() -> Void)?
+    @State private var swapping = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -227,6 +229,9 @@ struct ExerciseHeader: View {
                 if item.sets.contains(where: { !$0.done }) {
                     Button { model.removeLastSet(item: index) } label: { Label("Remove last set", systemImage: "minus") }
                 }
+                if item.hasOpenSets {
+                    Button { swapping = true } label: { Label("Swap exercise…", systemImage: "arrow.left.arrow.right") }
+                }
                 if let collapse { Button(action: collapse) { Label("Collapse", systemImage: "chevron.up") } }
                 if !item.sets.contains(where: \.done) {
                     Divider()
@@ -238,6 +243,8 @@ struct ExerciseHeader: View {
             }
             .accessibilityLabel("\(item.name) options")
         }
+        .sheet(isPresented: $swapping) { SwapSheet(index: index) }
+        .onAppear { if DebugFlags.bool("OpenWeightsSwap"), index == 0 { swapping = true } }
     }
 }
 
@@ -420,11 +427,12 @@ struct GroupCard: View {
     let indices: [Int]
     let letter: String
     let current: WorkoutDraft.SetRef?
+    @State private var swapIndex: Int?
 
     var body: some View {
         if let w = model.activeWorkout, let first = w.items[safe: indices[0]] {
             let rounds = indices.map { w.items[safe: $0]?.sets.count ?? 0 }.max() ?? 0
-            let roundsDone = (0..<rounds).filter { r in indices.allSatisfy { w.items[safe: $0]?.sets[safe: r]?.done ?? true } }.count
+            let roundsDone = (0..<rounds).filter { r in indices.allSatisfy { w.items[safe: $0]?.sets[safe: r].map { $0.done || $0.standIn == true } ?? true } }.count
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Text(first.groupKind == "circuit" ? "CIRCUIT \(letter)" : "SUPERSET \(letter)")
@@ -445,6 +453,16 @@ struct GroupCard: View {
                                     Text("New exercise: start light and work up to the target effort.").font(.caption).foregroundStyle(Palette.secondary)
                                 }
                             }
+                            Spacer(minLength: 0)
+                            if item.hasOpenSets {
+                                Menu {
+                                    Button { swapIndex = i } label: { Label("Swap exercise…", systemImage: "arrow.left.arrow.right") }
+                                } label: {
+                                    Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(Palette.secondary)
+                                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                                }
+                                .accessibilityLabel("\(item.name) options")
+                            }
                         }
                     }
                 }
@@ -452,7 +470,7 @@ struct GroupCard: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Eyebrow("Round \(r + 1)").padding(.leading, 6)
                         ForEach(Array(indices.enumerated()), id: \.element) { n, i in
-                            if let item = w.items[safe: i], r < item.sets.count {
+                            if let item = w.items[safe: i], r < item.sets.count, item.sets[r].standIn != true {
                                 SetRow(set: model.binding(item: i, set: r), label: "\(letter)\(n + 1)", measure: item.measure,
                                        unit: model.units.load.rawValue, implement: item.implement,
                                        isCurrent: current == .init(item: i, set: r)) { done in
@@ -467,6 +485,9 @@ struct GroupCard: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .card(padding: 14)
+            .sheet(isPresented: .init(get: { swapIndex != nil }, set: { if !$0 { swapIndex = nil } })) {
+                if let i = swapIndex { SwapSheet(index: i) }
+            }
         }
     }
 

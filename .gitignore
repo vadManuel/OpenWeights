@@ -7,4 +7,5 @@ ios/OpenWeightsKit/.swiftpm/
 ios/**/*.xcodeproj/
 ios/**/xcuserdata/
 ios/build/
+ios/build-sim/
 ios/OpenWeights/Sources/Info.plist

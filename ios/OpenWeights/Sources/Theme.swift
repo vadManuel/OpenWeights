@@ -27,6 +27,8 @@ enum Palette {
     static let onVolt = Color(hex: 0x0B0C0E)
     /// Volt as text or an icon on a surface: darker in light mode so it stays readable.
     static let voltText = dynamic(light: 0x4A7300, dark: 0xC8F25A)
+    /// Chart bars and dots that aren't the highlight: 3:1+ against cards in both modes.
+    static let chartMark = dynamic(light: 0x7D838D, dark: 0x7A818C)
     static let danger = dynamic(light: 0xC4321F, dark: 0xFF8A7A)
     static let warning = dynamic(light: 0x9A5B00, dark: 0xFFB35C)
 

@@ -4,6 +4,7 @@ import Foundation
 import GRDB
 
 /// Debug-only launch arguments for simulator checks:
+///   -OpenWeightsNoPrompts YES       never ask for notification permission (simulator screenshots)
 ///   -OpenWeightsDemo YES            onboard with a demo profile and nine weeks of history
 ///   -OpenWeightsStartFirstPlan YES  open the first planned session at its gym
 ///   -OpenWeightsDemoPlan YES        put a sample plan (barbell, superset, rowing) in the inbox
@@ -27,6 +28,7 @@ extension AppModel {
                 setDone(item: 0, set: 0) // the real rest rule
             }
         }
+        if defaults.bool(forKey: "OpenWeightsSwap"), activeWorkout != nil { showingList = true }
         // -OpenWeightsGuideSteps N: start guided mode and complete N steps (screenshots).
         let steps = defaults.integer(forKey: "OpenWeightsGuideSteps")
         if steps > 0, var w = activeWorkout, w.guide == nil {
@@ -137,3 +139,14 @@ extension AppModel {
     }
 }
 #endif
+
+/// Launch flags for simulator screenshots. Always false in Release.
+enum DebugFlags {
+    static func bool(_ key: String) -> Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: key)
+        #else
+        false
+        #endif
+    }
+}

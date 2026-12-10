@@ -31,7 +31,10 @@ final class AppModel {
     var today: String { calendar.day(.now) }
     var activeWorkout: WorkoutDraft? { didSet { persistWorkout() } }
     var syncing = false
-    var message: String?
+    var message: String? { didSet { if message != oldValue { undo = nil } } }
+    /// Shown as "Undo" on the toast with the current message.
+    var undo: (() -> Void)?
+    let backup = CloudBackup()
     /// Length of the current rest period, for the timer ring. Not saved: after a relaunch
     /// the ring starts full from what's left.
     var restTotal: Double?
@@ -52,6 +55,15 @@ final class AppModel {
     @ObservationIgnored private var syncTask: Task<Void, Never>?
 
     var onboarded: Bool { gymSettings != nil }
+
+    /// Simulator screenshots: skip permission prompts (-OpenWeightsNoPrompts YES). Always false in Release.
+    static var quietPrompts: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "OpenWeightsNoPrompts")
+        #else
+        false
+        #endif
+    }
 
     init(db: AppDatabase, serverURL: URL) {
         self.db = db
@@ -145,6 +157,7 @@ final class AppModel {
         do {
             let report = try await sync.sync()
             message = report.applied > 0 ? "Received \(report.applied) update\(report.applied == 1 ? "" : "s") from your assistant" : nil
+            if report.applied > 0 { reload(); Task { await backup.backUp(db) } }
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
         } catch {
@@ -268,7 +281,7 @@ final class AppModel {
         let interval = date.timeIntervalSinceNow
         guard interval > 1 else { return }
         Task {
-            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+            guard !AppModel.quietPrompts, (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
             let content = UNMutableNotificationContent()
             content.title = "Rest's up"
             content.body = "Time for your next set."
@@ -287,6 +300,7 @@ final class AppModel {
             activeWorkout = nil
             reload()
             Task { await syncNow() }
+            Task { await backup.backUp(db) }
         } catch {
             message = "Couldn't save the workout: \(error.localizedDescription)"
         }
@@ -311,6 +325,59 @@ final class AppModel {
     private func persistWorkout() {
         if let w = activeWorkout { try? db.setSetting(.activeWorkout, w) }
         else { try? db.writer.write { try $0.execute(sql: "DELETE FROM setting WHERE key = 'active_workout'") } }
+    }
+
+    // MARK: Swap
+
+    /// Swaps the exercise for the sets not done yet. Undo puts the workout back as it was.
+    func swap(item index: Int, to exerciseId: String) {
+        guard var w = activeWorkout, let old = w.items[safe: index] else { return }
+        let before = w
+        do {
+            try workouts.swap(&w, item: index, to: exerciseId, gym: gyms.first { $0.id == w.gymId })
+            activeWorkout = w
+            if w.guide != nil { guide { w, now in w.resyncGuide(now: now) } }
+            let name = w.items.first { $0.exerciseId == exerciseId }?.name ?? exerciseId
+            message = "Swapped \(old.name) for \(name)"
+            undo = { [weak self] in
+                guard let self, self.activeWorkout?.startedAt == before.startedAt else { return }
+                self.activeWorkout = before
+                if before.guide != nil { self.guide { w, now in w.resyncGuide(now: now) } }
+                self.message = nil
+            }
+        } catch {
+            message = "Couldn't swap: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: Backup
+
+    /// Backs up if the last backup is older than a day (launch, going to the background).
+    func backupIfDue() {
+        guard onboarded else { return }
+        Task { await backup.backUp(db, ifOlderThan: 20 * 3600) }
+    }
+
+    /// Replaces everything on this phone with a backup. What's here is backed up first.
+    func restore(_ entry: CloudBackup.Entry) async -> Bool {
+        guard activeWorkout == nil else { message = "Finish or discard the workout first."; return false }
+        if onboarded, ((try? DatabaseBackup.summary(db).workouts) ?? 0) > 0 {
+            await backup.backUp(db, beforeRestore: true)
+            if case .failed(let why) = backup.status {
+                message = "Didn't restore: couldn't back up this phone first. \(why)"
+                return false
+            }
+        }
+        do {
+            let s = try await backup.restore(entry, into: db)
+            reload()
+            message = "Restored \(s.workouts) workout\(s.workouts == 1 ? "" : "s")"
+            Task { await syncNow() }
+            return true
+        } catch {
+            message = "Couldn't restore: \(error.localizedDescription)"
+            return false
+        }
     }
 
     // MARK: Gyms and settings

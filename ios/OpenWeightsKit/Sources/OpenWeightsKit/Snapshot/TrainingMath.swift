@@ -84,6 +84,12 @@ public struct LocalCalendar: Sendable {
         return self.day(r)
     }
 
+    /// Whole days from one day to another (negative if `b` is earlier).
+    public func days(from a: String, to b: String) -> Int {
+        guard let x = date(a), let y = date(b) else { return 0 }
+        return calendar.dateComponents([.day], from: x, to: y).day ?? 0
+    }
+
     /// Monday of the week containing `day`.
     public func weekStart(_ day: String) -> String {
         guard let d = date(day) else { return day }

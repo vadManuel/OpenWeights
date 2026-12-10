@@ -22,11 +22,15 @@ struct OpenWeightsApp: App {
                         model.applyDebugLaunchArguments()
                     }
                     #else
-                    .task { await model.syncNow() } // a cold launch may not report a phase change
+                    .task { // a cold launch may not report a phase change
+                        await model.syncNow()
+                        model.backupIfDue()
+                    }
                     #endif
                     .onChange(of: phase) { _, p in
                         model.sceneChanged(p)
                         if p == .active { Task { await model.syncNow() } }
+                        if p == .background { model.backupIfDue() }
                     }
             } else {
                 ContentUnavailableView("OpenWeights couldn't open its database", systemImage: "exclamationmark.triangle")
@@ -51,6 +55,7 @@ struct RootView: View {
             } else {
                 TabView(selection: $tab) {
                     Tab("Today", systemImage: "dumbbell.fill", value: "today") { TodayView() }
+                    Tab("Progress", systemImage: "chart.line.uptrend.xyaxis", value: "progress") { ProgressTab() }
                     Tab("History", systemImage: "calendar", value: "history") { HistoryView() }
                     Tab("Gyms", systemImage: "mappin.and.ellipse", value: "gyms") { GymsView() }
                     Tab("Settings", systemImage: "gearshape", value: "settings") { SettingsView() }
@@ -64,19 +69,41 @@ struct RootView: View {
                 }
             }
         }
-        .overlay(alignment: .bottom) {
+        .toast()
+    }
+}
+
+/// The message toast (glass: it floats on the control layer), with Undo when there is one.
+/// On the root and on the full-screen workout, which covers the root.
+struct ToastModifier: ViewModifier {
+    @Environment(AppModel.self) private var model
+    var bottom: CGFloat = 64
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .bottom) {
             if let m = model.message {
-                Text(m)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.text)
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                    .glassEffect(.regular, in: .capsule)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 64)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .onTapGesture { model.message = nil }
-                    .task(id: m) { try? await Task.sleep(for: .seconds(4)); if model.message == m { model.message = nil } }
+                HStack(spacing: 14) {
+                    Text(m)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Palette.text)
+                    if let undo = model.undo {
+                        Button("Undo") { undo() }
+                            .font(.subheadline.weight(.bold)).foregroundStyle(Palette.voltText)
+                            .frame(minHeight: 44)
+                    }
+                }
+                .padding(.horizontal, 16).padding(.vertical, model.undo == nil ? 12 : 2)
+                .glassEffect(.regular, in: .capsule)
+                .padding(.horizontal, 20)
+                .padding(.bottom, bottom)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .onTapGesture { model.message = nil }
+                .task(id: m) { try? await Task.sleep(for: .seconds(model.undo == nil ? 4 : 6)); if model.message == m { model.message = nil } }
             }
         }
     }
+}
+
+extension View {
+    func toast(bottom: CGFloat = 64) -> some View { modifier(ToastModifier(bottom: bottom)) }
 }

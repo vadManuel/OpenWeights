@@ -12,6 +12,8 @@ struct OnboardingView: View {
     @State private var presetId = "commercial_gym"
     @State private var server = ""
     @State private var ownServer = false
+    /// Backups found in iCloud on a fresh install: offered once, before setup.
+    @State private var found: [CloudBackup.Entry]?
 
     private var serverURL: URL? {
         guard let url = URL(string: server.trimmingCharacters(in: .whitespaces)),
@@ -57,6 +59,13 @@ struct OnboardingView: View {
         }
         .screenBackground()
         .onAppear { if server.isEmpty { server = model.serverURL.absoluteString } }
+        .task {
+            guard await model.backup.available(), let list = try? await model.backup.list(), !list.isEmpty else { return }
+            found = list
+        }
+        .sheet(isPresented: .init(get: { found != nil }, set: { if !$0 { found = nil } })) {
+            RestoreSheet(fromSettings: false, preloaded: found)
+        }
     }
 
     // MARK: Steps

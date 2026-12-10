@@ -33,24 +33,38 @@ Where things stand and what's next. Update this as items land.
   OpenWeights export; batches of 30, re-imports skip what's there) and export everything
   from Settings (JSON with every table and an importable `history`, plus a CSV of sets).
   Custom exercises the assistant defines in plans are now saved on the phone too
+- Progress tab: workouts per week and streak; estimated 1-rep max per lift (best of the last
+  3 workouts, restarting after 3+ weeks off), lift detail with every workout's best set,
+  bests and recent sessions; work sets per muscle (last 7 days vs the 4 before), with
+  VoiceOver chart descriptions
+- Swap an exercise mid-workout (list ••• and guided •••): the plan's alternates, then similar
+  moves the gym can do, or search; done sets stay with the old exercise, loads re-suggested
+  from history, supersets keep their rounds, Undo
+- iCloud backup: the whole database to the user's private CloudKit database after each
+  workout, after the assistant sends something and daily; keeps 7 plus the largest; restore
+  offered on a new install and in Settings (backs up the phone first)
+- Import links open the app (Universal Links: the server serves apple-app-site-association
+  from `APPLE_APP_IDS`)
+- Server deletes accounts not synced in 90 days (daily cron, `last_seen_at`)
 - Two live passes with Claude (results in [server/README.md](../server/README.md#evals-deferred))
 - Licenses (AGPL server, MPL app, CC0 catalog), README with self-hosting guide
 
 ## Next (agreed, not started)
 
-1. **Backup:** iCloud (CloudKit private database, the user's own iCloud). JSON/CSV export
-   is done; its workouts can be brought back through the assistant (`import_history`). Restoring gyms, plans and settings from an export is not built yet.
-2. **Import links open the app:** serve `/.well-known/apple-app-site-association` from the
-   Worker and add the Associated Domains entitlement. Today import links open a web page.
-3. **Expire abandoned accounts:** delete server data for accounts that haven't synced in
-   about 90 days (reinstalling the app creates a new account).
+1. **Sign the app with an explicit App ID** (Xcode → Settings → Accounts, then a Release
+   build with the default entitlements): iCloud backup and Universal Links are built but need
+   the iCloud and Associated Domains capabilities, which a wildcard profile can't carry.
+   Until then builds use `CODE_SIGN_ENTITLEMENTS=Basic.entitlements OPENWEIGHTS_CLOUD_BACKUP=NO`.
+2. **CloudKit production schema:** before TestFlight, deploy the `Backup` and `BackupIndex`
+   record types from the development environment (CloudKit Console).
+3. Restoring gyms, plans and settings from a JSON export (iCloud backup restores everything;
+   a JSON export's workouts come back through the assistant).
 
 ## Later
 
 - Apple Health: body weight, sleep, HRV, resting HR, VO₂max, Apple Watch workouts
   (snapshot fields already exist)
-- Progress charts: e1RM trends, weekly volume per muscle
-- Swap an exercise mid-workout
+- Progress: per-muscle detail (quads, hamstrings, glutes), leave an outlier workout out of a trend
 - Layered app icon in Icon Composer (layers in docs/brand) so the home screen icon gets glass
 - Guided intervals for distance-only segments (needs live distance, e.g. from a watch)
 - Climbing as a cardio modality (today it's "other", which shows a meaningless distance field)

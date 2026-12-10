@@ -35,10 +35,24 @@ targets:
         OPENWEIGHTS_SERVER_URL: http://localhost:8787
         # Your Apple team id, to run on a device (or pick the team in Xcode → Signing).
         # DEVELOPMENT_TEAM: ABCDE12345
+        # Import links open the app (Universal Links): your server's host. The server must
+        # list this app in APPLE_APP_IDS (server/wrangler.jsonc).
+        OPENWEIGHTS_LINK_DOMAIN: openweights.openweights-server.workers.dev
+        # iCloud backup needs the iCloud entitlement (an explicit App ID). Building without it
+        # (CODE_SIGN_ENTITLEMENTS=Basic.entitlements OPENWEIGHTS_CLOUD_BACKUP=NO) leaves backup off, not broken.
+        OPENWEIGHTS_CLOUD_BACKUP: "YES"
+    entitlements:
+      path: OpenWeights.entitlements
+      properties:
+        com.apple.developer.associated-domains: ["applinks:$(OPENWEIGHTS_LINK_DOMAIN)"]
+        # iCloud backup (Settings › Backup): the user's private CloudKit database.
+        com.apple.developer.icloud-container-identifiers: [iCloud.app.openweights.ios]
+        com.apple.developer.icloud-services: [CloudKit]
     info:
       path: Sources/Info.plist
       properties:
         OpenWeightsServerURL: $(OPENWEIGHTS_SERVER_URL)
+        OpenWeightsCloudBackup: $(OPENWEIGHTS_CLOUD_BACKUP)
         CFBundleURLTypes:
           - CFBundleURLName: app.openweights.import
             CFBundleURLSchemes: [openweights]

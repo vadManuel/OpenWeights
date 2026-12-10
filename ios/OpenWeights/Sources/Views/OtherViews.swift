@@ -398,6 +398,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if DebugFlags.bool("OpenWeightsBackupFirst") { BackupSection() } // simulator screenshots
                 Section {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 10) {
@@ -439,12 +440,13 @@ struct SettingsView: View {
                 } header: { Text("Shared with your assistant") } footer: {
                     Text("Workouts, goals, gyms and injuries are always shared: your assistant needs them to plan.")
                 }
+                BackupSection()
                 YourDataSection()
                 Section {
                     Button("Delete my data from the server", role: .destructive) { confirmDelete = true }
                         .frame(maxWidth: .infinity)
                 } footer: {
-                    Text("The server only holds an encrypted summary and items waiting for this phone. Your full history stays here.")
+                    Text("The server holds an encrypted summary for your assistant and items waiting for this phone. It deletes them after 90 days without a sync. Your full history stays on this phone and in your backup.")
                 }
             }
             .tint(Palette.voltText)
@@ -454,6 +456,8 @@ struct SettingsView: View {
             .refreshable { await model.syncNow() }
             .confirmationDialog("Delete everything the server holds for you?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete server data", role: .destructive) { Task { await model.deleteServerData() } }
+            } message: {
+                Text("Your assistant loses access until this phone syncs again. Nothing on this phone or in iCloud is touched.")
             }
         }
     }

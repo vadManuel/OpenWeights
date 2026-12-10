@@ -342,9 +342,16 @@ struct PlatesLine: View {
     }
 }
 
-/// ‹ Previous and the ••• menu (skip).
+/// ‹ Previous and the ••• menu (skip, swap).
 struct StepFooter: View {
     @Environment(AppModel.self) private var model
+    @State private var swapping: Int?
+
+    /// The exercise of the step on screen (or coming up, during a rest), if it can be swapped.
+    var swapIndex: Int? {
+        guard let w = model.activeWorkout, case .set(let i, _)? = w.guideStep, w.items[safe: i]?.hasOpenSets == true else { return nil }
+        return i
+    }
 
     var body: some View {
         HStack {
@@ -362,12 +369,18 @@ struct StepFooter: View {
             }
             Menu {
                 Button { model.guide { w, now in w.skipStep(now: now) } } label: { Label("Skip this set", systemImage: "forward") }
+                if let i = swapIndex {
+                    Button { swapping = i } label: { Label("Swap exercise…", systemImage: "arrow.left.arrow.right") }
+                }
                 Button { model.showingList = true } label: { Label("All sets", systemImage: "list.bullet") }
             } label: {
                 Image(systemName: "ellipsis").font(.title3.weight(.bold)).frame(width: 52, height: 44)
             }
             .foregroundStyle(Palette.secondary)
-            .accessibilityLabel("More: skip set")
+            .accessibilityLabel("More: skip set, swap exercise")
+        }
+        .sheet(isPresented: .init(get: { swapping != nil }, set: { if !$0 { swapping = nil } })) {
+            if let i = swapping { SwapSheet(index: i) }
         }
     }
 }
