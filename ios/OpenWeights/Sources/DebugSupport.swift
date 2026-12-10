@@ -10,6 +10,7 @@ import GRDB
 ///   -OpenWeightsDemoPlan cardio     …or a cardio-only one (rowing intervals + an easy run)
 ///   -OpenWeightsDemoPlan superset   …or one that starts with a superset
 ///   -OpenWeightsDemoRest YES        start a 75 s rest period in the open workout
+///   -OpenWeightsGuideSteps N        start guided mode and complete N steps
 extension AppModel {
     func applyDebugLaunchArguments() {
         let defaults = UserDefaults.standard
@@ -24,6 +25,15 @@ extension AppModel {
                 activeWorkout = w
                 setDone(item: 0, set: 0) // the real rest rule
             }
+        }
+        // -OpenWeightsGuideSteps N: start guided mode and complete N steps (screenshots).
+        let steps = defaults.integer(forKey: "OpenWeightsGuideSteps")
+        if steps > 0, var w = activeWorkout, w.guide == nil {
+            _ = w.startGuide(now: .now)
+            for _ in 0..<steps {
+                if w.guide?.phase == .rest || w.guide?.phase == .ready { _ = w.skipClock(now: .now) } else { _ = w.completeStep(now: .now) }
+            }
+            activeWorkout = w
         }
         if let url = connectorURL { print("OPENWEIGHTS_CONNECTOR_URL \(url.absoluteString)") }
     }

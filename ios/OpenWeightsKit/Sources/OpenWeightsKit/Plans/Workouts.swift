@@ -19,6 +19,8 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         public var timeS: Int?
         public var distanceM: Double?
         public var rpe: Double?
+        /// Passed over in guided mode: not logged, and not offered again.
+        public var skipped: Bool?
 
         public init(kind: String? = nil, targetReps: Reps? = nil, targetTimeS: Int? = nil, targetDistanceM: Double? = nil,
                     targetRpe: Double? = nil, suggestedLoad: Double? = nil) {
@@ -50,6 +52,9 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         public var lastTime: String?
         /// What the load is made of at this gym (for the plate breakdown).
         public var implement: LoadResolver.Implement?
+        /// One side at a time (the plan's per_side, or the catalog's unilateral flag): timed
+        /// sets cue "switch sides" halfway.
+        public var perSide: Bool? = nil
     }
 
     /// A cardio block: planned from a session's segments, or added during the workout.
@@ -65,6 +70,8 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         public var distance: Double?
         public var avgHr: Double?
         public var rpe: Double?
+        /// Passed over in guided mode.
+        public var skipped: Bool?
 
         public init(modality: String, indoor: Bool? = nil, plan: String? = nil, minutes: Double? = nil) {
             self.modality = modality; self.indoor = indoor; self.plan = plan; self.minutes = minutes
@@ -80,6 +87,8 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
     private var cardioItems: [CardioItem]? // optional on disk: drafts saved before cardio existed still load
     /// When the current rest period ends, if one is running.
     public var restEndsAt: Date?
+    /// Where guided mode is, if it has been started (see Guided.swift).
+    public var guide: GuideState?
 
     public init(planId: String?, name: String, gymId: String?, startedAt: Date, intent: String?, items: [Item], cardio: [CardioItem] = []) {
         self.planId = planId; self.name = name; self.gymId = gymId; self.startedAt = startedAt; self.intent = intent
@@ -318,7 +327,8 @@ public struct Workouts: Sendable {
                                    restBetweenS: grouped ? (block.rest_between_s ?? 0) : nil,
                                    roundRestS: grouped ? roundRest : nil,
                                    sets: sets, calibrate: needsHistory,
-                                   lastTime: try lastTime(chosen, measure: i.measure, units: units), implement: implement))
+                                   lastTime: try lastTime(chosen, measure: i.measure, units: units), implement: implement,
+                                   perSide: (p.per_side ?? i.ex?.unilateral) == true ? true : nil))
             }
         }
         return WorkoutDraft(planId: plan?.id, name: session.name, gymId: gym?.id, startedAt: now, intent: session.intent,

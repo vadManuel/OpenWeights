@@ -16,9 +16,10 @@ targets:
   OpenWeights:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources: [Sources, Shared]
     dependencies:
       - package: OpenWeightsKit
+      - target: OpenWeightsWidgets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.openweights.ios
@@ -43,3 +44,23 @@ targets:
             CFBundleURLSchemes: [openweights]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        # Guided mode on the lock screen and in the Dynamic Island.
+        NSSupportsLiveActivities: true
+  OpenWeightsWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.openweights.ios.widgets
+        INFOPLIST_KEY_CFBundleDisplayName: OpenWeights
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: OpenWeights
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

@@ -1,3 +1,4 @@
+import AVFoundation
 import OpenWeightsKit
 import GRDB
 import SwiftUI
@@ -423,6 +424,7 @@ struct SettingsView: View {
                 } header: { Text("Assistant") } footer: {
                     Text("Paste the connector link into Claude: Settings → Connectors → Add custom connector. It's private to you.")
                 }
+                GuidedSettingsSection()
                 Section("Units") {
                     Picker("Units", selection: Binding(get: { model.units.load == .kg }, set: { model.setUnits($0 ? .metric : .imperial) })) {
                         Text("kg · km").tag(true)
@@ -458,5 +460,82 @@ struct SettingsView: View {
     var syncTitle: String {
         guard let last = model.account?.lastSyncAt else { return "Not synced yet" }
         return "Synced \(last.formatted(.relative(presentation: .named)))"
+    }
+}
+
+
+// MARK: Guided workout settings
+
+struct GuidedSettingsSection: View {
+    @AppStorage(CueSettings.sounds) private var sounds = true
+    @AppStorage(CueSettings.voice) private var voice = false
+    @AppStorage(CueSettings.haptics) private var haptics = true
+    @AppStorage(CueSettings.speaker) private var speaker = true
+    @AppStorage(CueSettings.flash) private var flash = false
+    @AppStorage(CueSettings.voiceId) private var voiceId = ""
+
+    var body: some View {
+        Section {
+            Toggle(isOn: $sounds) { labeled("Sounds", "Go, rest, countdown pips") }
+            Toggle(isOn: $voice) { labeled("Voice", "Reads the next set aloud") }
+            if voice {
+                NavigationLink { VoicePicker() } label: {
+                    LabeledContent("Voice", value: CuePlayer.voice()?.name ?? "Default")
+                }
+                Button("Preview voice") { CuePlayer.shared.preview() }
+            }
+            Toggle(isOn: $haptics) { labeled("Haptics", "A tap with every cue") }
+            Toggle(isOn: $speaker) { labeled("Sounds on speaker", "Headphones always play them") }
+            Toggle(isOn: $flash) { labeled("Flash screen with cues", "For when you can't hear or feel them") }
+        } header: { Text("Guided workout") } footer: {
+            if voice && !CuePlayer.hasNaturalVoice {
+                Text("For a more natural voice, download an Enhanced or Premium one in Settings › Accessibility › Spoken Content › Voices.")
+            } else {
+                Text("Music keeps playing and dips under each cue.")
+            }
+        }
+    }
+
+    func labeled(_ title: String, _ sub: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            Text(sub).font(.footnote).foregroundStyle(Palette.secondary)
+        }
+    }
+}
+
+struct VoicePicker: View {
+    @AppStorage(CueSettings.voiceId) private var voiceId = ""
+
+    var body: some View {
+        let voices = CuePlayer.voices()
+        let chosen = CuePlayer.voice()?.identifier
+        List {
+            Section {
+                ForEach(voices, id: \.identifier) { v in
+                    Button {
+                        voiceId = v.identifier
+                        CuePlayer.shared.preview()
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(v.name).foregroundStyle(Palette.text)
+                                Text([quality(v), v.language].joined(separator: " · ")).font(.footnote).foregroundStyle(Palette.secondary)
+                            }
+                            Spacer()
+                            if v.identifier == chosen { Image(systemName: "checkmark").foregroundStyle(Palette.voltText) }
+                        }
+                        .frame(minHeight: 44)
+                    }
+                }
+            } footer: {
+                Text("Tap a voice to hear it. More voices: Settings › Accessibility › Spoken Content › Voices.")
+            }
+        }
+        .navigationTitle("Voice")
+    }
+
+    func quality(_ v: AVSpeechSynthesisVoice) -> String {
+        switch v.quality { case .premium: "Premium"; case .enhanced: "Enhanced"; default: "Default" }
     }
 }

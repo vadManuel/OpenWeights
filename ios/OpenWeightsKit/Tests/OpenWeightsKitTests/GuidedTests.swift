@@ -1,0 +1,181 @@
+import Foundation
+import Testing
+@testable import OpenWeightsKit
+
+struct GuidedTests {
+    let t0 = Date(timeIntervalSince1970: 1_000_000)
+    func at(_ s: Double) -> Date { t0.addingTimeInterval(s) }
+
+    func set(_ reps: Int = 5, load: Double? = 100, rpe: Double? = 8, time: Int? = nil) -> WorkoutDraft.PlannedSet {
+        .init(targetReps: time == nil ? .exact(reps) : nil, targetTimeS: time, targetRpe: rpe, suggestedLoad: load)
+    }
+
+    func item(_ name: String, group: Int, sets: Int, rest: Int? = 120, kind: String? = nil, measure: Measure = .loadReps,
+              between: Int? = nil, round: Int? = nil, time: Int? = nil, perSide: Bool? = nil) -> WorkoutDraft.Item {
+        .init(exerciseId: name, name: name, measure: measure, restS: rest, group: group, groupKind: kind,
+              restBetweenS: between, roundRestS: round, sets: (0..<sets).map { _ in set(time: time) },
+              calibrate: false, perSide: perSide)
+    }
+
+    func draft(_ items: [WorkoutDraft.Item]) -> WorkoutDraft {
+        WorkoutDraft(planId: nil, name: "Test", gymId: nil, startedAt: t0, intent: nil, items: items)
+    }
+
+    @Test func straightSetsRestCountdownAndRating() {
+        var w = draft([item("squat", group: 0, sets: 2), item("row", group: 1, sets: 1)])
+        #expect(w.startGuide(now: at(0)) == [.go(newExercise: true)])
+        #expect(w.guide?.phase == .set && w.guideStep == .set(item: 0, set: 0))
+
+        #expect(w.completeStep(now: at(30)) == [.rest(seconds: 120, roundDone: false)])
+        #expect(w.items[0].sets[0].done && w.items[0].sets[0].rpe == nil) // effort is never assumed
+        #expect(w.guide?.phase == .rest && w.guideStep == .set(item: 0, set: 1))
+        #expect(w.guide?.rate == nil) // not the last set of the exercise
+
+        #expect(w.tick(now: at(140)) == [.tenLeft])
+        #expect(w.tick(now: at(147.2)) == [.pip(3)])
+        #expect(w.tick(now: at(147.5)) == []) // once per second
+        #expect(w.tick(now: at(148.1)) == [.pip(2)])
+        #expect(w.tick(now: at(150)) == [.go(newExercise: false)])
+        #expect(w.guide?.phase == .set)
+
+        #expect(w.completeStep(now: at(200)) == [.rest(seconds: 120, roundDone: false)])
+        #expect(w.guide?.rate == [w.items[0].id]) // last squat set: ask about it
+        w.rate(.oneOrTwo)
+        #expect(w.items[0].sets[1].rpe == 8.5 && w.items[0].sets[0].rpe == nil)
+        #expect(w.currentRating == .oneOrTwo)
+
+        #expect(w.skipClock(now: at(230)) == [.go(newExercise: true)])
+        #expect(w.guideStep == .set(item: 1, set: 0))
+        #expect(w.completeStep(now: at(260)) == [.done])
+        #expect(w.guide?.phase == .done && w.doneSetCount == 3)
+    }
+
+    @Test func supersetGoesStraightToA2AndRestsAfterTheRound() {
+        var w = draft([item("a1", group: 0, sets: 2, rest: 60, kind: "superset", between: 0, round: 90),
+                       item("a2", group: 0, sets: 2, rest: 60, kind: "superset", between: 0, round: 90)])
+        #expect(w.guideSteps == [.set(item: 0, set: 0), .set(item: 1, set: 0), .set(item: 0, set: 1), .set(item: 1, set: 1)])
+        _ = w.startGuide(now: at(0))
+        #expect(w.completeStep(now: at(20)) == [.go(newExercise: true)])
+        #expect(w.guideStep == .set(item: 1, set: 0))
+        #expect(w.completeStep(now: at(40)) == [.rest(seconds: 90, roundDone: true)])
+        #expect(w.guide?.rate == nil)
+        _ = w.skipClock(now: at(50))
+        _ = w.completeStep(now: at(60))
+        #expect(w.completeStep(now: at(80)) == [.done]) // nothing after the last round
+    }
+
+    @Test func lastRoundAsksAboutTheWholeSuperset() {
+        var w = draft([item("a1", group: 0, sets: 1, kind: "superset", between: 0, round: 90),
+                       item("a2", group: 0, sets: 1, kind: "superset", between: 0, round: 90),
+                       item("curl", group: 1, sets: 1)])
+        _ = w.startGuide(now: at(0))
+        _ = w.completeStep(now: at(10))
+        #expect(w.completeStep(now: at(20)) == [.rest(seconds: 90, roundDone: true)])
+        #expect(w.guide?.rate == [w.items[0].id, w.items[1].id])
+        w.rate(.noneLeft)
+        #expect(w.items[0].sets[0].rpe == 10 && w.items[1].sets[0].rpe == 10)
+    }
+
+    @Test func timedSetGetsReadyHoldsAndCuesSwitchSides() {
+        var w = draft([item("side_plank", group: 0, sets: 2, rest: 30, measure: .time, time: 40, perSide: true)])
+        #expect(w.startGuide(now: at(0)) == [.getReady])
+        #expect(w.guide?.phase == .ready)
+        #expect(w.tick(now: at(10)) == [.go(newExercise: false)])
+        #expect(w.guide?.phase == .hold && w.guide?.endsAt == at(50))
+        #expect(w.tick(now: at(30)) == [.halfway(switchSides: true)])
+        #expect(w.stopHold(now: at(35)) == [.rest(seconds: 30, roundDone: false)])
+        #expect(w.items[0].sets[0].timeS == 25) // what was actually held
+        #expect(w.guide?.rate == nil) // no effort question for timed sets
+        // The rest leads into another get-ready, not straight into the hold.
+        #expect(w.skipClock(now: at(40)) == [.getReady])
+    }
+
+    @Test func catchesUpSilentlyAfterBeingSuspended() {
+        var w = draft([item("squat", group: 0, sets: 1, rest: 60),
+                       item("plank", group: 1, sets: 1, rest: 60, measure: .time, time: 40)])
+        _ = w.startGuide(now: at(0))
+        _ = w.completeStep(now: at(10)) // rest until 70, then ready until 80, hold until 120
+        #expect(w.tick(now: at(500)) == []) // long past: no stale cues
+        #expect(w.items[1].sets[0].done && w.items[1].sets[0].timeS == 40)
+        #expect(w.guide?.phase == .done)
+    }
+
+    @Test func pauseFreezesTheClock() {
+        var w = draft([item("squat", group: 0, sets: 2, rest: 120)])
+        _ = w.startGuide(now: at(0))
+        _ = w.completeStep(now: at(0)) // rest ends at 120
+        w.pauseGuide(now: at(20))
+        #expect(w.tick(now: at(500)) == [])
+        #expect(w.guide?.phase == .rest)
+        w.resumeGuide(now: at(500))
+        #expect(w.guide?.endsAt == at(600)) // 100 s were left
+        #expect(w.guide?.pausedSeconds == 480)
+    }
+
+    @Test func skipAndPrevious() {
+        var w = draft([item("squat", group: 0, sets: 2), item("row", group: 1, sets: 1)])
+        _ = w.startGuide(now: at(0))
+        #expect(w.skipStep(now: at(5)) == [.go(newExercise: false)])
+        #expect(w.items[0].sets[0].skipped == true && !w.items[0].sets[0].done)
+        #expect(w.guideStep == .set(item: 0, set: 1))
+        _ = w.previousStep(now: at(6))
+        #expect(w.guideStep == .set(item: 0, set: 0) && w.guide?.phase == .set)
+        // Redoing a skipped set logs it, then carries on where things were.
+        _ = w.completeStep(now: at(7))
+        #expect(w.items[0].sets[0].done)
+        #expect(w.guideStep == .set(item: 0, set: 1))
+    }
+
+    @Test func extendClockNeverGoesNegative() {
+        var w = draft([item("squat", group: 0, sets: 2, rest: 60)])
+        _ = w.startGuide(now: at(0))
+        _ = w.completeStep(now: at(0))
+        w.extendClock(by: 15, now: at(10))
+        #expect(w.guide?.endsAt == at(75) && w.guide?.total == 75)
+        w.extendClock(by: -300, now: at(10))
+        #expect(w.guide?.endsAt == at(11))
+    }
+
+    @Test func steppersMoveToTheNextMakeableLoad() {
+        let bar = LoadResolver.Implement.barbell(bar: 45, platePairs: [45, 45, 25, 10, 5, 2.5])
+        #expect(LoadResolver.nextLoad(after: 280, up: true, implement: bar) == 285)
+        #expect(LoadResolver.nextLoad(after: 280, up: false, implement: bar) == 275)
+        #expect(LoadResolver.nextLoad(after: 45, up: false, implement: bar) == 45) // empty bar is the floor
+        let dbs = LoadResolver.Implement.dumbbells([10, 15, 20, 25, 30, 35, 40, 45, 50])
+        #expect(LoadResolver.nextLoad(after: 45, up: true, implement: dbs) == 50)
+        #expect(LoadResolver.nextLoad(after: 50, up: true, implement: dbs) == 50)
+        #expect(LoadResolver.nextLoad(after: 47, up: false, implement: dbs) == 45)
+        #expect(LoadResolver.nextLoad(after: 100, up: true, implement: .stack(step: 10, max: 100)) == 100)
+    }
+
+    @Test func draftsSavedBeforeGuidedModeStillLoad() throws {
+        var w = draft([item("squat", group: 0, sets: 1)])
+        _ = w.startGuide(now: at(0))
+        let data = try JSONEncoder().encode(w)
+        #expect(try JSONDecoder().decode(WorkoutDraft.self, from: data) == w)
+        // Strip the new keys, as an older build would have written it.
+        var json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        json["guide"] = nil
+        var items = try #require(json["items"] as? [[String: Any]])
+        items[0]["perSide"] = nil
+        json["items"] = items
+        let old = try JSONSerialization.data(withJSONObject: json)
+        let decoded = try JSONDecoder().decode(WorkoutDraft.self, from: old)
+        #expect(decoded.guide == nil && decoded.items.count == 1)
+    }
+}
+
+extension GuidedTests {
+    @Test func resyncsAfterChangesInTheList() {
+        var w = draft([item("squat", group: 0, sets: 2)])
+        _ = w.startGuide(now: at(0))
+        w.items[0].sets[0].done = true // ticked in the list
+        #expect(w.resyncGuide(now: at(1)) == [.go(newExercise: true)])
+        #expect(w.guideStep == .set(item: 0, set: 1))
+        w.items[0].sets[1].done = true
+        #expect(w.resyncGuide(now: at(2)) == [.done])
+        w.items.append(item("row", group: 1, sets: 1)) // added after the end
+        #expect(w.resyncGuide(now: at(3)) == [.go(newExercise: true)])
+        #expect(w.guideStep == .set(item: 1, set: 0))
+    }
+}

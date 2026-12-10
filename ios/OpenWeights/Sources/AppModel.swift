@@ -2,6 +2,7 @@ import OpenWeightsKit
 import Foundation
 import GRDB
 import Observation
+import SwiftUI
 import UserNotifications
 
 /// App state and actions. The database is the source of truth; this holds what the
@@ -33,6 +34,12 @@ final class AppModel {
     /// Length of the current rest period, for the timer ring. Not saved: after a relaunch
     /// the ring starts full from what's left.
     var restTotal: Double?
+    /// The workout shows every set as a list instead of one step at a time.
+    var showingList = false
+    /// Taps on guided controls are ignored until then, after the screen changed by itself.
+    var guideGuardUntil = Date.distantPast
+    /// A full-screen flash for a cue (accessibility setting).
+    var flash: Color?
 
     var onboarded: Bool { gymSettings != nil }
 
@@ -45,6 +52,8 @@ final class AppModel {
         sync = SyncEngine(db: db, builder: SnapshotBuilder(appVersion: version))
         reload()
         activeWorkout = try? db.setting(.activeWorkout, as: WorkoutDraft.self)
+        // Lock-screen buttons run here, in the app's process.
+        GuideActionHandler.handle = { [weak self] in self?.handleGuideAction($0) }
     }
 
     static func live() throws -> AppModel {
@@ -163,16 +172,23 @@ final class AppModel {
         do {
             var draft = try workouts.draft(plan: nil, session: entry.session, gym: gym)
             draft.planId = Programs.sessionPlanId(program: program.id, entry: entry.id)
+            showingList = false
             activeWorkout = draft
         } catch { message = "Couldn't start: \(error.localizedDescription)" }
     }
 
     func start(plan: PlanRecord, session: SessionPlan, gym: Gym?) {
-        do { activeWorkout = try workouts.draft(plan: plan, session: session, gym: gym) }
+        do {
+            showingList = false
+            activeWorkout = try workouts.draft(plan: plan, session: session, gym: gym)
+        }
         catch { message = "Couldn't start: \(error.localizedDescription)" }
     }
 
-    func startEmpty(gym: Gym?) { activeWorkout = workouts.emptyDraft(gym: gym) }
+    func startEmpty(gym: Gym?) {
+        showingList = true // nothing to guide through yet
+        activeWorkout = workouts.emptyDraft(gym: gym)
+    }
 
     func addExercise(_ id: String) {
         guard var w = activeWorkout,
@@ -236,6 +252,7 @@ final class AppModel {
         do {
             if w.doneCount > 0 { try workouts.finish(w, sessionRpe: rpe) }
             endRest()
+            endGuide()
             activeWorkout = nil
             reload()
             Task { await syncNow() }
@@ -246,7 +263,14 @@ final class AppModel {
 
     func discardWorkout() {
         endRest()
+        endGuide()
         activeWorkout = nil
+    }
+
+    func endGuide() {
+        clearGuideNotification()
+        GuideActivity.end()
+        UIApplication.shared.isIdleTimerDisabled = false
     }
 
     private func persistWorkout() {

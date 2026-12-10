@@ -14,6 +14,18 @@ struct WorkoutView: View {
     var body: some View {
         NavigationStack {
             if let workout = model.activeWorkout {
+                if !model.showingList && !workout.guideSteps.isEmpty {
+                    GuidedView { finishing = true }
+                        .toolbar(.hidden, for: .navigationBar)
+                        .sheet(isPresented: $finishing) { FinishSheet(workout: workout) }
+                } else {
+                    list(workout)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder func list(_ workout: WorkoutDraft) -> some View {
                 let groups = workout.displayGroups
                 let current = workout.currentSet
                 ScrollView {
@@ -51,7 +63,15 @@ struct WorkoutView: View {
                 .screenBackground()
                 .safeAreaInset(edge: .top, spacing: 0) { ProgressHeader(done: workout.doneSetCount, total: workout.plannedSetCount) }
                 .safeAreaInset(edge: .bottom) {
-                    if let ends = workout.restEndsAt { RestTimerBar(endsAt: ends, next: current.flatMap { workout.describe($0) }) }
+                    if let ends = workout.restEndsAt {
+                        RestTimerBar(endsAt: ends, next: current.flatMap { workout.describe($0) })
+                    } else if !workout.guideSteps.isEmpty {
+                        Button { model.endRest(); model.enterGuide() } label: {
+                            Label(workout.guide == nil ? "Guide me through it" : "Back to guided", systemImage: "play.fill")
+                        }
+                        .buttonStyle(PrimaryButtonStyle(height: 56))
+                        .padding(.horizontal, 16).padding(.bottom, 4)
+                    }
                 }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -81,8 +101,6 @@ struct WorkoutView: View {
                 } message: { Text("Nothing from it is saved.") }
                 .sheet(isPresented: $adding) { ExercisePicker(gymId: workout.gymId) { model.addExercise($0); adding = false } }
                 .sheet(isPresented: $finishing) { FinishSheet(workout: workout) }
-            }
-        }
     }
 
     /// Supersets and circuits are lettered A, B, C… in order.

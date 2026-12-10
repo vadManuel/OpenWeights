@@ -1,0 +1,80 @@
+import ActivityKit
+import Foundation
+import OpenWeightsKit
+
+/// Keeps the lock screen / Dynamic Island in step with guided mode.
+@MainActor
+enum GuideActivity {
+    static func update(_ w: WorkoutDraft, units: Units) {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled, w.guide != nil else { return }
+        let content = ActivityContent(state: state(w), staleDate: nil)
+        if Activity<GuideActivityAttributes>.activities.isEmpty {
+            _ = try? Activity.request(attributes: GuideActivityAttributes(workoutName: w.name, startedAt: w.startedAt),
+                                      content: content, pushType: nil)
+        } else {
+            Task { for a in Activity<GuideActivityAttributes>.activities { await a.update(content) } }
+        }
+    }
+
+    static func end() {
+        Task { for a in Activity<GuideActivityAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) } }
+    }
+
+    static func state(_ w: WorkoutDraft) -> GuideActivityAttributes.ContentState {
+        let g = w.guide
+        let (n, total) = w.exercisePosition(of: w.guideStep)
+        let progress = "Exercise \(n) of \(total)"
+        let clockStart = g?.endsAt.flatMap { end in g?.total.map { end.addingTimeInterval(-$0) } }
+        var s = GuideActivityAttributes.ContentState(phase: .set, title: w.name, detail: "", hero: nil,
+                                                     clockStart: clockStart, clockEnd: g?.endsAt, pausedLeft: g?.pausedLeft, progress: progress)
+        switch (g?.phase, w.guideStep) {
+        case let (.set?, .set(i, j)?):
+            s.phase = .set
+            s.title = w.items[i].name
+            s.detail = w.setLabel(item: i, set: j).capitalized
+            s.hero = w.hero(item: i, set: j).main
+        case (.rest?, _):
+            s.phase = .rest
+            s.title = "Rest"
+            s.detail = w.nextLine(units: .metric).map { "Next: \($0)" } ?? "Then you're done"
+        case let (.ready?, .set(i, _)?):
+            s.phase = .ready
+            s.title = w.items[i].name
+            s.detail = "Get ready"
+        case let (.hold?, .set(i, j)?):
+            s.phase = .hold
+            s.title = w.items[i].name
+            s.detail = "Hold · " + w.setLabel(item: i, set: j).capitalized
+        case let (.cardio?, .cardio(k)?):
+            s.phase = .cardio
+            s.title = CardioSection.label(w.cardio[k].modality)
+            s.detail = w.cardio[k].plan ?? "Cardio"
+        default:
+            s.phase = .done
+            s.title = "Workout done"
+            s.detail = "Open OpenWeights to save it"
+            s.progress = "All done"
+        }
+        if g?.isPaused == true {
+            s.phase = .paused
+            s.detail = "Paused · " + s.detail
+        }
+        return s
+    }
+}
+
+extension AppModel {
+    /// A button on the lock screen or in the Dynamic Island.
+    func handleGuideAction(_ action: GuideAction) {
+        guideTick() // catch up first: the card may be older than the workout
+        switch action {
+        case .setDone: guide { w, now in w.guide?.phase == .set || w.guide?.phase == .cardio ? w.completeStep(now: now) : [] }
+        case .skipRest, .startNow: guide { w, now in w.skipClock(now: now) }
+        case .plus15: guide { w, now in w.extendClock(by: 15, now: now); return [] }
+        case .pause: guide { w, now in w.pauseGuide(now: now); return [] }
+        case .resume: guide { w, now in w.resumeGuide(now: now); return [] }
+        case .stopHold: guide { w, now in w.stopHold(now: now) }
+        }
+        if let w = activeWorkout { GuideActivity.update(w, units: units) }
+    }
+}

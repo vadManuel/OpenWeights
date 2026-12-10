@@ -47,17 +47,6 @@ extension WorkoutDraft.Item {
     }
 }
 
-extension WorkoutDraft.PlannedSet {
-    /// Ticking a set with blank fields logs what was planned rather than nothing.
-    mutating func fillFromTarget() {
-        if load == nil { load = suggestedLoad }
-        if reps == nil { reps = targetReps?.low }
-        if timeS == nil { timeS = targetTimeS }
-        if distanceM == nil { distanceM = targetDistanceM }
-        if rpe == nil { rpe = targetRpe }
-    }
-}
-
 extension AppModel {
     func binding(item i: Int, set j: Int) -> Binding<WorkoutDraft.PlannedSet> {
         Binding(get: { self.activeWorkout?.items[safe: i]?.sets[safe: j] ?? .init() },

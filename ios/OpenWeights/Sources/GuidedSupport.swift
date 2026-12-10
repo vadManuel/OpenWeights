@@ -1,0 +1,208 @@
+import Foundation
+import OpenWeightsKit
+import SwiftUI
+import UserNotifications
+
+/// Guided mode, app side: applies changes to the draft and turns what happened into cues,
+/// notifications and the Live Activity.
+extension AppModel {
+    /// Applies a guide change. `automatic` changes (the clock running out) briefly guard
+    /// the buttons so a tap meant for the old screen doesn't land on the new one.
+    func guide(automatic: Bool = false, _ change: (inout WorkoutDraft, Date) -> [GuideEvent]) {
+        guard var w = activeWorkout else { return }
+        let now = Date.now
+        let before = w.guide
+        let events = change(&w, now)
+        if w != activeWorkout { activeWorkout = w }
+        if automatic, w.guide?.phase != before?.phase || w.guide?.current != before?.current {
+            guideGuardUntil = now.addingTimeInterval(0.8)
+        }
+        for e in events { cue(e, in: w) }
+        if w.guide?.endsAt != before?.endsAt || w.guide?.phase != before?.phase || w.guide?.isPaused != before?.isPaused
+            || w.guide?.current != before?.current {
+            scheduleGuideNotification(w)
+            GuideActivity.update(w, units: units)
+        }
+    }
+
+    func guideTick() { guide(automatic: true) { w, now in w.tick(now: now) } }
+
+    var guideGuarded: Bool { Date.now < guideGuardUntil }
+
+    /// Starts guided mode on the open workout, or picks up where it was.
+    func enterGuide() {
+        showingList = false
+        guide { w, now in
+            if w.guide == nil { return w.startGuide(now: now) }
+            return w.resyncGuide(now: now)
+        }
+    }
+
+    // MARK: Cues
+
+    func cue(_ event: GuideEvent, in w: WorkoutDraft) {
+        let player = CuePlayer.shared
+        switch event {
+        case .go(let newExercise):
+            player.play(.go, say: w.spokenStep(newExercise: newExercise, units: units))
+            flashCue(Palette.volt)
+        case let .rest(seconds, roundDone):
+            let rest = Self.spoken(seconds: seconds)
+            player.play(.rest, say: roundDone ? "Round done. Rest, \(rest)." : "Rest, \(rest).")
+            flashCue(Palette.secondary)
+        case .getReady:
+            var text: String?
+            if case let .set(i, j)? = w.guideStep {
+                let secs = w.items[i].sets[j].targetTimeS ?? w.items[i].sets[j].timeS ?? 30
+                text = "\(w.items[i].name), \(Self.spoken(seconds: secs)). Get ready."
+            }
+            player.play(.rest, say: text)
+        case .tenLeft: player.play(.tenLeft)
+        case .pip: player.play(.pip)
+        case .halfway(let sides): player.play(.switchSides, say: sides ? "Switch sides." : "Halfway.")
+        case .done:
+            player.play(.done, say: "Workout done.")
+            flashCue(Palette.volt)
+        }
+    }
+
+    private func flashCue(_ color: Color) {
+        guard UserDefaults.standard.bool(forKey: CueSettings.flash) else { return }
+        flash = color
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            self.flash = nil
+        }
+    }
+
+    /// "90 seconds", "2 minutes", "2 minutes 30".
+    static func spoken(seconds s: Int) -> String {
+        if s < 60 { return "\(s) seconds" }
+        let m = s / 60, r = s % 60
+        let min = m == 1 ? "1 minute" : "\(m) minutes"
+        return r == 0 ? min : "\(min) \(r)"
+    }
+
+    // MARK: Locked phone
+
+    /// When the clock runs out with the app in the background, a notification carries the cue.
+    func scheduleGuideNotification(_ w: WorkoutDraft) {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: ["guide"])
+        guard let g = w.guide, !g.isPaused, let end = g.endsAt, end.timeIntervalSinceNow > 1 else { return }
+        let content = UNMutableNotificationContent()
+        content.sound = .default
+        content.interruptionLevel = .timeSensitive
+        switch g.phase {
+        case .rest:
+            content.title = "Rest's up"
+            content.body = w.nextLine(units: units).map { "Next: \($0)" } ?? "Time for your next set."
+        case .ready:
+            content.title = "Go"
+            content.body = w.guideStep.flatMap { if case let .set(i, _) = $0 { w.items[i].name } else { nil } } ?? "Start the hold."
+        case .hold:
+            content.title = "Time"
+            content.body = "Set done. Open OpenWeights for what's next."
+        default: return
+        }
+        let interval = end.timeIntervalSinceNow
+        Task {
+            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+            try? await center.add(UNNotificationRequest(identifier: "guide", content: content,
+                                                        trigger: UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)))
+        }
+    }
+
+    func clearGuideNotification() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["guide"])
+    }
+}
+
+// MARK: Words for steps
+
+extension WorkoutDraft {
+    /// Which exercise (1-based) a step belongs to, counting a superset as one, and how many.
+    func exercisePosition(of step: GuideStep?) -> (Int, Int) {
+        let groups = displayGroups
+        let total = groups.count + cardio.count
+        switch step {
+        case let .set(i, _)?: return ((groups.firstIndex { $0.contains(i) } ?? 0) + 1, total)
+        case let .cardio(k)?: return (groups.count + k + 1, total)
+        case nil: return (total, total)
+        }
+    }
+
+    /// "SET 2 OF 4", "SET 4 OF 4 · LAST SET", "SUPERSET A · ROUND 2 OF 3".
+    func setLabel(item i: Int, set j: Int) -> String {
+        let groups = displayGroups
+        if let run = groups.first(where: { $0.contains(i) }), run.count > 1 {
+            let letter = WorkoutView.letter(for: run, in: groups)
+            let rounds = run.map { items[$0].sets.count }.max() ?? 0
+            let kind = items[i].groupKind == "circuit" ? "CIRCUIT" : "SUPERSET"
+            return "\(kind) \(letter) · ROUND \(j + 1) OF \(rounds)"
+        }
+        let n = items[i].sets.count
+        let kind = items[i].sets[j].kind.flatMap { $0 == "working" ? nil : $0.uppercased() }
+        return ["SET \(j + 1) OF \(n)", kind, j == n - 1 && n > 1 ? "LAST SET" : nil].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// "280 × 5", "+20 × 8", "12 reps", "0:45", "100 · 40 m".
+    func hero(item i: Int, set j: Int) -> (main: String, unit: String?) {
+        let s = items[i].sets[j]
+        let load = s.load.map { TrainingMath.number($0) }
+        switch items[i].measure {
+        case .loadReps: return ("\(load ?? "–") × \(s.reps.map(String.init) ?? "–")", nil)
+        case .bodyweight:
+            if let l = s.load, l != 0 { return ("\(l > 0 ? "+" : "")\(TrainingMath.number(l)) × \(s.reps.map(String.init) ?? "–")", nil) }
+            return ("\(s.reps.map(String.init) ?? "–")", "reps")
+        case .reps: return ("\(s.reps.map(String.init) ?? "–")", "reps")
+        case .time: return (Duration.seconds(s.timeS ?? s.targetTimeS ?? 0).formatted(.time(pattern: .minuteSecond)), nil)
+        case .loadDistance: return ("\(load ?? "–") · \(TrainingMath.number(s.distanceM ?? 0)) m", nil)
+        }
+    }
+
+    /// The next step in words, for rest screens and notifications: "Back Squat · 280 × 5".
+    func nextLine(units: Units) -> String? {
+        switch guideStep {
+        case let .set(i, j)?: return "\(items[i].name) · \(hero(item: i, set: j).main)"
+        case let .cardio(k)?: return CardioSection.label(cardio[k].modality)
+        case nil: return nil
+        }
+    }
+
+    /// What the voice says when a step starts.
+    func spokenStep(newExercise: Bool, units: Units) -> String? {
+        let unit = units.load == .kg ? "kilos" : "pounds"
+        switch guideStep {
+        case let .set(i, j)?:
+            let s = items[i].sets[j]
+            var parts: [String] = []
+            let grouped = items[i].groupKind != nil
+            parts.append(newExercise || grouped ? (grouped ? items[i].name : "Next: \(items[i].name)") : "Set \(j + 1) of \(items[i].sets.count)")
+            switch items[i].measure {
+            case .loadReps, .loadDistance:
+                if let l = s.load { parts.append("\(TrainingMath.number(l)) \(unit)") }
+                if let r = s.reps { parts.append("\(r) reps") }
+            case .bodyweight, .reps:
+                if let r = s.reps { parts.append("\(r) reps") }
+            case .time:
+                return nil // the get-ready said it
+            }
+            return parts.joined(separator: ". ") + "."
+        case let .cardio(k)?:
+            return "\(CardioSection.label(cardio[k].modality))." + (cardio[k].plan.map { " \($0)" } ?? "")
+        case nil:
+            return nil
+        }
+    }
+
+    /// The rest that follows a set, in words: "Then 2:00 rest".
+    func restAfterLine(item i: Int, set j: Int) -> String? {
+        let run = displayGroups.first { $0.contains(i) } ?? [i]
+        let lastInRound = run.last { j < items[$0].sets.count } == i
+        let rest = run.count > 1 ? (lastInRound ? items[i].roundRestS ?? items[i].restS : items[i].restBetweenS) : items[i].restS
+        guard let rest, rest > 0 else { return run.count > 1 ? "Then straight to the next exercise" : nil }
+        let clock = Duration.seconds(rest).formatted(.time(pattern: .minuteSecond))
+        return run.count > 1 && lastInRound ? "Then \(clock) rest: end of round \(j + 1)" : "Then \(clock) rest"
+    }
+}
