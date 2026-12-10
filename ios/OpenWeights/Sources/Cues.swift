@@ -43,6 +43,10 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
 
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
+    /// Plays silence while the app is in the background so iOS keeps it running and the
+    /// real cues can play on time. Only while guided mode runs with sound or voice on.
+    private let silence = AVAudioPlayerNode()
+    private(set) var keepingAlive = false
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
     private var buffers: [Tone: AVAudioPCMBuffer] = [:]
     private let synth = AVSpeechSynthesizer()
@@ -60,6 +64,17 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
         synth.delegate = self
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: format)
+        engine.attach(silence)
+        engine.connect(silence, to: engine.mainMixerNode, format: format)
+        NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { _ in
+            // A route change stops the engine; start it again if the background needs it.
+            Task { @MainActor in
+                let p = CuePlayer.shared
+                guard p.keepingAlive else { return }
+                p.keepingAlive = false
+                p.keepAlive(true)
+            }
+        }
         for tone in Tone.allCases { buffers[tone] = render(tone) }
         NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { note in
             // Headphones pulled out mid-sentence: stop talking rather than switch to the speaker.
@@ -98,6 +113,25 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
                     self.say(text)
                 }
             }
+        }
+    }
+
+    func keepAlive(_ on: Bool) {
+        guard on != keepingAlive else { return }
+        keepingAlive = on
+        if on {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try? session.setActive(true)
+            if !engine.isRunning { try? engine.start() }
+            if let quiet = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100) {
+                quiet.frameLength = 44_100 // zeros
+                silence.scheduleBuffer(quiet, at: nil, options: .loops)
+                silence.play()
+            }
+        } else {
+            silence.stop()
+            release(after: 0.2)
         }
     }
 
@@ -147,9 +181,14 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
         }
     }
 
-    /// Music keeps playing and dips under the cue.
+    /// Music keeps playing and dips under the cue. In the background, where the session
+    /// stays open, it plays over the music instead (dipping needs the session to close).
     private func activate() {
         releaseTask?.cancel()
+        if keepingAlive {
+            if !engine.isRunning { try? engine.start() }
+            return
+        }
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers, .duckOthers])
         try? session.setActive(true)
@@ -160,7 +199,7 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
         releaseTask?.cancel()
         releaseTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(seconds))
-            guard !Task.isCancelled, !self.speaking else { return }
+            guard !Task.isCancelled, !self.speaking, !self.keepingAlive else { return }
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
     }

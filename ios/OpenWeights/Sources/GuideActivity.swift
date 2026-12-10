@@ -45,6 +45,17 @@ enum GuideActivity {
             s.phase = .hold
             s.title = w.items[i].name
             s.detail = "Hold · " + w.setLabel(item: i, set: j).capitalized
+        case let (.ready?, .cardio(k)?):
+            s.phase = .ready
+            s.title = CardioSection.label(w.cardio[k].modality)
+            s.detail = "Get ready · \(w.cardio[k].intervals?.count ?? 0) intervals"
+        case let (.interval?, .cardio(k)?):
+            let list = w.cardio[k].intervals ?? []
+            let n = g?.interval ?? 0
+            s.phase = .interval
+            s.title = CardioSection.label(w.cardio[k].modality) + " · " + (list[safe: n]?.label ?? "")
+            s.detail = (["Interval \(n + 1) of \(list.count)", list[safe: n]?.targetText].compactMap { $0 }).joined(separator: " · ")
+            if let next = list[safe: n + 1] { s.detail += " · next: \(next.label.lowercased())" }
         case let (.cardio?, .cardio(k)?):
             s.phase = .cardio
             s.title = CardioSection.label(w.cardio[k].modality)

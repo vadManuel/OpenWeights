@@ -430,7 +430,7 @@ public struct SnapshotBuilder: Sendable {
     // MARK: helpers
 
     static func minutes(_ s: LoggedSession) -> Double {
-        if let end = s.session.endedAt { return max(1, end.timeIntervalSince(s.session.startedAt) / 60) }
+        if let active = s.session.activeSeconds { return max(1, active / 60) }
         let cardio = s.cardio.reduce(0) { $0 + Double($1.durationS) } / 60
         if cardio > 0 && s.exercises.isEmpty { return cardio }
         let sets = s.exercises.reduce(0) { $0 + $1.sets.count }

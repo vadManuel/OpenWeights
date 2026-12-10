@@ -22,7 +22,10 @@ struct OpenWeightsApp: App {
                         model.applyDebugLaunchArguments()
                     }
                     #endif
-                    .onChange(of: phase) { _, p in if p == .active { Task { await model.syncNow() } } }
+                    .onChange(of: phase) { _, p in
+                        model.sceneChanged(p)
+                        if p == .active { Task { await model.syncNow() } }
+                    }
             } else {
                 ContentUnavailableView("OpenWeights couldn't open its database", systemImage: "exclamationmark.triangle")
             }

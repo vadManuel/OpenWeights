@@ -72,6 +72,8 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         public var rpe: Double?
         /// Passed over in guided mode.
         public var skipped: Bool?
+        /// The plan's segments, for guided intervals.
+        public var segments: [Segment]?
 
         public init(modality: String, indoor: Bool? = nil, plan: String? = nil, minutes: Double? = nil) {
             self.modality = modality; self.indoor = indoor; self.plan = plan; self.minutes = minutes
@@ -284,9 +286,11 @@ public struct Workouts: Sendable {
         for (g, block) in session.blocks.enumerated() {
             if block.type == "cardio", let modality = block.modality {
                 let segments = block.segments ?? []
-                cardio.append(.init(modality: modality, indoor: block.indoor,
+                var item = WorkoutDraft.CardioItem(modality: modality, indoor: block.indoor,
                                     plan: segments.isEmpty ? nil : CardioPlanText.describe(segments, unit: CardioUnits.unit(modality, units)?.label),
-                                    minutes: CardioPlanText.seconds(segments).map { Double($0) / 60 }))
+                                    minutes: CardioPlanText.seconds(segments).map { Double($0) / 60 })
+                item.segments = segments.isEmpty ? nil : segments
+                cardio.append(item)
                 continue
             }
             for p in block.exercises ?? [] {
@@ -357,7 +361,8 @@ public struct Workouts: Sendable {
         let cal = LocalCalendar(timeZone: timeZone)
         return try db.writer.write { db in
             let session = WorkoutSession(startedAt: draft.startedAt, endedAt: endedAt, localDate: cal.day(draft.startedAt),
-                                         name: draft.name, gymId: draft.gymId, planId: draft.planId, sessionRpe: sessionRpe, notes: notes)
+                                         name: draft.name, gymId: draft.gymId, planId: draft.planId, sessionRpe: sessionRpe, notes: notes,
+                                         pausedS: draft.pausedSeconds(at: endedAt).map { Int($0.rounded()) })
             try session.insert(db)
             var position = 0
             for item in draft.items where item.sets.contains(where: \.done) {

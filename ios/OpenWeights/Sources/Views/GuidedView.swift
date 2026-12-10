@@ -20,6 +20,7 @@ struct GuidedView: View {
                     case let (.set, .set(i, j)?): SetStepView(item: i, set: j)
                     case (.rest, _): RestStepView()
                     case let (.ready, .set(i, j)?), let (.hold, .set(i, j)?): ClockStepView(item: i, set: j)
+                    case let (.ready, .cardio(k)?), let (.interval, .cardio(k)?): IntervalStepView(index: k)
                     case let (.cardio, .cardio(k)?): CardioStepView(index: k)
                     default: GuideDoneView(finish: finish)
                     }
@@ -45,21 +46,9 @@ struct GuidedView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: model.activeWorkout?.guide?.isPaused)
-        .task {
-            model.enterGuide()
-            while !Task.isCancelled {
-                model.guideTick()
-                try? await Task.sleep(for: .milliseconds(250))
-            }
-        }
+        .task { model.enterGuide() }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
-            // A phone call pauses the workout; it never resumes by itself.
-            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-                  AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
-            model.guide { w, now in w.pauseGuide(now: now); return [] }
-        }
         .confirmationDialog("Finish now?", isPresented: $confirmEnd, titleVisibility: .visible) {
             let done = model.activeWorkout?.doneSetCount ?? 0
             Button(done > 0 ? "Finish and save \(done) \(done == 1 ? "set" : "sets")" : "Finish") { finish() }
@@ -622,7 +611,8 @@ struct CardioStepView: View {
                         .font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
                     if let plan = c.plan { Text(plan).font(.headline).foregroundStyle(Palette.text.opacity(0.85)) }
                 }
-                Text("Do it, then log what you did.").font(.subheadline).foregroundStyle(Palette.secondary)
+                Text(c.intervals == nil ? "Do it, then log what you did." : "Intervals done. Check the numbers and log it.")
+                    .font(.subheadline).foregroundStyle(Palette.secondary)
                 HStack(spacing: 8) {
                     NumberWell(unit: "min", value: binding.minutes, height: height)
                     if let unit { NumberWell(unit: unit.label, value: binding.distance, height: height) }
@@ -662,5 +652,110 @@ struct GuideDoneView: View {
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary).frame(minHeight: 44)
             }
         }
+    }
+}
+
+// MARK: Cardio intervals
+
+/// Get ready, then each interval on its own clock: push or ease off, with the target.
+struct IntervalStepView: View {
+    @Environment(AppModel.self) private var model
+    let index: Int
+
+    var body: some View {
+        if let w = model.activeWorkout, let g = w.guide, let c = w.cardio[safe: index], let list = c.intervals {
+            let ready = g.phase == .ready
+            let n = g.interval ?? 0
+            let now = list[safe: n]
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(ready ? "GET READY · \(list.count) INTERVALS" : "INTERVAL \(n + 1) OF \(list.count)")
+                        .font(.footnote.weight(.bold)).tracking(0.8).foregroundStyle(Palette.voltText)
+                    Label(CardioSection.label(c.modality), systemImage: CardioSection.symbol(c.modality))
+                        .font(.title2.weight(.heavy)).foregroundStyle(Palette.text)
+                    if !ready, let now {
+                        Text([now.label, now.targetText].compactMap { $0 }.joined(separator: " · "))
+                            .font(.largeTitle.weight(.heavy)).foregroundStyle(now.kind == "work" ? Palette.voltText : Palette.text)
+                    } else if let first = list.first {
+                        Text("First: " + [first.label, first.targetText].compactMap { $0 }.joined(separator: " · "))
+                            .font(.headline).foregroundStyle(Palette.secondary)
+                    }
+                }
+                ClockRing(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft, size: 240,
+                          tint: ready ? Palette.text : (now?.kind == "work" ? Palette.volt : Palette.secondary),
+                          label: ready ? "STARTS IN" : nil, secondsOnly: ready)
+                    .frame(maxWidth: .infinity)
+                IntervalStrip(intervals: list, current: ready ? -1 : n)
+                if !ready, let next = list[safe: n + 1] {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Eyebrow("Next")
+                            Text([next.label, Duration.seconds(next.seconds).formatted(.time(pattern: .minuteSecond)), next.targetText]
+                                .compactMap { $0 }.joined(separator: " · "))
+                                .font(.headline).foregroundStyle(Palette.text)
+                        }
+                        Spacer()
+                    }
+                    .padding(14)
+                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+                Spacer(minLength: 8)
+                if ready {
+                    HStack(spacing: 10) {
+                        Button("+10 s") { model.guide { w, now in w.extendClock(by: 10, now: now); return [] } }
+                            .buttonStyle(SecondaryButtonStyle(height: 60))
+                        Button("Start now") {
+                            guard !model.guideGuarded else { return }
+                            model.guide { w, now in w.skipClock(now: now) }
+                        }
+                        .buttonStyle(PrimaryButtonStyle(height: 60))
+                    }
+                } else {
+                    HStack(spacing: 10) {
+                        Menu {
+                            Button(role: .destructive) { model.guide { w, now in w.endIntervals(now: now) } } label: {
+                                Label("End intervals now", systemImage: "stop.fill")
+                            }
+                        } label: {
+                            Text("End…").font(.body.weight(.semibold)).foregroundStyle(Palette.text)
+                                .frame(maxWidth: .infinity, minHeight: 56)
+                                .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.stroke) }
+                        }
+                        Button("Next interval") {
+                            guard !model.guideGuarded else { return }
+                            model.guide { w, now in w.skipClock(now: now) }
+                        }
+                        .buttonStyle(SecondaryButtonStyle(height: 56))
+                    }
+                }
+                StepFooter()
+            }
+        }
+    }
+}
+
+/// Every interval as a block, width by time, bright for the hard ones.
+struct IntervalStrip: View {
+    let intervals: [CardioInterval]
+    let current: Int
+
+    var body: some View {
+        GeometryReader { geo in
+            let total = Double(intervals.reduce(0) { $0 + $1.seconds })
+            let gaps = CGFloat(max(0, intervals.count - 1)) * 3
+            HStack(spacing: 3) {
+                ForEach(Array(intervals.enumerated()), id: \.offset) { k, it in
+                    let w = max(4, (geo.size.width - gaps) * CGFloat(Double(it.seconds) / max(total, 1)))
+                    RoundedRectangle(cornerRadius: 5)
+                        .fill(k < current ? Palette.volt.opacity(0.45) : it.kind == "work" ? Palette.volt : Palette.well)
+                        .overlay { if k == current { RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.text, lineWidth: 2) } }
+                        .frame(width: w, height: it.kind == "work" ? 28 : 18)
+                        .frame(height: 28, alignment: .bottom)
+                }
+            }
+        }
+        .frame(height: 28)
+        .accessibilityElement()
+        .accessibilityLabel("Interval \(max(1, current + 1)) of \(intervals.count)")
     }
 }

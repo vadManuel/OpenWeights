@@ -19,6 +19,9 @@ Where things stand and what's next. Update this as items land.
   after a 10-second get-ready, hold to stop early), six cues plus optional voice and
   haptics (each switchable), "how many more could you have done?" after an exercise's last
   set, pause, skip, previous, Live Activity on the lock screen and Dynamic Island
+- Guided cardio intervals (timed segments, push = Go, ease off = Rest, then log), cues and
+  voice with the phone locked (background audio while guided with sound on), paused time
+  left out of session duration (`session.paused_s`)
 - Two live passes with Claude (results in [server/README.md](../server/README.md#evals-deferred))
 - Licenses (AGPL server, MPL app, CC0 catalog), README with self-hosting guide
 
@@ -37,11 +40,7 @@ Where things stand and what's next. Update this as items land.
   (snapshot fields already exist)
 - Progress charts: e1RM trends, weekly volume per muscle
 - Swap an exercise mid-workout
-- Guided cardio intervals: plans carry segments, but the draft keeps only their text;
-  store them as data and step through each interval (push = Go, ease off = Rest)
-- Guided cues while the phone is locked rely on notifications; background audio (cues
-  and voice with the screen off) is a possible next step
-- Session duration still counts paused time
+- Guided intervals for distance-only segments (needs live distance, e.g. from a watch)
 - Climbing as a cardio modality (today it's "other", which shows a meaningless distance field)
 - Ask for notification permission during onboarding instead of at the first rest timer
 - Onboarding: birth year, sex, height (optional; used for heart-rate zones and norms)

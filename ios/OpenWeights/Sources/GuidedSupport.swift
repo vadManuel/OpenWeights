@@ -29,9 +29,42 @@ extension AppModel {
 
     var guideGuarded: Bool { Date.now < guideGuardUntil }
 
+    /// Ticks the guided clock four times a second for as long as guided mode runs. In the
+    /// background it keeps going only while the cue player holds audio open.
+    func startGuideTicker() {
+        guard guideTicker == nil else { return }
+        guideTicker = Task { @MainActor [weak self] in
+            while !Task.isCancelled, let self, self.activeWorkout?.guide != nil {
+                self.guideTick()
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            self?.guideTicker = nil
+        }
+    }
+
+    /// Locked or in the background: keep cues playing if there's anyone to hear them.
+    func sceneChanged(_ phase: ScenePhase) {
+        guard let w = activeWorkout, let g = w.guide, g.phase != .done else {
+            CuePlayer.shared.keepAlive(false)
+            return
+        }
+        let player = CuePlayer.shared
+        switch phase {
+        case .background:
+            player.keepAlive((player.soundsOn || player.voiceOn) && player.canPlayAudio)
+            scheduleGuideNotification(w) // silent if the app will cue it itself
+        case .active:
+            player.keepAlive(false)
+            startGuideTicker()
+            guideTick()
+        default: break
+        }
+    }
+
     /// Starts guided mode on the open workout, or picks up where it was.
     func enterGuide() {
         showingList = false
+        startGuideTicker()
         guide { w, now in
             if w.guide == nil { return w.startGuide(now: now) }
             return w.resyncGuide(now: now)
@@ -60,9 +93,19 @@ extension AppModel {
         case .tenLeft: player.play(.tenLeft)
         case .pip: player.play(.pip)
         case .halfway(let sides): player.play(.switchSides, say: sides ? "Switch sides." : "Halfway.")
+        case let .interval(index, push):
+            var text: String?
+            if case let .cardio(k)? = w.guideStep, let it = w.cardio[k].intervals?[safe: index] {
+                text = [it.label, it.targetText, Self.spoken(seconds: it.seconds)].compactMap { $0 }.joined(separator: ". ") + "."
+            }
+            player.play(push ? .go : .rest, say: text)
+            flashCue(push ? Palette.volt : Palette.secondary)
+        case .intervalsDone:
+            player.play(.rest, say: "Intervals done.")
         case .done:
             player.play(.done, say: "Workout done.")
             flashCue(Palette.volt)
+            CuePlayer.shared.keepAlive(false)
         }
     }
 
@@ -91,7 +134,8 @@ extension AppModel {
         center.removePendingNotificationRequests(withIdentifiers: ["guide"])
         guard let g = w.guide, !g.isPaused, let end = g.endsAt, end.timeIntervalSinceNow > 1 else { return }
         let content = UNMutableNotificationContent()
-        content.sound = .default
+        // With audio held open in the background the app plays its own cue; don't double it.
+        content.sound = CuePlayer.shared.keepingAlive ? nil : .default
         content.interruptionLevel = .timeSensitive
         switch g.phase {
         case .rest:
@@ -99,7 +143,20 @@ extension AppModel {
             content.body = w.nextLine(units: units).map { "Next: \($0)" } ?? "Time for your next set."
         case .ready:
             content.title = "Go"
-            content.body = w.guideStep.flatMap { if case let .set(i, _) = $0 { w.items[i].name } else { nil } } ?? "Start the hold."
+            switch w.guideStep {
+            case let .set(i, _)?: content.body = w.items[i].name
+            case let .cardio(k)?: content.body = CardioSection.label(w.cardio[k].modality)
+            case nil: content.body = "Start."
+            }
+        case .interval:
+            guard case let .cardio(k)? = w.guideStep, let n = g.interval, let list = w.cardio[k].intervals else { return }
+            if let next = list[safe: n + 1] {
+                content.title = next.label
+                content.body = [next.targetText, Duration.seconds(next.seconds).formatted(.time(pattern: .minuteSecond))].compactMap { $0 }.joined(separator: " · ")
+            } else {
+                content.title = "Intervals done"
+                content.body = "Log your \(CardioSection.label(w.cardio[k].modality).lowercased())."
+            }
         case .hold:
             content.title = "Time"
             content.body = "Set done. Open OpenWeights for what's next."

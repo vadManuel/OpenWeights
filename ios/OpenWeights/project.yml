@@ -46,6 +46,8 @@ targets:
           NSAllowsLocalNetworking: true
         # Guided mode on the lock screen and in the Dynamic Island.
         NSSupportsLiveActivities: true
+        # Guided cues keep playing with the phone locked (only while guided mode runs with sound on).
+        UIBackgroundModes: [audio]
   OpenWeightsWidgets:
     type: app-extension
     platform: iOS

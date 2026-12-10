@@ -1,6 +1,7 @@
 import OpenWeightsKit
 import Foundation
 import GRDB
+import AVFoundation
 import Observation
 import SwiftUI
 import UserNotifications
@@ -40,6 +41,8 @@ final class AppModel {
     var guideGuardUntil = Date.distantPast
     /// A full-screen flash for a cue (accessibility setting).
     var flash: Color?
+    /// Runs the guided clock, in the foreground and (with sound on) in the background.
+    @ObservationIgnored var guideTicker: Task<Void, Never>?
 
     var onboarded: Bool { gymSettings != nil }
 
@@ -54,6 +57,13 @@ final class AppModel {
         activeWorkout = try? db.setting(.activeWorkout, as: WorkoutDraft.self)
         // Lock-screen buttons run here, in the app's process.
         GuideActionHandler.handle = { [weak self] in self?.handleGuideAction($0) }
+        // A phone call pauses guided mode; it never resumes by itself.
+        NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+            MainActor.assumeIsolated { self?.guide { w, now in w.pauseGuide(now: now); return [] } }
+        }
+        if activeWorkout?.guide != nil { startGuideTicker() }
     }
 
     static func live() throws -> AppModel {
@@ -268,6 +278,9 @@ final class AppModel {
     }
 
     func endGuide() {
+        guideTicker?.cancel()
+        guideTicker = nil
+        CuePlayer.shared.keepAlive(false)
         clearGuideNotification()
         GuideActivity.end()
         UIApplication.shared.isIdleTimerDisabled = false

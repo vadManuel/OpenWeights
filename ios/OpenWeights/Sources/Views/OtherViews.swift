@@ -115,7 +115,7 @@ struct HistoryView: View {
 
 extension WorkoutSession {
     var displayName: String { name ?? (source == "healthkit" ? "Imported workout" : "Workout") }
-    var minutes: Int? { endedAt.map { max(1, Int($0.timeIntervalSince(startedAt) / 60)) } }
+    var minutes: Int? { activeSeconds.map { max(1, Int($0 / 60)) } }
 }
 
 struct SessionDetail: View {

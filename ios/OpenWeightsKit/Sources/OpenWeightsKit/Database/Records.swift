@@ -78,15 +78,22 @@ public struct WorkoutSession: AppRecord, Equatable {
     public var planId: String?
     public var sessionRpe: Double?
     public var notes: String?
+    /// Seconds the workout was paused (guided mode); not part of its duration.
+    public var pausedS: Int?
     public var source: String // app | healthkit
     public var externalId: String? // HealthKit workout UUID, for de-duplication
 
     public init(id: String = ULID.make(), startedAt: Date, endedAt: Date? = nil, localDate: String,
                 name: String? = nil, gymId: String? = nil, planId: String? = nil, sessionRpe: Double? = nil,
-                notes: String? = nil, source: String = "app", externalId: String? = nil) {
+                notes: String? = nil, pausedS: Int? = nil, source: String = "app", externalId: String? = nil) {
         self.id = id; self.startedAt = startedAt; self.endedAt = endedAt; self.localDate = localDate
         self.name = name; self.gymId = gymId; self.planId = planId; self.sessionRpe = sessionRpe
-        self.notes = notes; self.source = source; self.externalId = externalId
+        self.notes = notes; self.pausedS = pausedS; self.source = source; self.externalId = externalId
+    }
+
+    /// How long it took, without paused time.
+    public var activeSeconds: Double? {
+        endedAt.map { max(0, $0.timeIntervalSince(startedAt) - Double(pausedS ?? 0)) }
     }
 }
 

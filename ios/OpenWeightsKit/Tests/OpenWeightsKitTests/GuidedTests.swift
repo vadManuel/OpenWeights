@@ -179,3 +179,67 @@ extension GuidedTests {
         #expect(w.guideStep == .set(item: 1, set: 0))
     }
 }
+
+extension GuidedTests {
+    func rowIntervals() -> WorkoutDraft.CardioItem {
+        var c = WorkoutDraft.CardioItem(modality: "row", indoor: true, plan: "intervals")
+        c.segments = [
+            Segment(kind: "warmup", duration_s: 60, target: CardioTarget(zone: 1)),
+            Segment(kind: "repeat", times: 2, segments: [
+                Segment(kind: "work", duration_s: 30, target: CardioTarget(zone: 4)),
+                Segment(kind: "recover", duration_s: 60, target: CardioTarget(zone: 2)),
+            ]),
+            Segment(kind: "cooldown", duration_s: 60),
+        ]
+        return c
+    }
+
+    @Test func cardioIntervalsRunOffTheClock() {
+        var w = WorkoutDraft(planId: nil, name: "Row", gymId: nil, startedAt: t0, intent: nil, items: [], cardio: [rowIntervals()])
+        #expect(w.cardio[0].intervals?.map(\.seconds) == [60, 30, 60, 30, 60, 60])
+        #expect(w.cardio[0].intervals?[1].label == "Push" && w.cardio[0].intervals?[1].targetText == "Zone 4")
+        #expect(w.startGuide(now: at(0)) == [.getReady])
+        #expect(w.tick(now: at(10)) == [.interval(index: 0, push: true)])
+        #expect(w.guide?.phase == .interval && w.guide?.endsAt == at(70))
+        #expect(w.tick(now: at(67.5)) == [.pip(3)])
+        #expect(w.tick(now: at(70)) == [.interval(index: 1, push: true)])   // zone 1 → 4
+        #expect(w.tick(now: at(100)) == [.interval(index: 2, push: false)]) // zone 4 → 2: ease off
+        #expect(w.skipClock(now: at(110)) == [.interval(index: 3, push: true)])
+        #expect(w.endIntervals(now: at(130)) == [.intervalsDone])
+        #expect(w.guide?.phase == .cardio && w.cardio[0].minutes == 2) // 120 s since the first interval
+        #expect(w.completeStep(now: at(140)) == [.done])
+        #expect(w.cardio[0].done)
+    }
+
+    @Test func intervalsFinishOnTheirOwnAndFillTheTime() {
+        var c = rowIntervals()
+        c.minutes = nil
+        var w = WorkoutDraft(planId: nil, name: "Row", gymId: nil, startedAt: t0, intent: nil, items: [], cardio: [c])
+        _ = w.startGuide(now: at(0))
+        #expect(w.tick(now: at(1000)) == []) // caught up silently
+        #expect(w.guide?.phase == .cardio && w.cardio[0].minutes == 5)
+    }
+
+    @Test func distanceSegmentsAreNotTimed() {
+        var c = WorkoutDraft.CardioItem(modality: "run")
+        c.segments = [Segment(kind: "steady", distance: 5)]
+        #expect(c.intervals == nil)
+        var w = WorkoutDraft(planId: nil, name: "Run", gymId: nil, startedAt: t0, intent: nil, items: [], cardio: [c])
+        #expect(w.startGuide(now: at(0)) == [.go(newExercise: true)])
+        #expect(w.guide?.phase == .cardio)
+    }
+
+    @Test func pausedTimeIsLeftOutOfTheDuration() throws {
+        let db = try AppDatabase.inMemory()
+        var w = draft([item("squat", group: 0, sets: 1)])
+        _ = w.startGuide(now: at(0))
+        w.pauseGuide(now: at(60))
+        w.resumeGuide(now: at(360))
+        w.pauseGuide(now: at(400)) // still paused when finishing
+        #expect(w.pausedSeconds(at: at(500)) == 400)
+        w.items[0].sets[0].done = true
+        let id = try Workouts(db: db).finish(w, sessionRpe: nil, endedAt: at(500))
+        let s = try #require(try db.writer.read { try WorkoutSession.fetchOne($0, key: id) })
+        #expect(s.pausedS == 400 && s.activeSeconds == 100)
+    }
+}

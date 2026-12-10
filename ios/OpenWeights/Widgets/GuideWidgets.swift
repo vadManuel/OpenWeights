@@ -63,6 +63,7 @@ func symbol(_ p: GuideState.Phase) -> String {
     case .rest: "timer"
     case .ready: "hourglass"
     case .hold: "stopwatch"
+    case .interval: "waveform.path.ecg"
     case .cardio: "figure.run"
     case .paused: "pause.fill"
     case .done: "checkmark"
@@ -140,6 +141,9 @@ struct ActionButtons: View {
                 button("Pause", .pause)
             case .hold:
                 button("Stop early", .stopHold)
+                button("Pause", .pause)
+            case .interval:
+                button("Next interval", .skipRest)
                 button("Pause", .pause)
             case .paused: button("Resume", .resume, primary: true)
             case .cardio, .done: EmptyView()

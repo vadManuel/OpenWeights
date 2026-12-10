@@ -6,7 +6,7 @@ import Foundation
 /// widget extension.
 struct GuideActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
-        enum Phase: String, Codable, Hashable { case set, rest, ready, hold, cardio, paused, done }
+        enum Phase: String, Codable, Hashable { case set, rest, ready, hold, interval, cardio, paused, done }
         var phase: Phase
         /// "Back Squat", "Rest", "Plank".
         var title: String

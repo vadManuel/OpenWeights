@@ -153,6 +153,9 @@ public final class AppDatabase: Sendable {
         m.registerMigration("v2: trip gyms") { db in
             try db.alter(table: "gym") { t in t.add(column: "temporary_from", .text) }
         }
+        m.registerMigration("v3: paused time") { db in
+            try db.alter(table: "session") { t in t.add(column: "paused_s", .integer) }
+        }
         return m
     }
 }

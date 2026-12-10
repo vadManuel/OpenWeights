@@ -20,6 +20,7 @@ public struct GuideState: Codable, Sendable, Equatable {
         case ready    // 10-second get-ready before a timed set
         case hold     // a timed set is running
         case cardio   // log a cardio block
+        case interval // a cardio interval is running (`interval` says which)
         case done     // nothing left
     }
 
@@ -45,6 +46,8 @@ public struct GuideState: Codable, Sendable, Equatable {
     public var rate: [UUID]?
     /// The last whole second a countdown cue was sent for.
     public var cued: Int?
+    /// Which cardio interval is running.
+    public var interval: Int?
 
     public var isPaused: Bool { pausedAt != nil }
 
@@ -65,6 +68,10 @@ public enum GuideEvent: Equatable, Sendable {
     case pip(Int)
     /// Halfway through a hold; `switchSides` for one-sided exercises.
     case halfway(switchSides: Bool)
+    /// A cardio interval starts. `push`: harder than the one before (or the first).
+    case interval(index: Int, push: Bool)
+    /// The last cardio interval ended; log the block.
+    case intervalsDone
     case done
 }
 
@@ -202,7 +209,7 @@ extension WorkoutDraft {
 
     /// Rest is over early, or the get-ready is skipped.
     public mutating func skipClock(now: Date) -> [GuideEvent] {
-        guard let g = guide, !g.isPaused, g.phase == .rest || g.phase == .ready else { return [] }
+        guard let g = guide, !g.isPaused, g.phase == .rest || g.phase == .ready || g.phase == .interval else { return [] }
         return expire(at: now)
     }
 
@@ -210,6 +217,21 @@ extension WorkoutDraft {
     public mutating func stopHold(now: Date) -> [GuideEvent] {
         guard guide?.phase == .hold else { return [] }
         return completeStep(now: now)
+    }
+
+    /// Ends a cardio block's intervals now, keeping the time done, and moves on to logging it.
+    public mutating func endIntervals(now: Date) -> [GuideEvent] {
+        guard let g = guide, !g.isPaused, g.phase == .interval, case let .cardio(k)? = guideStep else { return [] }
+        let minutes = now.timeIntervalSince(g.heldFrom ?? now) / 60
+        cardio[k].minutes = (minutes * 10).rounded() / 10
+        return toCardioLog(at: now)
+    }
+
+    /// Seconds paused so far, counting a pause still running at `now`.
+    public func pausedSeconds(at now: Date) -> Double? {
+        guard let g = guide else { return nil }
+        let total = g.pausedSeconds + (g.pausedAt.map { max(0, now.timeIntervalSince($0)) } ?? 0)
+        return total > 0 ? total : nil
     }
 
     /// Adds (or with a negative value, takes) seconds from the running clock.
@@ -311,6 +333,7 @@ extension WorkoutDraft {
             let events = enter(step, at: t)
             return events.isEmpty ? [.go(newExercise: !sameExercise(from, step))] : events
         case .ready:
+            if case let .cardio(k) = step { return startInterval(0, of: k, at: t, from: t) }
             guard case let .set(i, j) = step else { return [] }
             let seconds = Double(items[i].sets[j].targetTimeS ?? items[i].sets[j].timeS ?? 30)
             guide?.phase = .hold
@@ -328,10 +351,39 @@ extension WorkoutDraft {
             let lastLoggedId = id(of: step)
             guide?.lastLogged = lastLoggedId
             return advance(from: step, at: t)
+        case .interval:
+            guard case let .cardio(k) = step, let n = g.interval, let intervals = cardio[k].intervals else { return [] }
+            if n + 1 < intervals.count { return startInterval(n + 1, of: k, at: t, from: g.heldFrom ?? t) }
+            if cardio[k].minutes == nil || cardio[k].minutes == 0 {
+                cardio[k].minutes = Double(intervals.reduce(0) { $0 + $1.seconds }) / 60
+            }
+            return toCardioLog(at: t)
         default:
             guide?.endsAt = nil
             return []
         }
+    }
+
+    mutating func startInterval(_ n: Int, of k: Int, at t: Date, from start: Date) -> [GuideEvent] {
+        guard let intervals = cardio[k].intervals, intervals.indices.contains(n) else { return toCardioLog(at: t) }
+        guide?.phase = .interval
+        guide?.interval = n
+        guide?.heldFrom = start
+        guide?.endsAt = t.addingTimeInterval(Double(intervals[n].seconds))
+        guide?.total = Double(intervals[n].seconds)
+        guide?.since = t
+        guide?.cued = nil
+        let push = n == 0 || intervals[n].effort >= intervals[n - 1].effort
+        return [.interval(index: n, push: push)]
+    }
+
+    mutating func toCardioLog(at t: Date) -> [GuideEvent] {
+        guide?.phase = .cardio
+        guide?.interval = nil
+        guide?.endsAt = nil
+        guide?.total = nil
+        guide?.since = t
+        return [.intervalsDone]
     }
 
     /// After logging `step`: rest if the plan says so, else straight to the next step.
@@ -383,7 +435,14 @@ extension WorkoutDraft {
                 return [.getReady]
             }
             guide?.phase = .set
-        case .cardio:
+        case let .cardio(k):
+            if let intervals = cardio[k].intervals, !intervals.isEmpty {
+                guide?.phase = .ready
+                guide?.interval = nil
+                guide?.endsAt = t.addingTimeInterval(Self.getReadySeconds)
+                guide?.total = Self.getReadySeconds
+                return [.getReady]
+            }
             guide?.phase = .cardio
         }
         guide?.endsAt = nil
@@ -437,5 +496,74 @@ extension LoadResolver {
         }
         if up { return options.first { $0 > load + 1e-6 } ?? options.last ?? load }
         return options.last { $0 < load - 1e-6 } ?? options.first ?? load
+    }
+}
+
+
+/// One timed piece of a cardio block, with repeats unrolled.
+public struct CardioInterval: Equatable, Sendable {
+    public var kind: String // warmup | steady | work | recover | cooldown
+    public var seconds: Int
+    public var target: CardioTarget?
+
+    /// "Push", "Ease off", "Warm-up"…
+    public var label: String {
+        switch kind {
+        case "warmup": "Warm-up"
+        case "cooldown": "Cool-down"
+        case "work": "Push"
+        case "recover": "Ease off"
+        default: "Steady"
+        }
+    }
+
+    /// "Zone 4", "Zone 2–3", "5:00 /km", "250 W", "RPE 7".
+    public var targetText: String? {
+        guard let t = target else { return nil }
+        if let z = t.zone { return "Zone \(z)" }
+        if let r = t.zone_range, r.count == 2 { return "Zone \(r[0])–\(r[1])" }
+        if let p = t.pace { return p }
+        if let w = t.power_w { return "\(TrainingMath.number(w, places: 0)) W" }
+        if let rpe = t.rpe { return "RPE \(TrainingMath.number(rpe))" }
+        return nil
+    }
+
+    /// How hard, for telling a push from an ease-off.
+    var effort: Double {
+        if let t = target {
+            if let z = t.zone { return Double(z) }
+            if let r = t.zone_range, let hi = r.max() { return Double(hi) - 0.5 }
+            if let rpe = t.rpe { return rpe / 2 }
+        }
+        switch kind {
+        case "work": return 4
+        case "steady": return 2
+        case "recover": return 1.5
+        default: return 1
+        }
+    }
+}
+
+extension WorkoutDraft.CardioItem {
+    /// The plan's segments as a list of timed intervals, or nil if any segment isn't timed
+    /// (distance-only segments can't be run off a clock).
+    public var intervals: [CardioInterval]? {
+        guard let segments, !segments.isEmpty else { return nil }
+        var out: [CardioInterval] = []
+        for s in segments {
+            if s.kind == "repeat" {
+                let inner = s.segments ?? []
+                for _ in 0..<max(1, s.times ?? 1) {
+                    for p in inner {
+                        guard let d = p.duration_s, d > 0 else { return nil }
+                        out.append(.init(kind: p.kind, seconds: d, target: p.target))
+                    }
+                }
+            } else {
+                guard let d = s.duration_s, d > 0 else { return nil }
+                out.append(.init(kind: s.kind, seconds: d, target: s.target))
+            }
+        }
+        return out.isEmpty ? nil : out
     }
 }
