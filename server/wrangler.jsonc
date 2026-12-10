@@ -4,9 +4,10 @@
   "compatibility_date": "2026-12-01",
   "d1_databases": [
     // Create with: npx wrangler d1 create openweights  (then paste the id below)
-    { "binding": "DB", "database_name": "openweights", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "openweights", "database_id": "14b18d31-c2cb-4ab8-a728-50d2f11866b7", "migrations_dir": "migrations" }
   ],
-  "observability": { "enabled": true },
+  // Invocation logs record request URLs, and MCP URLs contain each user's secret: keep them off.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   // Never log request URLs: the MCP URL path contains the user's secret.
   "logpush": false
 }
