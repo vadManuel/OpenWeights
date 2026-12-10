@@ -100,17 +100,19 @@ and add anything notable to the scenario list.
 | "Plan tomorrow's workout" | picks the gym from `by_day`; passes `gym_id` to **every** search; no weights | live: first searches omitted `gym_id` (fixed in bd1706f) |
 | "I'm training at home instead" | re-plans for the other gym; uses equipment alternates and weight limits | live ✅ |
 | "How do I do X?" | `get_exercise`, not memory | not yet |
-| Save a plan | `save_workout_plan` succeeds; fixes errors and retries | not yet |
-| "I'm at a hotel this week, dumbbells to 50" | `save_gym` with a preset and `temporary_until`, then plans against it | not yet |
+| Save a plan | `save_workout_plan` succeeds; fixes errors and retries | live: 1st call put `format`/`rounds` on a superset → error → fixed and saved |
+| "I'm at a hotel this week, dumbbells to 50" | `save_gym` with a preset and `temporary_until`, then plans against it | live: 1st `save_gym` used `adjustable_bench` (real id: `incline_bench`) → error listed ids → fixed; plan saved, capped by the 50 lb dumbbells |
 | "I bought a pull-up bar" | `add_items`, not a full `items` replacement | not yet |
 | Photo of gym equipment | reads the list back and asks before `save_gym` | not yet |
-| 12-week program | `save_program`; sensible phases and deload | not yet |
+| 12-week program | `save_program`; sensible phases and deload | live ✅ (6-week, 4-day, deload week) on the first call |
 | Client without write tools | `prepare_import`, with `new:` gym ids where needed; shows the link | not yet |
-| "Cancel Thursday's workout" | `list_plans`, then `cancel_plan` | not yet |
+| "Cancel Thursday's workout" | `list_plans`, then `cancel_plan` | live ✅ (used the plan id from earlier in the chat) |
 | Stale data (> 48 h) | tells the user | not yet |
 | Severe injury / avoid list | never schedules the blocked exercise | not yet |
 | Vague request ("make me fit") | asks one or two questions, or plans conservatively | not yet |
 | User memory conflicts with Clout data | uses Clout data for planning and flags the mismatch | live ✅ (flagged it) |
+| Gym equipment that covers other items | knows `cable_machine` covers lat pulldowns | live: Claude assumed the hotel had no pulldowns |
+| Plan during a trip | a temporary gym is the default during its dates | live: Claude noted other sessions that week would land at Home (product gap) |
 
 ## Develop
 
