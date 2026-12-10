@@ -27,6 +27,8 @@ export interface OutboxItem {
 export interface Store {
   getAccount(accountId: string): Promise<AccountRow | null>;
   createAccount(accountId: string, secretHash: string, now: string): Promise<void>;
+  countAccountsCreatedSince(since: string): Promise<number>;
+  countOutbox(accountId: string, now: string): Promise<number>;
   putSnapshot(accountId: string, snapshot: StoredSnapshot): Promise<void>;
   deleteAccount(accountId: string): Promise<void>;
   addOutbox(accountId: string, item: OutboxItem): Promise<void>;
@@ -44,6 +46,12 @@ export class MemoryStore implements Store {
   }
   async createAccount(accountId: string, secretHash: string, now: string) {
     if (!this.accounts.has(accountId)) this.accounts.set(accountId, { accountId, secretHash, createdAt: now, snapshot: null });
+  }
+  async countAccountsCreatedSince(since: string) {
+    return [...this.accounts.values()].filter((a) => a.createdAt >= since).length;
+  }
+  async countOutbox(accountId: string, now: string) {
+    return (this.outbox.get(accountId) ?? []).filter((i) => i.expiresAt > now).length;
   }
   async putSnapshot(accountId: string, snapshot: StoredSnapshot) {
     const row = this.accounts.get(accountId);
@@ -98,6 +106,17 @@ export class D1Store implements Store {
       .prepare("INSERT OR IGNORE INTO accounts (account_id, secret_hash, created_at) VALUES (?, ?, ?)")
       .bind(accountId, secretHash, now)
       .run();
+  }
+  async countAccountsCreatedSince(since: string) {
+    const r = await this.db.prepare("SELECT count(*) AS n FROM accounts WHERE created_at >= ?").bind(since).first<{ n: number }>();
+    return r?.n ?? 0;
+  }
+  async countOutbox(accountId: string, now: string) {
+    const r = await this.db
+      .prepare("SELECT count(*) AS n FROM outbox WHERE account_id = ? AND expires_at > ?")
+      .bind(accountId, now)
+      .first<{ n: number }>();
+    return r?.n ?? 0;
   }
   async putSnapshot(accountId: string, s: StoredSnapshot) {
     await this.db

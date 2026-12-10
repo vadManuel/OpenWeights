@@ -29,6 +29,22 @@ items. The server never stores the secret, only its SHA-256, so the database alo
 can't be read. It does decrypt while handling a request, because the assistant
 needs the plaintext.
 
+## Abuse limits
+
+`src/limits.ts`, counted in D1 (fixed one-minute windows; IPs stored only as hashes):
+
+| Limit | Applies to |
+|---|---|
+| 120 requests/min per IP | everything |
+| 60 calls/min per account | MCP (a planning chat uses ~10–15) |
+| 30 requests/min per account | phone API (a sync is 3) |
+| 3 new accounts/min per IP, 1,000/day overall | first snapshot upload (`MAX_NEW_ACCOUNTS_PER_DAY`) |
+| 200 waiting items per account | outbox |
+
+Over a limit: HTTP 429 with `Retry-After`, or a tool error the assistant can relay.
+Cloudflare's rate-limiting binding was tried first. It's approximate by design and didn't
+enforce in live tests, so the counting is done in D1.
+
 ## Tools
 
 | Tool | Kind | What it does |

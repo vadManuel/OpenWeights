@@ -3,6 +3,7 @@ import { z } from "zod";
 import { type Account, type Envelope, open, openAccount, safeEqual } from "./crypto";
 import { SERVER_NAME, SERVER_VERSION, SOURCE_URL, buildMcpServer } from "./mcp";
 import { Snapshot } from "./snapshot";
+import { DEFAULT_MAX_NEW_ACCOUNTS_PER_DAY, type Limits, noLimits } from "./limits";
 import type { Store } from "./store";
 
 export interface AppEnv {
@@ -10,6 +11,8 @@ export interface AppEnv {
   now?: () => Date;
   /** Where import links point (a Universal Link domain). Default: <origin>/import. */
   importBase?: string;
+  limits?: Limits;
+  maxNewAccountsPerDay?: number;
 }
 
 const MAX_SNAPSHOT_BYTES = 512 * 1024;
@@ -28,6 +31,13 @@ function json(body: unknown, status = 200): Response {
 
 const notFound = () => json({ error: "not_found" }, 404);
 
+function tooMany(message: string, retryAfterS = 60): Response {
+  return new Response(JSON.stringify({ error: "rate_limited", message, retry_after_s: retryAfterS }), {
+    status: 429,
+    headers: { "content-type": "application/json", "retry-after": String(retryAfterS) },
+  });
+}
+
 /**
  * Resolves a token to an account the caller may act as. A token for an account that
  * doesn't exist yet is valid (the first snapshot upload creates it); a token whose
@@ -43,8 +53,12 @@ async function authorize(token: string, store: Store): Promise<{ account: Accoun
 
 export async function handle(request: Request, env: AppEnv): Promise<Response> {
   const now = env.now ?? (() => new Date());
+  const limits = env.limits ?? noLimits;
   const url = new URL(request.url);
   const path = url.pathname;
+  const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
+
+  if (!(await limits.allow("ip", ip))) return tooMany("Too many requests from this network. Try again in a minute.");
 
   if (path === "/" && request.method === "GET") {
     return json({ name: SERVER_NAME, version: SERVER_VERSION, license: "AGPL-3.0-only", source: SOURCE_URL });
@@ -65,6 +79,9 @@ export async function handle(request: Request, env: AppEnv): Promise<Response> {
       // Stateless server: no standalone SSE stream and no sessions to delete.
       return new Response(null, { status: 405, headers: { allow: "POST" } });
     }
+    if (!(await limits.allow("mcp", auth.account.accountId))) {
+      return tooMany("Too many OpenWeights tool calls in the last minute. Wait a minute, then continue.");
+    }
     const importBase = env.importBase ?? `${url.origin}/import`;
     const server = buildMcpServer({ account: auth.account, store: env.store, now, importBase });
     const transport = new WebStandardStreamableHTTPServerTransport({
@@ -82,6 +99,7 @@ export async function handle(request: Request, env: AppEnv): Promise<Response> {
     if (!auth) return json({ error: "unauthorized" }, 401);
     const { account } = auth;
     const route = `${request.method} ${path}`;
+    if (!(await limits.allow("phone", account.accountId))) return tooMany("Syncing too often. Try again in a minute.");
 
     if (route === "PUT /api/snapshot") {
       const raw = await request.text();
@@ -102,7 +120,15 @@ export async function handle(request: Request, env: AppEnv): Promise<Response> {
       if (snap.data.snapshot_id !== up.snapshot_id || snap.data.as_of !== up.as_of) {
         return json({ error: "metadata_mismatch" }, 422);
       }
-      if (!auth.exists) await env.store.createAccount(account.accountId, account.secretHash, now().toISOString());
+      if (!auth.exists) {
+        if (!(await limits.allow("create", ip))) return tooMany("Too many new accounts from this network. Try again in a minute.");
+        const dayStart = now().toISOString().slice(0, 10) + "T00:00:00.000Z";
+        const created = await env.store.countAccountsCreatedSince(dayStart);
+        if (created >= (env.maxNewAccountsPerDay ?? DEFAULT_MAX_NEW_ACCOUNTS_PER_DAY)) {
+          return json({ error: "signups_paused", message: "This server isn't accepting new accounts today. Try again tomorrow." }, 503);
+        }
+        await env.store.createAccount(account.accountId, account.secretHash, now().toISOString());
+      }
       await env.store.putSnapshot(account.accountId, {
         snapshotId: up.snapshot_id,
         schemaVersion: up.schema_version,

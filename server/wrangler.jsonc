@@ -6,6 +6,8 @@
     // Create with: npx wrangler d1 create openweights  (then paste the id below)
     { "binding": "DB", "database_name": "openweights", "database_id": "14b18d31-c2cb-4ab8-a728-50d2f11866b7", "migrations_dir": "migrations" }
   ],
+  // Abuse limits live in src/limits.ts (counted in D1).
+  "vars": { "MAX_NEW_ACCOUNTS_PER_DAY": "1000" },
   // Invocation logs record request URLs, and MCP URLs contain each user's secret: keep them off.
   "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   // Never log request URLs: the MCP URL path contains the user's secret.

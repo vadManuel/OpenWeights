@@ -16,6 +16,7 @@ import {
   selectSections,
   staleness,
 } from "./snapshot";
+import { MAX_OUTBOX_ITEMS } from "./limits";
 import type { OutboxItem, Store } from "./store";
 import { ulid } from "./ulid";
 import { type Issue, type ValidationState, formatIssues, validatePlan, validateProgram } from "./validate";
@@ -135,8 +136,15 @@ async function loadState(ctx: ToolContext): Promise<Loaded> {
   };
 }
 
+class OutboxFull extends Error {}
+
 async function enqueue(ctx: ToolContext, kind: OutboxItem["kind"], id: string, payload: unknown) {
   const now = ctx.now();
+  if ((await ctx.store.countOutbox(ctx.account.accountId, now.toISOString())) >= MAX_OUTBOX_ITEMS) {
+    throw new OutboxFull(
+      `${MAX_OUTBOX_ITEMS} items are already waiting for the phone. Ask the user to open the OpenWeights app so it can pick them up, then try again.`,
+    );
+  }
   await ctx.store.addOutbox(ctx.account.accountId, {
     id,
     kind,
