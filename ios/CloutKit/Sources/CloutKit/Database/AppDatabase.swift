@@ -1,0 +1,178 @@
+import Foundation
+import GRDB
+
+/// The on-device database: the source of truth for everything the user logs.
+public final class AppDatabase: Sendable {
+    public let writer: any DatabaseWriter
+
+    public init(_ writer: any DatabaseWriter) throws {
+        self.writer = writer
+        try Self.migrator.migrate(writer)
+    }
+
+    /// The app's database file, in Application Support (backed up, never synced elsewhere).
+    public static func onDisk(directory: URL) throws -> AppDatabase {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var config = Configuration()
+        config.foreignKeysEnabled = true
+        return try AppDatabase(DatabasePool(path: directory.appending(path: "clout.sqlite").path, configuration: config))
+    }
+
+    public static func inMemory() throws -> AppDatabase {
+        var config = Configuration()
+        config.foreignKeysEnabled = true
+        return try AppDatabase(DatabaseQueue(configuration: config))
+    }
+
+    static var migrator: DatabaseMigrator {
+        var m = DatabaseMigrator()
+        #if DEBUG
+        m.eraseDatabaseOnSchemaChange = true
+        #endif
+
+        m.registerMigration("v1") { db in
+            try db.create(table: "setting") { t in
+                t.primaryKey("key", .text)
+                t.column("value", .jsonText).notNull()
+            }
+            try db.create(table: "gym") { t in
+                t.primaryKey("id", .text)
+                t.column("name", .text).notNull()
+                t.column("items", .jsonText).notNull()
+                t.column("weights", .jsonText)
+                t.column("notes", .text)
+                t.column("temporary_until", .text)
+                t.column("updated_by", .text).notNull()
+                t.column("updated_at", .datetime).notNull()
+                t.column("archived_at", .datetime)
+            }
+            try db.create(table: "constraint_item") { t in
+                t.primaryKey("id", .text)
+                t.column("kind", .text).notNull()
+                t.column("description", .text).notNull()
+                t.column("muscles", .jsonText).notNull()
+                t.column("exercise_ids", .jsonText).notNull()
+                t.column("severity", .text)
+                t.column("since", .text)
+                t.column("until", .text)
+            }
+            try db.create(table: "custom_exercise") { t in
+                t.primaryKey("id", .text)
+                t.column("name", .text).notNull()
+                t.column("pattern", .text).notNull()
+                t.column("measure", .text).notNull()
+                t.column("primary_muscles", .jsonText).notNull()
+                t.column("secondary_muscles", .jsonText).notNull()
+                t.column("equipment", .jsonText).notNull()
+                t.column("equipment_alternatives", .jsonText).notNull()
+                t.column("instructions", .text).notNull()
+                t.column("added_by", .text).notNull()
+                t.column("created_at", .datetime).notNull()
+            }
+            try db.create(table: "session") { t in
+                t.primaryKey("id", .text)
+                t.column("started_at", .datetime).notNull()
+                t.column("ended_at", .datetime)
+                t.column("local_date", .text).notNull().indexed()
+                t.column("name", .text)
+                t.column("gym_id", .text)
+                t.column("plan_id", .text)
+                t.column("session_rpe", .double)
+                t.column("notes", .text)
+                t.column("source", .text).notNull()
+                t.column("external_id", .text).unique()
+            }
+            try db.create(table: "session_exercise") { t in
+                t.primaryKey("id", .text)
+                t.column("session_id", .text).notNull().indexed().references("session", onDelete: .cascade)
+                t.column("position", .integer).notNull()
+                t.column("exercise_id", .text).notNull().indexed()
+                t.column("substituted_for", .text)
+                t.column("notes", .text)
+            }
+            try db.create(table: "set_log") { t in
+                t.primaryKey("id", .text)
+                t.column("session_exercise_id", .text).notNull().indexed().references("session_exercise", onDelete: .cascade)
+                t.column("position", .integer).notNull()
+                t.column("is_warmup", .boolean).notNull()
+                t.column("load_kg", .double)
+                t.column("reps", .integer)
+                t.column("time_s", .integer)
+                t.column("distance_m", .double)
+                t.column("rpe", .double)
+                t.column("completed_at", .datetime).notNull()
+            }
+            try db.create(table: "cardio_log") { t in
+                t.primaryKey("id", .text)
+                t.column("session_id", .text).notNull().indexed().references("session", onDelete: .cascade)
+                t.column("position", .integer).notNull()
+                t.column("modality", .text).notNull()
+                t.column("indoor", .boolean)
+                t.column("duration_s", .integer).notNull()
+                t.column("distance_m", .double)
+                t.column("avg_hr", .double)
+                t.column("max_hr", .double)
+                t.column("zone_minutes", .jsonText)
+                t.column("elevation_gain_m", .double)
+                t.column("avg_power_w", .double)
+                t.column("rpe", .double)
+                t.column("intervals", .text)
+            }
+            try db.create(table: "plan") { t in
+                t.primaryKey("id", .text)
+                t.column("kind", .text).notNull()
+                t.column("source", .text).notNull()
+                t.column("received_at", .datetime).notNull()
+                t.column("status", .text).notNull().indexed()
+                t.column("payload", .jsonText).notNull()
+                t.column("completed_session_id", .text)
+                t.column("completion_pct", .double)
+                t.column("substitutions", .integer)
+                t.column("feedback", .text)
+            }
+            try db.create(table: "note") { t in
+                t.primaryKey("id", .text)
+                t.column("date", .text).notNull().indexed()
+                t.column("text", .text).notNull()
+                t.column("tags", .jsonText).notNull()
+            }
+            try db.create(table: "body_metric") { t in
+                t.primaryKey("id", .text)
+                t.column("type", .text).notNull()
+                t.column("date", .text).notNull()
+                t.column("value", .double).notNull()
+                t.column("source", .text).notNull()
+                t.uniqueKey(["type", "date", "source"])
+            }
+            try db.create(table: "applied_item") { t in
+                t.primaryKey("id", .text)
+                t.column("kind", .text).notNull()
+                t.column("applied_at", .datetime).notNull()
+            }
+        }
+        return m
+    }
+}
+
+// MARK: - Settings
+
+extension AppDatabase {
+    public func setting<T: Codable & Sendable>(_ key: SettingKey, as type: T.Type) throws -> T? {
+        try writer.read { db in try Self.setting(db, key, as: type) }
+    }
+
+    public func setSetting<T: Codable & Sendable>(_ key: SettingKey, _ value: T) throws {
+        try writer.write { db in try Self.setSetting(db, key, value) }
+    }
+
+    static func setting<T: Decodable>(_ db: Database, _ key: SettingKey, as: T.Type) throws -> T? {
+        guard let json = try String.fetchOne(db, sql: "SELECT value FROM setting WHERE key = ?", arguments: [key.rawValue])
+        else { return nil }
+        return try JSONDecoder().decode(T.self, from: Data(json.utf8))
+    }
+
+    static func setSetting<T: Encodable>(_ db: Database, _ key: SettingKey, _ value: T) throws {
+        let json = String(decoding: try JSONEncoder.clout.encode(value), as: UTF8.self)
+        try db.execute(sql: "INSERT OR REPLACE INTO setting (key, value) VALUES (?, ?)", arguments: [key.rawValue, json])
+    }
+}

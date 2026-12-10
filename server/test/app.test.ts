@@ -179,3 +179,21 @@ describe("plan docs", () => {
     expect(r.success, JSON.stringify(r.error?.issues)).toBe(true);
   });
 });
+
+describe("iOS snapshot", () => {
+  it("accepts the snapshot CloutKit builds and plans against it", async () => {
+    const { readFileSync } = await import("node:fs");
+    const snap = JSON.parse(readFileSync(new URL("./fixtures/swift-snapshot.json", import.meta.url), "utf8"));
+    const parsed = Snapshot.safeParse(snap);
+    expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true);
+    const app = makeApp(new Date("2026-12-10T18:00:00Z"));
+    const token = generateToken();
+    expect((await uploadSnapshot(app, token, snap)).status).toBe(200);
+    const client = await connect(app, token);
+    const ctx = await callJson(client, "get_training_context", { sections: [] });
+    expect(ctx.body.today).toBe("2026-12-10");
+    expect(ctx.body.gyms.by_day.thu).toBe("gym_work");
+    const search = await callJson(client, "search_exercises", { gym_id: "gym_work", query: "leg press" });
+    expect(search.body.exercises[0].id).toBe("leg_press");
+  });
+});

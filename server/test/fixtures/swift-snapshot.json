@@ -1,0 +1,874 @@
+{
+  "app_version" : "0.1.0",
+  "as_of" : "2026-12-10T12:00:00-06:00",
+  "body" : {
+    "weight" : {
+      "change_30d" : -3,
+      "date" : "2026-12-09",
+      "latest" : 185
+    }
+  },
+  "conditioning" : {
+    "by_modality" : [
+      {
+        "longest_28d" : {
+          "date" : "2026-12-09",
+          "distance" : 4.8,
+          "duration_s" : 2520
+        },
+        "minutes_28d" : 42,
+        "modality" : "run",
+        "sessions_28d" : 1,
+        "typical_easy_pace" : "8:45\/mi"
+      }
+    ],
+    "weekly" : [
+      {
+        "distance_by_modality" : {
+          "run" : 4.8
+        },
+        "minutes_by_modality" : {
+          "run" : 42
+        },
+        "week_start" : "2026-12-07",
+        "zone_minutes" : [
+          4,
+          30,
+          8,
+          0,
+          0
+        ]
+      },
+      {
+        "minutes_by_modality" : {
+
+        },
+        "week_start" : "2026-11-30",
+        "zone_minutes" : [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "minutes_by_modality" : {
+
+        },
+        "week_start" : "2026-11-23",
+        "zone_minutes" : [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "minutes_by_modality" : {
+
+        },
+        "week_start" : "2026-11-16",
+        "zone_minutes" : [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "minutes_by_modality" : {
+
+        },
+        "week_start" : "2026-11-09",
+        "zone_minutes" : [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "minutes_by_modality" : {
+
+        },
+        "week_start" : "2026-11-02",
+        "zone_minutes" : [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "minutes_by_modality" : {
+
+        },
+        "week_start" : "2026-10-26",
+        "zone_minutes" : [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "minutes_by_modality" : {
+
+        },
+        "week_start" : "2026-10-19",
+        "zone_minutes" : [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "minutes_by_modality" : {
+
+        },
+        "week_start" : "2026-10-12",
+        "zone_minutes" : [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "minutes_by_modality" : {
+
+        },
+        "week_start" : "2026-10-05",
+        "zone_minutes" : [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "minutes_by_modality" : {
+
+        },
+        "week_start" : "2026-09-28",
+        "zone_minutes" : [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "minutes_by_modality" : {
+
+        },
+        "week_start" : "2026-09-21",
+        "zone_minutes" : [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  "constraints" : [
+    {
+      "description" : "Left shoulder impingement",
+      "kind" : "injury",
+      "muscles" : [
+        "front_delts"
+      ],
+      "severity" : "mild",
+      "since" : "2026-11-20"
+    }
+  ],
+  "custom_exercises" : [
+
+  ],
+  "exercise_stats" : [
+    {
+      "best_set_180d" : "+20x6@8",
+      "e1rm" : 259.5,
+      "e1rm_change_8w_pct" : 0,
+      "exercise_id" : "pull_up",
+      "exposures_90d" : 9,
+      "last_performed" : "2026-12-08",
+      "last_top_set" : "+20x6@8",
+      "measure" : "bodyweight",
+      "name" : "Pull-Up",
+      "primary_muscles" : [
+        "lats"
+      ],
+      "stalled" : true
+    },
+    {
+      "best_set_180d" : "60x8@8",
+      "e1rm" : 80,
+      "e1rm_change_8w_pct" : 0,
+      "exercise_id" : "incline_dumbbell_press",
+      "exposures_90d" : 9,
+      "last_performed" : "2026-12-08",
+      "last_top_set" : "60x8@8",
+      "measure" : "load_reps",
+      "name" : "Incline Dumbbell Press",
+      "primary_muscles" : [
+        "chest"
+      ],
+      "stalled" : true
+    },
+    {
+      "best_set_180d" : "275x5@8",
+      "e1rm" : 339,
+      "e1rm_change_8w_pct" : 14.6,
+      "exercise_id" : "barbell_back_squat",
+      "exposures_90d" : 9,
+      "last_performed" : "2026-12-07",
+      "last_top_set" : "275x5@8",
+      "measure" : "load_reps",
+      "name" : "Barbell Back Squat",
+      "primary_muscles" : [
+        "quads"
+      ],
+      "stalled" : false
+    },
+    {
+      "best_set_180d" : "205x8@8",
+      "e1rm" : 273.5,
+      "e1rm_change_8w_pct" : 0,
+      "exercise_id" : "romanian_deadlift",
+      "exposures_90d" : 9,
+      "last_performed" : "2026-12-07",
+      "last_top_set" : "205x8@8",
+      "measure" : "load_reps",
+      "name" : "Barbell Romanian Deadlift",
+      "primary_muscles" : [
+        "hamstrings"
+      ],
+      "stalled" : true
+    }
+  ],
+  "goals" : {
+    "focus_muscles" : [
+      "rear_delts"
+    ],
+    "primary" : "strength"
+  },
+  "gyms" : {
+    "by_day" : {
+      "thu" : "gym_work"
+    },
+    "default_gym_id" : "gym_home",
+    "gyms" : [
+      {
+        "id" : "gym_home",
+        "items" : [
+          "barbell",
+          "squat_rack",
+          "incline_bench",
+          "adjustable_dumbbells",
+          "pull_up_bar"
+        ],
+        "name" : "Home garage",
+        "updated_at" : "2026-12-09T18:27:25-06:00",
+        "updated_by" : "user",
+        "weights" : {
+          "barbell" : 45,
+          "dumbbells" : {
+            "max" : 52.5,
+            "min" : 5,
+            "step" : 2.5
+          }
+        }
+      },
+      {
+        "id" : "gym_work",
+        "items" : [
+          "barbell",
+          "squat_rack",
+          "dumbbells",
+          "cable_machine",
+          "machines",
+          "leg_press"
+        ],
+        "name" : "Work gym",
+        "updated_at" : "2026-12-09T18:27:25-06:00",
+        "updated_by" : "user"
+      }
+    ]
+  },
+  "long_term" : {
+    "all_time_prs" : [
+      {
+        "date" : "2026-12-07",
+        "e1rm" : 339,
+        "exercise_id" : "barbell_back_squat",
+        "name" : "Barbell Back Squat",
+        "set" : "275x5@8"
+      },
+      {
+        "date" : "2026-12-07",
+        "e1rm" : 273.5,
+        "exercise_id" : "romanian_deadlift",
+        "name" : "Barbell Romanian Deadlift",
+        "set" : "205x8@8"
+      },
+      {
+        "date" : "2026-12-08",
+        "e1rm" : 259.5,
+        "exercise_id" : "pull_up",
+        "name" : "Pull-Up",
+        "set" : "+20x6@8"
+      },
+      {
+        "date" : "2026-12-08",
+        "e1rm" : 80,
+        "exercise_id" : "incline_dumbbell_press",
+        "name" : "Incline Dumbbell Press",
+        "set" : "60x8@8"
+      }
+    ],
+    "first_session_date" : "2026-10-12",
+    "monthly" : [
+      {
+        "month" : "2026-12",
+        "sessions" : 4,
+        "top_e1rm" : {
+          "barbell_back_squat" : 339,
+          "incline_dumbbell_press" : 80,
+          "pull_up" : 259.5,
+          "romanian_deadlift" : 273.5
+        }
+      },
+      {
+        "month" : "2026-11",
+        "sessions" : 9,
+        "top_e1rm" : {
+          "barbell_back_squat" : 333,
+          "incline_dumbbell_press" : 80,
+          "pull_up" : 259.5,
+          "romanian_deadlift" : 273.5
+        }
+      },
+      {
+        "month" : "2026-10",
+        "sessions" : 6,
+        "top_e1rm" : {
+          "barbell_back_squat" : 302,
+          "incline_dumbbell_press" : 80,
+          "pull_up" : 259.5,
+          "romanian_deadlift" : 273.5
+        }
+      }
+    ],
+    "total_sessions" : 19
+  },
+  "notes" : [
+
+  ],
+  "plan_outcomes" : [
+
+  ],
+  "profile" : {
+    "age_years" : 34,
+    "experience" : "intermediate",
+    "heart_rate" : {
+      "max_bpm" : 184,
+      "max_source" : "estimated",
+      "zone_model" : "pct_max",
+      "zones" : [
+        92,
+        110,
+        129,
+        147,
+        166
+      ]
+    },
+    "sex" : "male"
+  },
+  "recent_sessions" : [
+    {
+      "cardio" : [
+        {
+          "avg_hr" : 142,
+          "distance" : 4.8,
+          "duration_s" : 2520,
+          "indoor" : false,
+          "modality" : "run",
+          "pace" : "8:45\/mi",
+          "zone_minutes" : [
+            4,
+            30,
+            8,
+            0,
+            0
+          ]
+        }
+      ],
+      "date" : "2026-12-09",
+      "duration_min" : 42,
+      "exercises" : [
+
+      ],
+      "id" : "01M9ENJ247DW078PXRJGAVPCZH",
+      "kind" : "cardio",
+      "source" : "healthkit"
+    },
+    {
+      "date" : "2026-12-08",
+      "duration_min" : 60,
+      "exercises" : [
+        {
+          "exercise_id" : "pull_up",
+          "measure" : "bodyweight",
+          "name" : "Pull-Up",
+          "sets" : [
+            "+20x6@8.5",
+            "+20x6@8"
+          ]
+        },
+        {
+          "exercise_id" : "incline_dumbbell_press",
+          "measure" : "load_reps",
+          "name" : "Incline Dumbbell Press",
+          "sets" : [
+            "60x8@8"
+          ]
+        }
+      ],
+      "id" : "01M9ENJ22Z77S0GEQ1NZPW5D19",
+      "kind" : "strength",
+      "name" : "Upper A",
+      "session_rpe" : 8,
+      "source" : "app"
+    },
+    {
+      "date" : "2026-12-07",
+      "duration_min" : 60,
+      "exercises" : [
+        {
+          "exercise_id" : "barbell_back_squat",
+          "measure" : "load_reps",
+          "name" : "Barbell Back Squat",
+          "sets" : [
+            "275x5@8",
+            "275x5@8",
+            "275x5@8"
+          ]
+        },
+        {
+          "exercise_id" : "romanian_deadlift",
+          "measure" : "load_reps",
+          "name" : "Barbell Romanian Deadlift",
+          "sets" : [
+            "205x8@8.5",
+            "205x8@8"
+          ]
+        }
+      ],
+      "id" : "01M9ENJ22WWPW8NX3PYJAZMYS3",
+      "kind" : "strength",
+      "name" : "Lower A",
+      "session_rpe" : 8,
+      "source" : "app"
+    },
+    {
+      "date" : "2026-12-01",
+      "duration_min" : 60,
+      "exercises" : [
+        {
+          "exercise_id" : "pull_up",
+          "measure" : "bodyweight",
+          "name" : "Pull-Up",
+          "sets" : [
+            "+20x6@8.5",
+            "+20x6@8"
+          ]
+        },
+        {
+          "exercise_id" : "incline_dumbbell_press",
+          "measure" : "load_reps",
+          "name" : "Incline Dumbbell Press",
+          "sets" : [
+            "60x8@8"
+          ]
+        }
+      ],
+      "id" : "01M9ENJ235KATH0559FYYPC3GE",
+      "kind" : "strength",
+      "name" : "Upper A",
+      "session_rpe" : 8,
+      "source" : "app"
+    },
+    {
+      "date" : "2026-11-30",
+      "duration_min" : 60,
+      "exercises" : [
+        {
+          "exercise_id" : "barbell_back_squat",
+          "measure" : "load_reps",
+          "name" : "Barbell Back Squat",
+          "sets" : [
+            "270x5@8",
+            "270x5@8",
+            "270x5@8"
+          ]
+        },
+        {
+          "exercise_id" : "romanian_deadlift",
+          "measure" : "load_reps",
+          "name" : "Barbell Romanian Deadlift",
+          "sets" : [
+            "205x8@8.5",
+            "205x8@8"
+          ]
+        }
+      ],
+      "id" : "01M9ENJ2329XMY5DBSP7J6KZNC",
+      "kind" : "strength",
+      "name" : "Lower A",
+      "session_rpe" : 8,
+      "source" : "app"
+    }
+  ],
+  "recovery" : [
+    {
+      "hard_sets_7d" : 1,
+      "last_trained" : "2026-12-08",
+      "muscle" : "chest",
+      "recovery_pct" : 96
+    },
+    {
+      "hard_sets_7d" : 0.5,
+      "last_trained" : "2026-12-08",
+      "muscle" : "front_delts",
+      "recovery_pct" : 99
+    },
+    {
+      "hard_sets_7d" : 0,
+      "muscle" : "side_delts",
+      "recovery_pct" : 100
+    },
+    {
+      "hard_sets_7d" : 0,
+      "muscle" : "rear_delts",
+      "recovery_pct" : 100
+    },
+    {
+      "hard_sets_7d" : 1,
+      "last_trained" : "2026-12-08",
+      "muscle" : "biceps",
+      "recovery_pct" : 98
+    },
+    {
+      "hard_sets_7d" : 0.5,
+      "last_trained" : "2026-12-08",
+      "muscle" : "triceps",
+      "recovery_pct" : 99
+    },
+    {
+      "hard_sets_7d" : 0,
+      "muscle" : "forearms",
+      "recovery_pct" : 100
+    },
+    {
+      "hard_sets_7d" : 2,
+      "last_trained" : "2026-12-08",
+      "muscle" : "lats",
+      "recovery_pct" : 93
+    },
+    {
+      "hard_sets_7d" : 1,
+      "last_trained" : "2026-12-08",
+      "muscle" : "upper_back",
+      "recovery_pct" : 96
+    },
+    {
+      "hard_sets_7d" : 0,
+      "muscle" : "traps",
+      "recovery_pct" : 100
+    },
+    {
+      "hard_sets_7d" : 2.5,
+      "last_trained" : "2026-12-07",
+      "muscle" : "lower_back",
+      "recovery_pct" : 94
+    },
+    {
+      "hard_sets_7d" : 0,
+      "muscle" : "abs",
+      "recovery_pct" : 100
+    },
+    {
+      "hard_sets_7d" : 0,
+      "muscle" : "obliques",
+      "recovery_pct" : 100
+    },
+    {
+      "hard_sets_7d" : 2.5,
+      "last_trained" : "2026-12-09",
+      "muscle" : "glutes",
+      "recovery_pct" : 87
+    },
+    {
+      "hard_sets_7d" : 3,
+      "last_trained" : "2026-12-09",
+      "muscle" : "quads",
+      "recovery_pct" : 85
+    },
+    {
+      "hard_sets_7d" : 3.5,
+      "last_trained" : "2026-12-09",
+      "muscle" : "hamstrings",
+      "recovery_pct" : 84
+    },
+    {
+      "hard_sets_7d" : 0,
+      "muscle" : "adductors",
+      "recovery_pct" : 100
+    },
+    {
+      "hard_sets_7d" : 0,
+      "muscle" : "abductors",
+      "recovery_pct" : 100
+    },
+    {
+      "hard_sets_7d" : 2.5,
+      "last_trained" : "2026-12-09",
+      "muscle" : "calves",
+      "recovery_pct" : 91
+    },
+    {
+      "hard_sets_7d" : 0,
+      "muscle" : "neck",
+      "recovery_pct" : 100
+    }
+  ],
+  "schedule" : {
+    "last_session_date" : "2026-12-09",
+    "session_minutes" : 60,
+    "sessions_last_28d" : 9,
+    "sessions_last_7d" : 3,
+    "target_sessions_per_week" : 4
+  },
+  "schema_version" : "1.0",
+  "sharing" : {
+    "body" : true,
+    "notes" : true
+  },
+  "snapshot_id" : "01M9GHSC808WQRQFA8E93F21KP",
+  "timezone" : "America\/Chicago",
+  "training_load" : {
+    "acute_7d" : 1212,
+    "chronic_28d" : 1023,
+    "estimated_pct" : 21,
+    "ratio" : 1.18,
+    "strength_share_pct" : 79
+  },
+  "units" : {
+    "body_weight" : "lb",
+    "distance" : "mi",
+    "load" : "lb",
+    "swim_distance" : "yd"
+  },
+  "volume_history" : [
+    {
+      "hard_sets" : 8,
+      "sessions" : 2,
+      "sets_by_muscle" : {
+        "biceps" : 1,
+        "calves" : 2.5,
+        "chest" : 1,
+        "front_delts" : 0.5,
+        "glutes" : 2.5,
+        "hamstrings" : 3.5,
+        "lats" : 2,
+        "lower_back" : 2.5,
+        "quads" : 3,
+        "triceps" : 0.5,
+        "upper_back" : 1
+      },
+      "week_start" : "2026-12-07"
+    },
+    {
+      "hard_sets" : 8,
+      "sessions" : 2,
+      "sets_by_muscle" : {
+        "biceps" : 1,
+        "calves" : 2.5,
+        "chest" : 1,
+        "front_delts" : 0.5,
+        "glutes" : 2.5,
+        "hamstrings" : 3.5,
+        "lats" : 2,
+        "lower_back" : 2.5,
+        "quads" : 3,
+        "triceps" : 0.5,
+        "upper_back" : 1
+      },
+      "week_start" : "2026-11-30"
+    },
+    {
+      "hard_sets" : 8,
+      "sessions" : 2,
+      "sets_by_muscle" : {
+        "biceps" : 1,
+        "calves" : 2.5,
+        "chest" : 1,
+        "front_delts" : 0.5,
+        "glutes" : 2.5,
+        "hamstrings" : 3.5,
+        "lats" : 2,
+        "lower_back" : 2.5,
+        "quads" : 3,
+        "triceps" : 0.5,
+        "upper_back" : 1
+      },
+      "week_start" : "2026-11-23"
+    },
+    {
+      "hard_sets" : 8,
+      "sessions" : 2,
+      "sets_by_muscle" : {
+        "biceps" : 1,
+        "calves" : 2.5,
+        "chest" : 1,
+        "front_delts" : 0.5,
+        "glutes" : 2.5,
+        "hamstrings" : 3.5,
+        "lats" : 2,
+        "lower_back" : 2.5,
+        "quads" : 3,
+        "triceps" : 0.5,
+        "upper_back" : 1
+      },
+      "week_start" : "2026-11-16"
+    },
+    {
+      "hard_sets" : 8,
+      "sessions" : 2,
+      "sets_by_muscle" : {
+        "biceps" : 1,
+        "calves" : 2.5,
+        "chest" : 1,
+        "front_delts" : 0.5,
+        "glutes" : 2.5,
+        "hamstrings" : 3.5,
+        "lats" : 2,
+        "lower_back" : 2.5,
+        "quads" : 3,
+        "triceps" : 0.5,
+        "upper_back" : 1
+      },
+      "week_start" : "2026-11-09"
+    },
+    {
+      "hard_sets" : 8,
+      "sessions" : 2,
+      "sets_by_muscle" : {
+        "biceps" : 1,
+        "calves" : 2.5,
+        "chest" : 1,
+        "front_delts" : 0.5,
+        "glutes" : 2.5,
+        "hamstrings" : 3.5,
+        "lats" : 2,
+        "lower_back" : 2.5,
+        "quads" : 3,
+        "triceps" : 0.5,
+        "upper_back" : 1
+      },
+      "week_start" : "2026-11-02"
+    },
+    {
+      "hard_sets" : 8,
+      "sessions" : 2,
+      "sets_by_muscle" : {
+        "biceps" : 1,
+        "calves" : 2.5,
+        "chest" : 1,
+        "front_delts" : 0.5,
+        "glutes" : 2.5,
+        "hamstrings" : 3.5,
+        "lats" : 2,
+        "lower_back" : 2.5,
+        "quads" : 3,
+        "triceps" : 0.5,
+        "upper_back" : 1
+      },
+      "week_start" : "2026-10-26"
+    },
+    {
+      "hard_sets" : 8,
+      "sessions" : 2,
+      "sets_by_muscle" : {
+        "biceps" : 1,
+        "calves" : 2.5,
+        "chest" : 1,
+        "front_delts" : 0.5,
+        "glutes" : 2.5,
+        "hamstrings" : 3.5,
+        "lats" : 2,
+        "lower_back" : 2.5,
+        "quads" : 3,
+        "triceps" : 0.5,
+        "upper_back" : 1
+      },
+      "week_start" : "2026-10-19"
+    },
+    {
+      "hard_sets" : 8,
+      "sessions" : 2,
+      "sets_by_muscle" : {
+        "biceps" : 1,
+        "calves" : 2.5,
+        "chest" : 1,
+        "front_delts" : 0.5,
+        "glutes" : 2.5,
+        "hamstrings" : 3.5,
+        "lats" : 2,
+        "lower_back" : 2.5,
+        "quads" : 3,
+        "triceps" : 0.5,
+        "upper_back" : 1
+      },
+      "week_start" : "2026-10-12"
+    },
+    {
+      "hard_sets" : 0,
+      "sessions" : 0,
+      "sets_by_muscle" : {
+
+      },
+      "week_start" : "2026-10-05"
+    },
+    {
+      "hard_sets" : 0,
+      "sessions" : 0,
+      "sets_by_muscle" : {
+
+      },
+      "week_start" : "2026-09-28"
+    },
+    {
+      "hard_sets" : 0,
+      "sessions" : 0,
+      "sets_by_muscle" : {
+
+      },
+      "week_start" : "2026-09-21"
+    }
+  ]
+}
