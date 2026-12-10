@@ -3,6 +3,7 @@ import SwiftUI
 
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
+    @State private var step = 1
     @State private var metric = Locale.current.measurementSystem == .metric
     @State private var experience = "beginner"
     @State private var goal = "general_fitness"
@@ -10,6 +11,7 @@ struct OnboardingView: View {
     @State private var minutes = 60
     @State private var presetId = "commercial_gym"
     @State private var server = ""
+    @State private var ownServer = false
 
     private var serverURL: URL? {
         guard let url = URL(string: server.trimmingCharacters(in: .whitespaces)),
@@ -21,54 +23,160 @@ struct OnboardingView: View {
                          ("endurance", "Endurance"), ("fat_loss", "Lose fat")]
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Text("Your training data stays on this phone. Your AI assistant plans workouts from a summary you control.")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-                Section("Units") {
-                    Picker("Units", selection: $metric) {
-                        Text("kg / km").tag(true)
-                        Text("lb / mi").tag(false)
-                    }.pickerStyle(.segmented)
-                }
-                Section("You") {
-                    Picker("Experience", selection: $experience) {
-                        Text("Beginner").tag("beginner")
-                        Text("Intermediate").tag("intermediate")
-                        Text("Advanced").tag("advanced")
-                    }
-                    Picker("Main goal", selection: $goal) {
-                        ForEach(goals, id: \.0) { Text($0.1).tag($0.0) }
-                    }
-                    Stepper("\(sessions) workouts a week", value: $sessions, in: 1...7)
-                    Stepper("\(minutes) minutes each", value: $minutes, in: 15...150, step: 15)
-                }
-                Section {
-                    Picker("Where you train", selection: $presetId) {
-                        ForEach(Catalog.shared.presets) { Text($0.name).tag($0.id) }
-                    }
-                } header: { Text("Gym") } footer: {
-                    Text("You can edit equipment and add more gyms later, or ask your assistant to.")
-                }
-                Section {
-                    TextField("Server", text: $server)
-                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                } header: { Text("Server") } footer: {
-                    Text("Where your encrypted summary syncs. Change this only if you run your own server.")
-                }
-                Button("Get started") {
-                    let preset = Catalog.shared.presets.first { $0.id == presetId }!
-                    model.completeOnboarding(units: metric ? .metric : .imperial, experience: experience, goal: goal,
-                                             sessionsPerWeek: sessions, minutes: minutes, preset: preset,
-                                             server: serverURL ?? model.serverURL)
-                }
-                .frame(maxWidth: .infinity)
-                .disabled(serverURL == nil)
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                ForEach(1...3, id: \.self) { n in Capsule().fill(n <= step ? Palette.volt : Palette.well).frame(height: 4) }
             }
-            .onAppear { if server.isEmpty { server = model.serverURL.absoluteString } }
-            .navigationTitle("OpenWeights")
+            .padding(.horizontal, 20).padding(.top, 12)
+            .accessibilityElement().accessibilityLabel("Step \(step) of 3")
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 26) {
+                    switch step {
+                    case 1: aboutYou
+                    case 2: yourWeek
+                    default: connect
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollDismissesKeyboard(.interactively)
+
+            HStack(spacing: 10) {
+                if step > 1 {
+                    Button("Back") { withAnimation { step -= 1 } }.buttonStyle(SecondaryButtonStyle(height: 56)).frame(width: 110)
+                }
+                Button(step == 3 ? "Get started" : "Continue") {
+                    if step < 3 { withAnimation { step += 1 } } else { finish() }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(step == 3 && serverURL == nil)
+            }
+            .padding(.horizontal, 20).padding(.bottom, 12)
         }
+        .screenBackground()
+        .onAppear { if server.isEmpty { server = model.serverURL.absoluteString } }
+    }
+
+    // MARK: Steps
+
+    @ViewBuilder var aboutYou: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Train with a coach that lives in your chat.").font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
+            Text("Your history stays on this phone. Your assistant plans from a summary you control.")
+                .font(.body).foregroundStyle(Palette.secondary)
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            Eyebrow("Main goal")
+            FlowLayout(spacing: 8) {
+                ForEach(goals, id: \.0) { id, label in
+                    Toggle(label, isOn: Binding(get: { goal == id }, set: { if $0 { goal = id } })).toggleStyle(ChipToggleStyle())
+                }
+            }
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            Eyebrow("Experience")
+            Picker("Experience", selection: $experience) {
+                Text("Beginner").tag("beginner")
+                Text("Intermediate").tag("intermediate")
+                Text("Advanced").tag("advanced")
+            }
+            .pickerStyle(.segmented).controlSize(.large)
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            Eyebrow("Units")
+            Picker("Units", selection: $metric) {
+                Text("kg · km").tag(true)
+                Text("lb · mi").tag(false)
+            }
+            .pickerStyle(.segmented).controlSize(.large)
+        }
+    }
+
+    @ViewBuilder var yourWeek: some View {
+        Text("Your week").font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
+        VStack(spacing: 0) {
+            Stepper(value: $sessions, in: 1...7) {
+                Text("\(sessions) workouts a week").monospacedDigit().foregroundStyle(Palette.text)
+            }
+            .padding(.horizontal, 16).frame(minHeight: 56)
+            Divider().overlay(Palette.hairline).padding(.leading, 16)
+            Stepper(value: $minutes, in: 15...150, step: 15) {
+                Text("\(minutes) minutes each").monospacedDigit().foregroundStyle(Palette.text)
+            }
+            .padding(.horizontal, 16).frame(minHeight: 56)
+        }
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        VStack(alignment: .leading, spacing: 10) {
+            Eyebrow("Where you train")
+            VStack(spacing: 0) {
+                ForEach(Catalog.shared.presets) { p in
+                    Button { presetId = p.id } label: {
+                        HStack {
+                            Text(p.name).foregroundStyle(Palette.text)
+                            Spacer()
+                            if p.id == presetId { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Palette.voltText) }
+                        }
+                        .padding(.horizontal, 16).frame(minHeight: 50)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(p.id == presetId ? .isSelected : [])
+                    if p.id != Catalog.shared.presets.last?.id { Divider().overlay(Palette.hairline).padding(.leading, 16) }
+                }
+            }
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            Text("You can edit equipment and add gyms later, or ask your assistant to.")
+                .font(.footnote).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
+        }
+    }
+
+    @ViewBuilder var connect: some View {
+        Text("You're set").font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
+        VStack(alignment: .leading, spacing: 18) {
+            stepRow(1, "Copy your private connector link. It's on the Today screen once you start.")
+            stepRow(2, "In Claude: Settings → Connectors → Add custom connector, and paste it.")
+            stepRow(3, "Ask: \u{201C}Plan tomorrow's workout with OpenWeights.\u{201D}")
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            DisclosureGroup(isExpanded: $ownServer) {
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("https://…", text: $server)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .padding(.horizontal, 14).frame(minHeight: 50)
+                        .background(Palette.well, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    if serverURL == nil {
+                        Text("Enter a full address starting with https://").font(.footnote).foregroundStyle(Palette.warning)
+                    }
+                }
+                .padding(.top, 10)
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Use my own server").foregroundStyle(Palette.text)
+                    Text(serverURL?.host() ?? server).font(.footnote).foregroundStyle(Palette.secondary)
+                }
+            }
+            .tint(Palette.secondary)
+            .padding(16)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            Text("Where your encrypted summary syncs. Change this only if you run your own.")
+                .font(.footnote).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
+        }
+    }
+
+    func stepRow(_ n: Int, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Text("\(n)").font(.subheadline.weight(.bold)).foregroundStyle(Palette.text)
+                .frame(width: 30, height: 30).background(Palette.well, in: Circle())
+            Text(text).font(.body).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    func finish() {
+        let preset = Catalog.shared.presets.first { $0.id == presetId }!
+        model.completeOnboarding(units: metric ? .metric : .imperial, experience: experience, goal: goal,
+                                 sessionsPerWeek: sessions, minutes: minutes, preset: preset,
+                                 server: serverURL ?? model.serverURL)
     }
 }

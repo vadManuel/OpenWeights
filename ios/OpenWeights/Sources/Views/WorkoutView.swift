@@ -3,187 +3,239 @@ import SwiftUI
 
 struct WorkoutView: View {
     @Environment(AppModel.self) private var model
+    #if DEBUG
+    @State private var finishing = UserDefaults.standard.bool(forKey: "OpenWeightsFinish")
+    #else
     @State private var finishing = false
+    #endif
     @State private var adding = false
-    @State private var sessionRpe = 7.0
+    @State private var confirmDiscard = false
 
     var body: some View {
         NavigationStack {
             if let workout = model.activeWorkout {
-                List {
-                    if let intent = workout.intent {
-                        Section { Text(intent).font(.callout).foregroundStyle(.secondary) }
-                    }
-                    let groups = workout.displayGroups
-                    ForEach(groups, id: \.first) { group in
-                        if group.count == 1 {
-                            ExerciseSection(index: group[0])
-                        } else {
-                            GroupSection(indices: group, letter: Self.letter(for: group, in: groups, items: workout.items))
+                let groups = workout.displayGroups
+                let current = workout.currentSet
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if let intent = workout.intent {
+                            Text(intent).font(.subheadline).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
                         }
-                    }
-                    ForEach(workout.cardio.indices, id: \.self) { i in
-                        CardioSection(index: i)
-                    }
-                    Section {
-                        Button { adding = true } label: { Label("Add exercise", systemImage: "plus") }
-                        Menu {
-                            ForEach(CardioSection.modalities, id: \.self) { m in
-                                Button(CardioSection.label(m)) { model.addCardio(m) }
+                        ForEach(groups, id: \.first) { group in
+                            if group.count == 1 {
+                                ExerciseCard(index: group[0], current: current)
+                            } else {
+                                GroupCard(indices: group, letter: WorkoutView.letter(for: group, in: groups), current: current)
                             }
-                        } label: { Label("Add cardio", systemImage: "figure.run") }
-                    }
-                }
-                .navigationTitle(workout.name)
-                .navigationBarTitleDisplayMode(.inline)
-                .safeAreaInset(edge: .bottom) {
-                    if let ends = workout.restEndsAt { RestTimerBar(endsAt: ends) }
-                }
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Menu("More") {
-                            Button("Discard workout", role: .destructive) { model.discardWorkout() }
                         }
+                        ForEach(workout.cardio.indices, id: \.self) { CardioCard(index: $0) }
+                        HStack(spacing: 10) {
+                            Button { adding = true } label: { Label("Exercise", systemImage: "plus") }
+                                .buttonStyle(SecondaryButtonStyle())
+                            Menu {
+                                ForEach(CardioSection.modalities, id: \.self) { m in
+                                    Button(CardioSection.label(m)) { model.addCardio(m) }
+                                }
+                            } label: {
+                                Label("Cardio", systemImage: "figure.run")
+                                    .font(.body.weight(.semibold)).foregroundStyle(Palette.text)
+                                    .frame(maxWidth: .infinity, minHeight: 50)
+                                    .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.hairline) }
+                            }
+                        }
+                        .padding(.top, 4)
+                    }
+                    .padding(.horizontal, 12).padding(.bottom, 24)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .screenBackground()
+                .safeAreaInset(edge: .top, spacing: 0) { ProgressHeader(done: workout.doneSetCount, total: workout.plannedSetCount) }
+                .safeAreaInset(edge: .bottom) {
+                    if let ends = workout.restEndsAt { RestTimerBar(endsAt: ends, next: current.flatMap { workout.describe($0) }) }
+                }
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .principal) { WorkoutTitle(workout: workout) }
+                    ToolbarItem(placement: .cancellationAction) {
+                        Menu {
+                            Button { adding = true } label: { Label("Add exercise", systemImage: "plus") }
+                            Menu {
+                                ForEach(CardioSection.modalities, id: \.self) { m in Button(CardioSection.label(m)) { model.addCardio(m) } }
+                            } label: { Label("Add cardio", systemImage: "figure.run") }
+                            Divider()
+                            Button(role: .destructive) { confirmDiscard = true } label: { Label("Discard workout", systemImage: "trash") }
+                        } label: { Image(systemName: "ellipsis") }
+                            .accessibilityLabel("More")
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Finish") { finishing = true }.bold()
+                        Button("Finish") { finishing = true }.fontWeight(.bold).tint(Palette.voltText)
+                    }
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("Done") { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+                            .fontWeight(.semibold)
                     }
                 }
+                .confirmationDialog("Discard this workout?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                    Button("Discard workout", role: .destructive) { model.discardWorkout() }
+                } message: { Text("Nothing from it is saved.") }
                 .sheet(isPresented: $adding) { ExercisePicker(gymId: workout.gymId) { model.addExercise($0); adding = false } }
-                .sheet(isPresented: $finishing) {
-                    NavigationStack {
-                        Form {
-                            Section("How hard was it overall?") {
-                                VStack {
-                                    Text("RPE \(TrainingMath.number(sessionRpe))").font(.title2.bold())
-                                    Slider(value: $sessionRpe, in: 1...10, step: 0.5)
-                                }
-                            }
-                            Section {
-                                Text("\(workout.doneSetCount) of \(workout.plannedSetCount) sets done")
-                                if !workout.cardio.isEmpty {
-                                    Text("\(workout.cardio.filter(\.done).count) of \(workout.cardio.count) cardio done")
-                                }
-                            }
-                        }
-                        .navigationTitle("Finish workout")
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("Save") { finishing = false; model.finishWorkout(rpe: sessionRpe) }
-                            }
-                            ToolbarItem(placement: .cancellationAction) { Button("Back") { finishing = false } }
-                        }
-                    }
-                    .presentationDetents([.medium])
-                }
+                .sheet(isPresented: $finishing) { FinishSheet(workout: workout) }
             }
         }
     }
-}
 
-extension WorkoutView {
     /// Supersets and circuits are lettered A, B, C… in order.
-    static func letter(for group: [Int], in groups: [[Int]], items: [WorkoutDraft.Item]) -> String {
-        let grouped = groups.filter { $0.count > 1 }
-        let n = grouped.firstIndex(of: group) ?? 0
+    static func letter(for group: [Int], in groups: [[Int]]) -> String {
+        let n = groups.filter { $0.count > 1 }.firstIndex(of: group) ?? 0
         return String(UnicodeScalar(UInt8(65 + n % 26)))
     }
 }
 
-/// A superset or circuit: one card, exercises labeled A1, A2…, sets interleaved by round.
-struct GroupSection: View {
+/// "Lower A" over "⏱ 12:41 · Home garage".
+struct WorkoutTitle: View {
     @Environment(AppModel.self) private var model
-    let indices: [Int]
-    let letter: String
+    let workout: WorkoutDraft
 
     var body: some View {
-        if let w = model.activeWorkout, let first = w.items[safe: indices[0]] {
-            let rounds = indices.map { w.items[safe: $0]?.sets.count ?? 0 }.max() ?? 0
-            Section {
-                ForEach(Array(indices.enumerated()), id: \.element) { n, i in
-                    if let item = w.items[safe: i] {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(letter)\(n + 1)  \(item.name)").font(.subheadline.bold())
-                            if let last = item.lastTime { Text("Last: \(last)").font(.caption).foregroundStyle(.secondary) }
-                            if let cue = item.cue { Text(cue).font(.caption).foregroundStyle(.secondary) }
-                            if item.calibrate {
-                                Text("New exercise: start light and work up to the target effort.").font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
+        VStack(spacing: 1) {
+            Text(workout.name).font(.headline).foregroundStyle(Palette.text).lineLimit(1)
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                HStack(spacing: 4) {
+                    Image(systemName: "stopwatch").imageScale(.small)
+                    Text(Duration.seconds(max(0, ctx.date.timeIntervalSince(workout.startedAt))).formatted(.time(pattern: .minuteSecond)))
+                        .monospacedDigit()
+                    if let g = model.gyms.first(where: { $0.id == workout.gymId }) { Text("· \(g.name)").lineLimit(1) }
                 }
-                ForEach(0..<rounds, id: \.self) { r in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Round \(r + 1)").font(.caption.bold()).foregroundStyle(.secondary)
-                        ForEach(Array(indices.enumerated()), id: \.element) { n, i in
-                            if let item = w.items[safe: i], r < item.sets.count {
-                                SetRow(set: Binding(
-                                    get: { model.activeWorkout?.items[safe: i]?.sets[safe: r] ?? .init() },
-                                    set: { model.activeWorkout?.items[i].sets[r] = $0 }
-                                ), label: "\(letter)\(n + 1)", measure: item.measure, unit: model.units.load.rawValue,
-                                   implement: item.implement) {
-                                    model.setDone(item: i, set: r)
-                                }
-                            }
-                        }
-                    }
-                }
-                Button("Add round") {
-                    for i in indices {
-                        guard var last = model.activeWorkout?.items[i].sets.last else { continue }
-                        last.id = UUID(); last.done = false
-                        model.activeWorkout?.items[i].sets.append(last)
-                    }
-                }
-                .font(.footnote)
-            } header: {
-                Text(first.groupKind == "circuit" ? "Circuit \(letter)" : "Superset \(letter)")
+                .font(.caption).foregroundStyle(Palette.secondary)
             }
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
-struct ExerciseSection: View {
+struct ProgressHeader: View {
+    let done: Int
+    let total: Int
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ProgressView(value: Double(done), total: Double(max(total, 1)))
+                .tint(Palette.volt)
+                .background(Palette.well, in: Capsule())
+                .scaleEffect(x: 1, y: 1.6)
+            Text("\(done) of \(total) sets").font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.secondary)
+        }
+        .padding(.horizontal, 20).padding(.vertical, 10)
+        .background(Palette.ground)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: Straight sets
+
+struct ExerciseCard: View {
     @Environment(AppModel.self) private var model
     let index: Int
+    let current: WorkoutDraft.SetRef?
+    @State private var expanded: Bool?
 
     var body: some View {
-        @Bindable var model = model
         if let item = model.activeWorkout?.items[safe: index] {
-            Section {
-                if item.calibrate {
-                    Label("New exercise: start light and work up to the target effort.", systemImage: "scope")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                if let cue = item.cue { Text(cue).font(.footnote).foregroundStyle(.secondary) }
-                ForEach(item.sets.indices, id: \.self) { j in
-                    SetRow(set: Binding(
-                        get: { model.activeWorkout?.items[safe: index]?.sets[safe: j] ?? .init() },
-                        set: { model.activeWorkout?.items[index].sets[j] = $0 }
-                    ), label: "Set \(j + 1)", measure: item.measure, unit: model.units.load.rawValue, implement: item.implement) {
-                        model.setDone(item: index, set: j)
+            let allDone = !item.sets.isEmpty && item.sets.allSatisfy(\.done)
+            if allDone && expanded != true {
+                CollapsedCard(title: item.name, summary: item.doneSummary(unit: model.units.load.rawValue)) { expanded = true }
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    ExerciseHeader(item: item, index: index, collapse: allDone ? { expanded = false } : nil)
+                    VStack(spacing: 6) {
+                        ForEach(item.sets.indices, id: \.self) { j in
+                            SetRow(set: model.binding(item: index, set: j), label: "\(j + 1)", measure: item.measure,
+                                   unit: model.units.load.rawValue, implement: item.implement,
+                                   isCurrent: current == .init(item: index, set: j)) { done in
+                                model.toggled(item: index, set: j, done: done)
+                            }
+                        }
                     }
+                    Button("Add set") { model.addSet(item: index) }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.voltText)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                Button("Add set") {
-                    var last = item.sets.last ?? .init()
-                    last.id = UUID(); last.done = false
-                    model.activeWorkout?.items[index].sets.append(last)
-                }
-                .font(.footnote)
-            } header: {
-                VStack(alignment: .leading) {
-                    Text(item.name)
-                    if let last = item.lastTime {
-                        Text("Last: \(last)").textCase(nil).font(.caption).foregroundStyle(.secondary)
-                    }
-                    if let original = item.substitutedFor {
-                        Text("Swapped in for \(Catalog.shared.exercise(original)?.name ?? original)").textCase(nil).font(.caption)
-                    }
-                }
+                .card(padding: 14)
             }
         }
     }
 }
+
+struct ExerciseHeader: View {
+    @Environment(AppModel.self) private var model
+    let item: WorkoutDraft.Item
+    let index: Int
+    var collapse: (() -> Void)?
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.name).font(.title3.bold()).foregroundStyle(Palette.text)
+                if let last = item.lastTime { Text("Last · \(last)").font(.footnote).foregroundStyle(Palette.secondary) }
+                if let original = item.substitutedFor {
+                    Label("Swapped in for \(Catalog.shared.exercise(original)?.name ?? original)", systemImage: "arrow.left.arrow.right")
+                        .font(.footnote).foregroundStyle(Palette.secondary)
+                }
+                if let cue = item.cue { Text(cue).font(.footnote).foregroundStyle(Palette.secondary) }
+                if item.calibrate {
+                    Label("New exercise: start light and work up to the target effort.", systemImage: "scope")
+                        .font(.footnote).foregroundStyle(Palette.secondary)
+                }
+            }
+            .padding(.leading, 2)
+            Spacer(minLength: 0)
+            Menu {
+                Button { model.addSet(item: index) } label: { Label("Add set", systemImage: "plus") }
+                if item.sets.contains(where: { !$0.done }) {
+                    Button { model.removeLastSet(item: index) } label: { Label("Remove last set", systemImage: "minus") }
+                }
+                if let collapse { Button(action: collapse) { Label("Collapse", systemImage: "chevron.up") } }
+                if !item.sets.contains(where: \.done) {
+                    Divider()
+                    Button(role: .destructive) { model.removeExercise(index) } label: { Label("Remove exercise", systemImage: "trash") }
+                }
+            } label: {
+                Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(Palette.secondary)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("\(item.name) options")
+        }
+    }
+}
+
+/// A finished exercise, folded to one line. Tap to open it again.
+struct CollapsedCard: View {
+    let title: String
+    let summary: String
+    let expand: () -> Void
+
+    var body: some View {
+        Button(action: expand) {
+            HStack(spacing: 12) {
+                Image(systemName: "checkmark").font(.subheadline.weight(.heavy)).foregroundStyle(Palette.onVolt)
+                    .frame(width: 32, height: 32).background(Palette.volt, in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.headline).foregroundStyle(Palette.text)
+                    Text(summary).font(.footnote).monospacedDigit().foregroundStyle(Palette.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
+            }
+            .card(padding: 14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows the sets")
+    }
+}
+
+// MARK: One set
 
 struct SetRow: View {
     @Binding var set: WorkoutDraft.PlannedSet
@@ -191,7 +243,9 @@ struct SetRow: View {
     let measure: Measure
     let unit: String
     var implement: LoadResolver.Implement?
-    var onDone: () -> Void = {}
+    var isCurrent = false
+    var onToggle: (Bool) -> Void = { _ in }
+    @ScaledMetric(relativeTo: .title3) private var height: CGFloat = 52
 
     var plates: String? {
         guard measure == .loadReps, let load = set.load, let implement,
@@ -201,70 +255,286 @@ struct SetRow: View {
 
     var target: String {
         var parts: [String] = []
+        if let k = set.kind, k != "working" { parts.append(k.capitalized) }
         if let r = set.targetReps { parts.append("\(r.label) reps") }
-        if let t = set.targetTimeS { parts.append("\(t)s") }
+        if let t = set.targetTimeS { parts.append("\(t) s") }
         if let rpe = set.targetRpe { parts.append("RPE \(TrainingMath.number(rpe))") }
-        if let l = set.suggestedLoad { parts.append("\(TrainingMath.number(l)) \(unit)") }
-        if let k = set.kind, k != "working" { parts.insert(k, at: 0) }
+        // The suggested load is already in the field; say so only once it's been changed.
+        if let l = set.suggestedLoad, set.load != l { parts.append("suggested \(TrainingMath.number(l)) \(unit)") }
         return parts.joined(separator: " · ")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("\(label)\(target.isEmpty ? "" : "  ·  \(target)")").font(.caption).foregroundStyle(.secondary)
-            HStack(spacing: 10) {
+            if !target.isEmpty {
+                Text(target).font(.caption).foregroundStyle(Palette.secondary).padding(.leading, 40)
+            }
+            HStack(spacing: 8) {
+                Text(label).font(.subheadline.weight(.heavy)).monospacedDigit()
+                    .foregroundStyle(set.done ? Palette.voltText : Palette.secondary)
+                    .frame(width: 32)
                 if measure == .loadReps || measure == .bodyweight || measure == .loadDistance {
-                    NumberField(measure == .bodyweight ? "+\(unit)" : unit, value: $set.load)
+                    NumberWell(unit: measure == .bodyweight ? "+\(unit)" : unit, value: $set.load, done: set.done, height: height)
                 }
                 if measure == .time {
-                    NumberField("sec", value: Binding(get: { set.timeS.map(Double.init) }, set: { set.timeS = $0.map { Int($0) } }))
+                    NumberWell(unit: "sec", value: Binding(get: { set.timeS.map(Double.init) }, set: { set.timeS = $0.map { Int($0) } }),
+                               done: set.done, height: height)
                 } else if measure == .loadDistance {
-                    NumberField("m", value: $set.distanceM)
+                    NumberWell(unit: "m", value: $set.distanceM, done: set.done, height: height)
                 } else {
-                    NumberField("reps", value: Binding(get: { set.reps.map(Double.init) }, set: { set.reps = $0.map { Int($0) } }))
+                    NumberWell(unit: "reps", value: Binding(get: { set.reps.map(Double.init) }, set: { set.reps = $0.map { Int($0) } }),
+                               done: set.done, height: height)
                 }
-                Menu {
-                    Button("No RPE") { set.rpe = nil }
-                    ForEach([6.0, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10], id: \.self) { v in Button("RPE \(TrainingMath.number(v))") { set.rpe = v } }
-                } label: {
-                    Text(set.rpe.map { "@\(TrainingMath.number($0))" } ?? "RPE").frame(minWidth: 44)
+                RPEMenu(rpe: $set.rpe, height: height)
+                DoneButton(done: set.done, height: height) {
+                    let done = !set.done
+                    if done { set.fillFromTarget() }
+                    set.done = done
+                    onToggle(done)
                 }
-                Spacer()
-                Button {
-                    set.done.toggle()
-                    if set.done && set.rpe == nil { set.rpe = set.targetRpe }
-                    if set.done { onDone() }
-                } label: {
-                    Image(systemName: set.done ? "checkmark.circle.fill" : "circle").imageScale(.large)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(set.done ? Color.green : Color.secondary)
+                .accessibilityLabel("Set \(label) done")
             }
-            if let plates { Text(plates).font(.caption2).foregroundStyle(.secondary).monospacedDigit() }
+            if isCurrent, let plates {
+                Label(plates, systemImage: "circle.grid.2x1").font(.footnote).monospacedDigit()
+                    .foregroundStyle(Palette.secondary).padding(.leading, 40)
+            }
+        }
+        .padding(.vertical, 8).padding(.horizontal, 6)
+        .background(isCurrent ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(alignment: .leading) {
+            if isCurrent { Capsule().fill(Palette.volt).frame(width: 4).padding(.vertical, 10) }
         }
     }
 }
+
+/// A big number field with its unit inside.
+struct NumberWell: View {
+    let unit: String
+    @Binding var value: Double?
+    var done = false
+    var height: CGFloat = 52
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            TextField("–", value: $value, format: .number)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .font(.title3.weight(.bold)).monospacedDigit()
+                .foregroundStyle(Palette.text)
+                .minimumScaleFactor(0.6)
+            Text(unit).font(.caption).foregroundStyle(Palette.secondary).lineLimit(1).fixedSize()
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: height)
+        .background(done ? Color.clear : Palette.well, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            if !done { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.stroke, lineWidth: 1) }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(unit)
+    }
+}
+
+struct RPEMenu: View {
+    @Binding var rpe: Double?
+    var height: CGFloat = 52
+    var values: [Double] = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10]
+
+    var body: some View {
+        Menu {
+            Button("No RPE") { rpe = nil }
+            ForEach(values, id: \.self) { v in Button("RPE \(TrainingMath.number(v))") { rpe = v } }
+        } label: {
+            VStack(spacing: 0) {
+                Text("RPE").font(.caption2.weight(.bold)).foregroundStyle(Palette.tertiary)
+                Text(rpe.map { TrainingMath.number($0) } ?? "–").font(.subheadline.weight(.bold)).monospacedDigit()
+                    .foregroundStyle(Palette.text)
+            }
+            .frame(width: 48, height: height)
+            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.hairline) }
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("RPE \(rpe.map { TrainingMath.number($0) } ?? "not set")")
+    }
+}
+
+struct DoneButton: View {
+    let done: Bool
+    var height: CGFloat = 52
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "checkmark").font(.title3.weight(.heavy))
+                .foregroundStyle(done ? Palette.onVolt : Palette.secondary)
+                .frame(width: 58, height: height)
+                .background(done ? Palette.volt : Palette.well, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay {
+                    if !done { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.stroke) }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.impact(weight: .medium), trigger: done)
+        .accessibilityAddTraits(done ? .isSelected : [])
+    }
+}
+
+// MARK: Supersets and circuits
+
+/// A superset or circuit: one card, exercises labeled A1, A2…, sets interleaved by round.
+struct GroupCard: View {
+    @Environment(AppModel.self) private var model
+    let indices: [Int]
+    let letter: String
+    let current: WorkoutDraft.SetRef?
+
+    var body: some View {
+        if let w = model.activeWorkout, let first = w.items[safe: indices[0]] {
+            let rounds = indices.map { w.items[safe: $0]?.sets.count ?? 0 }.max() ?? 0
+            let roundsDone = (0..<rounds).filter { r in indices.allSatisfy { w.items[safe: $0]?.sets[safe: r]?.done ?? true } }.count
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Text(first.groupKind == "circuit" ? "CIRCUIT \(letter)" : "SUPERSET \(letter)")
+                        .font(.caption.weight(.bold)).tracking(0.6).foregroundStyle(Palette.text)
+                        .padding(.horizontal, 10).padding(.vertical, 4).background(Palette.well, in: Capsule())
+                    Text(roundCaption(done: roundsDone, total: rounds, item: first))
+                        .font(.footnote).foregroundStyle(Palette.secondary)
+                }
+                ForEach(Array(indices.enumerated()), id: \.element) { n, i in
+                    if let item = w.items[safe: i] {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text("\(letter)\(n + 1)").font(.subheadline.weight(.heavy)).foregroundStyle(Palette.voltText).frame(width: 28, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.name).font(.headline).foregroundStyle(Palette.text)
+                                if let last = item.lastTime { Text("Last · \(last)").font(.caption).foregroundStyle(Palette.secondary) }
+                                if let cue = item.cue { Text(cue).font(.caption).foregroundStyle(Palette.secondary) }
+                                if item.calibrate {
+                                    Text("New exercise: start light and work up to the target effort.").font(.caption).foregroundStyle(Palette.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+                ForEach(0..<rounds, id: \.self) { r in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Eyebrow("Round \(r + 1)").padding(.leading, 6)
+                        ForEach(Array(indices.enumerated()), id: \.element) { n, i in
+                            if let item = w.items[safe: i], r < item.sets.count {
+                                SetRow(set: model.binding(item: i, set: r), label: "\(letter)\(n + 1)", measure: item.measure,
+                                       unit: model.units.load.rawValue, implement: item.implement,
+                                       isCurrent: current == .init(item: i, set: r)) { done in
+                                    model.toggled(item: i, set: r, done: done)
+                                }
+                            }
+                        }
+                    }
+                }
+                Button("Add round") { for i in indices { model.addSet(item: i) } }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.voltText)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .card(padding: 14)
+        }
+    }
+
+    func roundCaption(done: Int, total: Int, item: WorkoutDraft.Item) -> String {
+        let round = done >= total ? "All \(total) rounds done" : "Round \(done + 1) of \(total)"
+        guard let rest = item.roundRestS ?? item.restS, rest > 0 else { return round }
+        return "\(round) · \(rest) s rest after each round"
+    }
+}
+
+// MARK: Cardio
+
+struct CardioCard: View {
+    @Environment(AppModel.self) private var model
+    let index: Int
+    @ScaledMetric(relativeTo: .title3) private var height: CGFloat = 52
+
+    var body: some View {
+        if let c = model.activeWorkout?.cardio[safe: index] {
+            let binding = Binding(get: { model.activeWorkout?.cardio[safe: index] ?? c },
+                                  set: { model.activeWorkout?.cardio[index] = $0 })
+            let unit = CardioUnits.unit(c.modality, model.units)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    Image(systemName: CardioSection.symbol(c.modality)).font(.title3).foregroundStyle(Palette.voltText)
+                    Text(CardioSection.label(c.modality) + (c.indoor == true ? " · indoor" : ""))
+                        .font(.title3.bold()).foregroundStyle(Palette.text)
+                }
+                if let plan = c.plan { Text(plan).font(.subheadline).foregroundStyle(Palette.secondary) }
+                HStack(spacing: 8) {
+                    NumberWell(unit: "min", value: binding.minutes, done: c.done, height: height)
+                    if let unit { NumberWell(unit: unit.label, value: binding.distance, done: c.done, height: height) }
+                    NumberWell(unit: "bpm", value: binding.avgHr, done: c.done, height: height)
+                }
+                HStack(spacing: 8) {
+                    RPEMenu(rpe: binding.rpe, height: height, values: Array(stride(from: 1.0, through: 10, by: 1)))
+                    Spacer()
+                    DoneButton(done: c.done, height: height) { binding.wrappedValue.done.toggle() }
+                        .accessibilityLabel("\(CardioSection.label(c.modality)) done")
+                }
+            }
+            .card(padding: 14)
+        }
+    }
+}
+
+enum CardioSection {
+    static let modalities = ["run", "walk", "bike", "row", "swim", "elliptical", "stair", "ski_erg", "jump_rope", "hike", "other"]
+    static func label(_ m: String) -> String {
+        ["ski_erg": "Ski Erg", "jump_rope": "Jump Rope", "stair": "Stair Climber"][m] ?? m.capitalized
+    }
+    static func symbol(_ m: String) -> String {
+        ["run": "figure.run", "walk": "figure.walk", "bike": "figure.outdoor.cycle", "row": "figure.rower",
+         "swim": "figure.pool.swim", "elliptical": "figure.elliptical", "stair": "figure.stair.stepper",
+         "ski_erg": "figure.skiing.crosscountry", "jump_rope": "figure.jumprope", "hike": "figure.hiking"][m] ?? "heart"
+    }
+}
+
+// MARK: Rest timer
 
 /// Counts down to the end of the rest period; buzzes once when it's over.
 struct RestTimerBar: View {
     @Environment(AppModel.self) private var model
     let endsAt: Date
+    let next: String?
     @State private var buzzed = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let left = max(0, Int(endsAt.timeIntervalSince(context.date).rounded(.up)))
+            let total = max(1, model.restTotal ?? Double(left))
             HStack(spacing: 14) {
-                Image(systemName: left == 0 ? "bell.fill" : "timer")
-                Text(left == 0 ? "Rest's up" : String(format: "Rest %d:%02d", left / 60, left % 60))
-                    .font(.headline).monospacedDigit()
-                Spacer()
-                Button("+15s") { model.extendRest(by: 15) }.buttonStyle(.bordered)
-                Button(left == 0 ? "Done" : "Skip") { model.endRest() }.buttonStyle(.borderedProminent)
+                ZStack {
+                    Circle().stroke(Palette.well, lineWidth: 6)
+                    Circle().trim(from: 0, to: CGFloat(Double(left) / total))
+                        .stroke(Palette.volt, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.linear(duration: 1), value: left)
+                    if left == 0 { Image(systemName: "bell.fill").foregroundStyle(Palette.voltText) }
+                }
+                .frame(width: 52, height: 52)
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(left == 0 ? "Rest's up" : String(format: "%d:%02d", left / 60, left % 60))
+                        .font(.title.weight(.heavy)).monospacedDigit().foregroundStyle(Palette.text)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                    Text(next.map { "Next: \($0)" } ?? "Rest").font(.footnote).foregroundStyle(Palette.secondary).lineLimit(2)
+                }
+                Spacer(minLength: 0)
+                Button("+15s") { model.extendRest(by: 15) }
+                    .buttonStyle(SecondaryButtonStyle(height: 48, fill: true)).frame(width: 68)
+                Button(left == 0 ? "Done" : "Skip") { model.endRest() }
+                    .buttonStyle(PrimaryButtonStyle(height: 48)).frame(width: 72)
             }
-            .padding(.horizontal).padding(.vertical, 10)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-            .padding(.horizontal).padding(.bottom, 4)
+            .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 12)
+            .background(Palette.raised, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .shadow(color: .black.opacity(0.35), radius: 20, y: -4)
+            .padding(.horizontal, 12).padding(.bottom, 4)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(left == 0 ? "Rest is over" : "Rest, \(left) seconds left")
             .onChange(of: left == 0) { _, over in
                 if over && !buzzed { buzzed = true; UINotificationFeedbackGenerator().notificationOccurred(.success) }
             }
@@ -273,83 +543,109 @@ struct RestTimerBar: View {
     }
 }
 
-struct CardioSection: View {
+// MARK: Finish
+
+struct FinishSheet: View {
     @Environment(AppModel.self) private var model
-    let index: Int
+    @Environment(\.dismiss) private var dismiss
+    let workout: WorkoutDraft
+    @State private var rpe: Double = 7
+    @State private var confirmDiscard = false
 
-    static let modalities = ["run", "walk", "bike", "row", "swim", "elliptical", "stair", "ski_erg", "jump_rope", "hike", "other"]
-    static func label(_ m: String) -> String {
-        ["ski_erg": "Ski Erg", "jump_rope": "Jump Rope", "stair": "Stair Climber"][m] ?? m.capitalized
-    }
+    static let feel = [1: "Very easy", 2: "Easy", 3: "Moderate", 4: "Somewhat hard", 5: "Hard", 6: "Hard",
+                       7: "Very hard", 8: "Very hard", 9: "Near max", 10: "Max effort"]
 
     var body: some View {
-        if let c = model.activeWorkout?.cardio[safe: index] {
-            let binding = Binding(get: { model.activeWorkout?.cardio[safe: index] ?? c },
-                                  set: { model.activeWorkout?.cardio[index] = $0 })
-            let unit = CardioUnits.unit(c.modality, model.units)
-            Section {
-                if let plan = c.plan { Text(plan).font(.callout).foregroundStyle(.secondary) }
-                HStack(spacing: 8) {
-                    UnitField(unit: "min", value: binding.minutes)
-                    if let unit { UnitField(unit: unit.label, value: binding.distance) }
-                    UnitField(unit: "bpm", value: binding.avgHr)
-                    Menu {
-                        Button("No RPE") { binding.wrappedValue.rpe = nil }
-                        ForEach(Array(stride(from: 1.0, through: 10, by: 1)), id: \.self) { v in
-                            Button("RPE \(TrainingMath.number(v))") { binding.wrappedValue.rpe = v }
-                        }
-                    } label: { Text(c.rpe.map { "@\(TrainingMath.number($0))" } ?? "RPE").frame(minWidth: 44) }
-                    Spacer()
-                    Button { binding.wrappedValue.done.toggle() } label: {
-                        Image(systemName: c.done ? "checkmark.circle.fill" : "circle").imageScale(.large)
+        let nothingDone = workout.doneCount == 0
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(workout.name).font(.title.weight(.heavy)).foregroundStyle(Palette.text)
+                        Text([model.gyms.first { $0.id == workout.gymId }?.name,
+                              workout.startedAt.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())]
+                            .compactMap { $0 }.joined(separator: " · "))
+                            .font(.subheadline).foregroundStyle(Palette.secondary)
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(c.done ? Color.green : Color.secondary)
+                    HStack(spacing: 8) {
+                        StatTile(value: "\(max(1, Int(Date.now.timeIntervalSince(workout.startedAt) / 60)))", label: "Minutes")
+                        StatTile(value: "\(workout.doneSetCount)/\(workout.plannedSetCount)", label: "Sets done")
+                        StatTile(value: "\(workout.items.filter { $0.sets.contains(where: \.done) }.count + workout.cardio.filter(\.done).count)",
+                                 label: "Exercises")
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("How hard was it overall?").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(TrainingMath.number(rpe)).font(.system(size: 48, weight: .heavy)).monospacedDigit().foregroundStyle(Palette.text)
+                            Text(Self.feel[Int(rpe)] ?? "").font(.headline).foregroundStyle(Palette.text)
+                        }
+                        .accessibilityElement(children: .combine)
+                        Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                            ForEach([1, 6], id: \.self) { start in
+                                GridRow {
+                                    ForEach(start..<(start + 5), id: \.self) { v in
+                                        Toggle("\(v)", isOn: Binding(get: { Int(rpe) == v }, set: { if $0 { rpe = Double(v) } }))
+                                            .toggleStyle(RPEChipStyle())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .card(padding: 18, radius: 20)
+                    Label("Your assistant sees this after the next sync.", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.footnote).foregroundStyle(Palette.secondary)
+                    if nothingDone {
+                        Text("Tick at least one set to save this workout, or discard it.")
+                            .font(.footnote).foregroundStyle(Palette.warning)
+                    }
                 }
-            } header: {
-                Text(Self.label(c.modality) + (c.indoor == true ? " (indoor)" : ""))
+                .padding(20)
             }
+            .screenBackground()
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 6) {
+                    Button("Save workout") { dismiss(); model.finishWorkout(rpe: rpe) }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(nothingDone)
+                    Button("Discard workout", role: .destructive) { confirmDiscard = true }
+                        .font(.body.weight(.semibold)).foregroundStyle(Palette.danger)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .padding(.horizontal, 20).padding(.bottom, 4).background(Palette.ground)
+            }
+            .navigationTitle("Finish workout")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Back") { dismiss() } } }
+            .confirmationDialog("Discard this workout?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                Button("Discard workout", role: .destructive) { dismiss(); model.discardWorkout() }
+            } message: { Text("Nothing from it is saved.") }
         }
+        .presentationDetents([.large])
     }
 }
 
-struct NumberField: View {
-    let label: String
-    @Binding var value: Double?
-
-    init(_ label: String, value: Binding<Double?>) {
-        self.label = label
-        _value = value
-    }
-
-    var body: some View {
-        TextField(label, value: $value, format: .number)
-            .keyboardType(.decimalPad)
-            .multilineTextAlignment(.trailing)
-            .frame(width: 72)
-            .textFieldStyle(.roundedBorder)
-    }
-}
-
-/// A short number field with its unit always visible.
-struct UnitField: View {
-    let unit: String
-    @Binding var value: Double?
-
-    var body: some View {
-        HStack(spacing: 3) {
-            TextField("–", value: $value, format: .number)
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-                .frame(width: 50)
-                .textFieldStyle(.roundedBorder)
-            Text(unit).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+/// A square RPE choice: big enough to hit with a wet thumb.
+struct RPEChipStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn = true } label: {
+            configuration.label
+                .font(.title3.weight(.bold)).monospacedDigit()
+                .foregroundStyle(configuration.isOn ? Palette.onVolt : Palette.text)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .background(configuration.isOn ? Palette.volt : Palette.well, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("RPE \(String(describing: configuration.label))")
+        .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
     }
 }
+
+// MARK: Picker
 
 struct ExercisePicker: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     let gymId: String?
     let pick: (String) -> Void
     @State private var query = ""
@@ -368,16 +664,18 @@ struct ExercisePicker: View {
         NavigationStack {
             List(results) { ex in
                 Button { pick(ex.id) } label: {
-                    VStack(alignment: .leading) {
-                        Text(ex.name)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ex.name).foregroundStyle(Palette.text)
                         Text(ex.primary_muscles.joined(separator: ", ").replacingOccurrences(of: "_", with: " "))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Palette.secondary)
                     }
+                    .frame(minHeight: 44, alignment: .leading)
                 }
             }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search exercises")
             .navigationTitle("Add exercise")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
     }
 }

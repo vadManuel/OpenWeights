@@ -11,6 +11,10 @@ Where things stand and what's next. Update this as items land.
 - iOS app: onboarding (incl. server URL), Today (plans, programs), workout logging with
   suggested loads, rest timer, "last time", plate breakdown, supersets/circuits as rounds,
   cardio logging, history, gyms, settings; sync and import links
+- Redesign ("Iron & Volt"): one Up next card with an inline gym picker, week strip, big
+  mid-set targets (52 pt fields, 58 pt done tick), RPE on every set, collapsing finished
+  exercises, rest ring, RPE chips on finish, 3-step onboarding, training days per gym,
+  light and dark mode
 - Two live passes with Claude (results in [server/README.md](../server/README.md#evals-deferred))
 - Licenses (AGPL server, MPL app, CC0 catalog), README with self-hosting guide
 

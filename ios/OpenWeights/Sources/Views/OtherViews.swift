@@ -2,39 +2,156 @@ import OpenWeightsKit
 import GRDB
 import SwiftUI
 
+// MARK: History
+
+/// Per-session numbers for the History list.
+struct SessionStats { var sets = 0; var distanceM = 0.0 }
+
 struct HistoryView: View {
     @Environment(AppModel.self) private var model
+    @State private var stats: [String: SessionStats] = [:]
+    @State private var gymNames: [String: String] = [:]
+    @State private var total = 0
 
     var body: some View {
         NavigationStack {
-            List(model.history) { s in
-                NavigationLink {
-                    SessionDetail(session: s)
-                } label: {
-                    VStack(alignment: .leading) {
-                        Text(s.name ?? (s.source == "healthkit" ? "Imported workout" : "Workout")).font(.headline)
-                        Text([s.localDate, model.gyms.first { $0.id == s.gymId }?.name, s.sessionRpe.map { "RPE \(TrainingMath.number($0))" }]
-                            .compactMap { $0 }.joined(separator: " · "))
-                            .font(.subheadline).foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if model.history.isEmpty {
+                        ContentUnavailableView("No workouts yet", systemImage: "calendar",
+                                               description: Text("Finished workouts show up here."))
+                            .padding(.top, 60)
+                    } else {
+                        let weekStart = model.calendar.weekStart(model.today)
+                        let month = String(model.today.prefix(7))
+                        HStack(spacing: 8) {
+                            StatTile(value: "\(model.history.filter { $0.localDate >= weekStart }.count)", label: "This week")
+                            StatTile(value: "\(model.history.filter { $0.localDate.hasPrefix(month) }.count)", label: "This month")
+                            StatTile(value: "\(max(total, model.history.count))", label: "All time")
+                        }
+                        ForEach(months, id: \.0) { name, sessions in
+                            VStack(alignment: .leading, spacing: 8) {
+                                Eyebrow(name).padding(.horizontal, 4)
+                                VStack(spacing: 0) {
+                                    ForEach(sessions) { s in
+                                        NavigationLink { SessionDetail(session: s, gymName: gymNames[s.gymId ?? ""]) } label: { row(s) }
+                                            .buttonStyle(.plain)
+                                        if s.id != sessions.last?.id { Divider().overlay(Palette.hairline).padding(.leading, 74) }
+                                    }
+                                }
+                                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            }
+                        }
                     }
                 }
+                .padding(.horizontal, 16).padding(.bottom, 24)
             }
-            .overlay { if model.history.isEmpty { ContentUnavailableView("No workouts yet", systemImage: "calendar") } }
+            .screenBackground()
             .navigationTitle("History")
+            .task(id: model.history.first?.id) { load() }
         }
     }
+
+    var months: [(String, [WorkoutSession])] {
+        var out: [(String, [WorkoutSession])] = []
+        for s in model.history {
+            let name = model.calendar.date(s.localDate)?.formatted(.dateTime.month(.wide).year()) ?? String(s.localDate.prefix(7))
+            if out.last?.0 == name { out[out.count - 1].1.append(s) } else { out.append((name, [s])) }
+        }
+        return out
+    }
+
+    func row(_ s: WorkoutSession) -> some View {
+        let date = model.calendar.date(s.localDate)
+        return HStack(spacing: 14) {
+            VStack(spacing: 0) {
+                Text(date?.formatted(.dateTime.weekday(.abbreviated)).uppercased() ?? "").font(.caption2.weight(.bold)).foregroundStyle(Palette.secondary)
+                Text(date?.formatted(.dateTime.day()) ?? "").font(.title2.weight(.heavy)).monospacedDigit().foregroundStyle(Palette.text)
+            }
+            .frame(width: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(s.displayName).font(.headline).foregroundStyle(Palette.text)
+                Text(meta(s)).font(.footnote).foregroundStyle(Palette.secondary).lineLimit(2)
+            }
+            Spacer(minLength: 4)
+            if let rpe = s.sessionRpe { Badge(text: "RPE \(TrainingMath.number(rpe))") }
+            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
+        }
+        .padding(.horizontal, 16).frame(minHeight: 68)
+        .contentShape(Rectangle())
+    }
+
+    func meta(_ s: WorkoutSession) -> String {
+        let st = stats[s.id]
+        var parts: [String] = []
+        if let g = s.gymId.flatMap({ gymNames[$0] }) { parts.append(g) }
+        if let m = s.minutes { parts.append("\(m) min") }
+        if let n = st?.sets, n > 0 { parts.append("\(n) sets") }
+        if let d = st?.distanceM, d > 0 {
+            let u = model.units.distance == .km
+            parts.append("\(TrainingMath.number(d / (u ? 1000 : 1609.344))) \(u ? "km" : "mi")")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    func load() {
+        try? model.db.writer.read { db in
+            total = try WorkoutSession.fetchCount(db)
+            gymNames = Dictionary(uniqueKeysWithValues: try Gym.fetchAll(db).map { ($0.id, $0.name) })
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT e.session_id AS id, COUNT(l.id) AS sets FROM set_log l
+                JOIN session_exercise e ON e.id = l.session_exercise_id GROUP BY e.session_id
+                """)
+            var out: [String: SessionStats] = [:]
+            for r in rows { out[r["id"], default: .init()].sets = r["sets"] }
+            if let cardio = try? Row.fetchAll(db, sql: "SELECT session_id AS id, SUM(distance_m) AS d FROM cardio_log GROUP BY session_id") {
+                for r in cardio { out[r["id"], default: .init()].distanceM = r["d"] ?? 0 }
+            }
+            stats = out
+        }
+    }
+}
+
+extension WorkoutSession {
+    var displayName: String { name ?? (source == "healthkit" ? "Imported workout" : "Workout") }
+    var minutes: Int? { endedAt.map { max(1, Int($0.timeIntervalSince(startedAt) / 60)) } }
 }
 
 struct SessionDetail: View {
     @Environment(AppModel.self) private var model
     let session: WorkoutSession
-    @State private var rows: [(String, [String])] = []
+    let gymName: String?
+    @State private var rows: [(name: String, sets: [String])] = []
 
     var body: some View {
-        List(rows, id: \.0) { name, sets in
-            Section(name) { ForEach(sets, id: \.self) { Text($0).monospacedDigit() } }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text([gymName, model.calendar.date(session.localDate)?.formatted(.dateTime.weekday(.wide).month(.wide).day())]
+                    .compactMap { $0 }.joined(separator: " · "))
+                    .font(.subheadline).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
+                HStack(spacing: 8) {
+                    StatTile(value: session.minutes.map { "\($0)" } ?? "–", label: "Minutes")
+                    StatTile(value: "\(rows.reduce(0) { $0 + $1.sets.count })", label: "Sets")
+                    StatTile(value: session.sessionRpe.map { TrainingMath.number($0) } ?? "–", label: "RPE")
+                }
+                ForEach(rows, id: \.name) { r in
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(r.name).font(.headline).foregroundStyle(Palette.text)
+                        ForEach(Array(r.sets.enumerated()), id: \.offset) { i, set in
+                            HStack(spacing: 12) {
+                                Text("\(i + 1)").font(.subheadline.weight(.heavy)).foregroundStyle(Palette.voltText).frame(width: 22)
+                                Text(set).font(.body).monospacedDigit().foregroundStyle(Palette.text)
+                            }
+                        }
+                    }
+                    .card()
+                }
+                if let notes = session.notes, !notes.isEmpty { Text(notes).font(.callout).foregroundStyle(Palette.secondary).card() }
+            }
+            .padding(16)
         }
-        .navigationTitle(session.name ?? "Workout")
+        .screenBackground()
+        .navigationTitle(session.displayName)
         .task {
             let units = model.units
             rows = (try? model.db.writer.read { db in
@@ -51,44 +168,117 @@ struct SessionDetail: View {
     }
 }
 
+// MARK: Gyms
+
 struct GymsView: View {
     @Environment(AppModel.self) private var model
-    @State private var adding = false
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    Text("Each workout only uses what that gym has. Your assistant can add gyms for trips.")
+                        .font(.subheadline).foregroundStyle(Palette.secondary)
+                        .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 4, trailing: 20))
+                }
                 ForEach(model.gyms) { g in
-                    NavigationLink { GymEditor(gym: g) } label: {
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(g.name).font(.headline)
-                                Text(g.items.isEmpty ? "Bodyweight only" : "\(g.items.count) items")
-                                    .font(.subheadline).foregroundStyle(.secondary)
+                    Section {
+                        NavigationLink { GymEditor(gym: g) } label: { GymCard(gym: g) }
+                            .listRowBackground(Palette.surface)
+                            .swipeActions {
+                                if g.id != model.gymSettings?.default_gym_id {
+                                    Button("Archive", role: .destructive) { model.archive(g) }
+                                    Button("Default") { model.makeDefault(g) }.tint(.blue)
+                                }
                             }
-                            Spacer()
-                            if g.id == model.gymSettings?.default_gym_id { Text("Default").font(.caption).foregroundStyle(.secondary) }
-                            if g.updatedBy == "assistant" { Image(systemName: "sparkles").foregroundStyle(.secondary) }
-                        }
-                    }
-                    .swipeActions {
-                        if g.id != model.gymSettings?.default_gym_id {
-                            Button("Default") { model.makeDefault(g) }.tint(.blue)
-                            Button("Archive", role: .destructive) { model.archive(g) }
-                        }
+                            .contextMenu {
+                                if g.id != model.gymSettings?.default_gym_id {
+                                    Button { model.makeDefault(g) } label: { Label("Make default", systemImage: "star") }
+                                    Button(role: .destructive) { model.archive(g) } label: { Label("Archive", systemImage: "archivebox") }
+                                }
+                            }
                     }
                 }
             }
+            .listSectionSpacing(12)
+            .scrollContentBackground(.hidden)
+            .screenBackground()
             .navigationTitle("Gyms")
-            .toolbar { Button { adding = true } label: { Image(systemName: "plus") } }
-            .confirmationDialog("Start from", isPresented: $adding) {
-                ForEach(Catalog.shared.presets) { p in
-                    Button(p.name) {
-                        model.save(gym: Gym(name: p.name, items: p.items, weights: p.default_weights?[model.units.load.rawValue], notes: p.notes))
+            .toolbar {
+                Menu {
+                    Section("Start from") {
+                        ForEach(Catalog.shared.presets) { p in
+                            Button(p.name) {
+                                model.save(gym: Gym(name: p.name, items: p.items, weights: p.default_weights?[model.units.load.rawValue], notes: p.notes))
+                            }
+                        }
                     }
+                } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Add gym")
+            }
+        }
+    }
+}
+
+struct GymCard: View {
+    @Environment(AppModel.self) private var model
+    let gym: Gym
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text(gym.name).font(.title3.bold()).foregroundStyle(Palette.text)
+                if gym.id == model.gymSettings?.default_gym_id { Badge(text: "Default", prominent: true) }
+                if gym.updatedBy == "assistant" { Badge(text: "From assistant") }
+            }
+            Text(model.gymMeta(gym)).font(.subheadline).foregroundStyle(Palette.secondary)
+            if !gym.items.isEmpty {
+                let labels = gym.items.compactMap { id in Catalog.shared.vocab.equipment.first { $0.id == id }?.shortLabel }
+                FlowLayout(spacing: 6) {
+                    ForEach(labels.prefix(4), id: \.self) { Text($0).chipText() }
+                    if labels.count > 4 { Text("+\(labels.count - 4)").chipText() }
                 }
             }
         }
+        .padding(.vertical, 6)
+    }
+}
+
+extension Text {
+    func chipText() -> some View {
+        self.font(.footnote).foregroundStyle(Palette.text)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Palette.raised, in: Capsule())
+    }
+}
+
+extension AppModel {
+    static let weekdayKeys = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+    /// "9 items · Mon, Thu" or "4 items · trip Dec 14–17"
+    func gymMeta(_ g: Gym) -> String {
+        var parts = [g.items.isEmpty ? "Bodyweight only" : "\(g.items.count) \(g.items.count == 1 ? "item" : "items")"]
+        if let from = g.temporaryFrom, let until = g.temporaryUntil {
+            parts.append("trip \(relativeDay(from)) – \(relativeDay(until))")
+        }
+        let days = Self.weekdayKeys.filter { gymSettings?.by_day[$0] == g.id }.map { $0.prefix(1).uppercased() + $0.dropFirst() }
+        if !days.isEmpty { parts.append(days.joined(separator: ", ")) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Train at `gym` on that weekday, or stop.
+    func setDay(_ key: String, gym: Gym, on: Bool) {
+        guard var s = gymSettings else { return }
+        if on { s.by_day[key] = gym.id } else if s.by_day[key] == gym.id { s.by_day[key] = nil }
+        try? db.setSetting(.gymSettings, s)
+        reload()
+    }
+}
+
+extension Catalog.EquipmentItem {
+    /// The label without its parenthetical: "Suspension Trainer".
+    var shortLabel: String {
+        label.split(separator: "(").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? label
     }
 }
 
@@ -96,25 +286,108 @@ struct GymEditor: View {
     @Environment(AppModel.self) private var model
     @State var gym: Gym
 
+    static let groups: [(String, [String])] = [
+        ("Free weights", ["barbell", "dumbbells", "adjustable_dumbbells", "kettlebells", "weight_plates", "ez_bar", "trap_bar", "landmine"]),
+        ("Racks and benches", ["squat_rack", "bench", "incline_bench", "pull_up_bar", "dip_station", "smith_machine"]),
+        ("Machines", ["cable_machine", "lat_pulldown", "leg_press", "machines"]),
+        ("Bodyweight and accessories", ["rings", "suspension_trainer", "resistance_bands", "medicine_ball", "stability_ball",
+                                        "foam_roller", "ab_wheel", "plyo_box", "jump_rope"]),
+        ("Conditioning", ["sled", "battle_ropes", "strongman_implements", "specialty"]),
+        ("Cardio", ["rower", "bike", "air_bike", "treadmill", "elliptical", "stair_climber", "ski_erg", "pool",
+                    "outdoor_running", "outdoor_cycling"]),
+    ]
+
     var body: some View {
-        Form {
-            Section("Name") { TextField("Name", text: $gym.name) }
-            Section {
-                TextField("Notes (e.g. racks busy 5–6pm)", text: Binding(get: { gym.notes ?? "" }, set: { gym.notes = $0.isEmpty ? nil : $0 }), axis: .vertical)
-            }
-            Section("Equipment") {
-                ForEach(Catalog.shared.vocab.equipment, id: \.id) { item in
-                    Toggle(item.label, isOn: Binding(
-                        get: { gym.items.contains(item.id) },
-                        set: { on in if on { gym.items.append(item.id) } else { gym.items.removeAll { $0 == item.id } } }
-                    ))
+        let vocab = Catalog.shared.vocab.equipment
+        let grouped = Set(Self.groups.flatMap(\.1))
+        let rest = vocab.map(\.id).filter { !grouped.contains($0) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                VStack(spacing: 0) {
+                    LabeledField(label: "Name") { TextField("Name", text: $gym.name) }
+                    Divider().overlay(Palette.hairline).padding(.leading, 16)
+                    LabeledField(label: "Notes") {
+                        TextField("e.g. racks busy 5–6pm", text: Binding(get: { gym.notes ?? "" }, set: { gym.notes = $0.isEmpty ? nil : $0 }), axis: .vertical)
+                    }
+                }
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Eyebrow("Train here on").padding(.horizontal, 4)
+                    HStack(spacing: 6) {
+                        ForEach(AppModel.weekdayKeys, id: \.self) { key in
+                            Toggle(String(key.prefix(1)).uppercased(), isOn: Binding(
+                                get: { model.gymSettings?.by_day[key] == gym.id },
+                                set: { model.setDay(key, gym: gym, on: $0) }))
+                                .toggleStyle(DayChipStyle(day: key))
+                        }
+                    }
+                    Text("Workouts on these days use this gym unless a plan says otherwise.")
+                        .font(.footnote).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
+                }
+
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Equipment").font(.title3.bold()).foregroundStyle(Palette.text)
+                    Spacer()
+                    Text("\(gym.items.count) selected").font(.subheadline).monospacedDigit().foregroundStyle(Palette.secondary)
+                }
+                .padding(.horizontal, 4)
+
+                ForEach(Self.groups + (rest.isEmpty ? [] : [("Other", rest)]), id: \.0) { name, ids in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Eyebrow(name).padding(.horizontal, 4)
+                        FlowLayout(spacing: 8) {
+                            ForEach(ids, id: \.self) { id in
+                                if let item = vocab.first(where: { $0.id == id }) {
+                                    Toggle(item.shortLabel, isOn: Binding(
+                                        get: { gym.items.contains(id) },
+                                        set: { on in if on { gym.items.append(id) } else { gym.items.removeAll { $0 == id } } }))
+                                        .toggleStyle(ChipToggleStyle())
+                                }
+                            }
+                        }
+                    }
                 }
             }
+            .padding(16)
         }
+        .screenBackground()
         .navigationTitle(gym.name)
+        .navigationBarTitleDisplayMode(.inline)
         .onDisappear { model.save(gym: gym) }
     }
 }
+
+struct LabeledField<Content: View>: View {
+    let label: String
+    @ViewBuilder let content: Content
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(label).font(.subheadline).foregroundStyle(Palette.secondary).frame(width: 56, alignment: .leading)
+            content.font(.body).foregroundStyle(Palette.text)
+        }
+        .padding(.horizontal, 16).frame(minHeight: 52)
+    }
+}
+
+struct DayChipStyle: ToggleStyle {
+    let day: String
+    func makeBody(configuration: ToggleStyleConfiguration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            configuration.label
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(configuration.isOn ? Palette.onVolt : Palette.text)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(configuration.isOn ? Palette.volt : Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(day.capitalized))
+        .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+    }
+}
+
+// MARK: Settings
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
@@ -124,38 +397,66 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 10) {
+                            Circle().fill(model.account?.lastSyncAt == nil ? Palette.warning : Palette.voltText).frame(width: 10, height: 10)
+                            Text(syncTitle).font(.headline).foregroundStyle(Palette.text)
+                            Spacer()
+                            if model.syncing { ProgressView() }
+                        }
+                        HStack(spacing: 8) {
+                            if let url = model.connectorURL {
+                                Button {
+                                    UIPasteboard.general.string = url.absoluteString; copied = true
+                                } label: { Label(copied ? "Copied" : "Copy link", systemImage: copied ? "checkmark" : "doc.on.doc") }
+                                    .buttonStyle(SecondaryButtonStyle(height: 44, fill: true))
+                            }
+                            Button { Task { await model.syncNow() } } label: { Label("Sync now", systemImage: "arrow.triangle.2.circlepath") }
+                                .buttonStyle(SecondaryButtonStyle(height: 44, fill: true))
+                                .disabled(model.syncing)
+                        }
+                        Text("Server · \(model.account?.server.host() ?? model.serverURL.host() ?? "")")
+                            .font(.footnote).foregroundStyle(Palette.secondary)
+                    }
+                    .padding(.vertical, 6)
+                } header: { Text("Assistant") } footer: {
+                    Text("Paste the connector link into Claude: Settings → Connectors → Add custom connector. It's private to you.")
+                }
                 Section("Units") {
                     Picker("Units", selection: Binding(get: { model.units.load == .kg }, set: { model.setUnits($0 ? .metric : .imperial) })) {
-                        Text("kg / km").tag(true)
-                        Text("lb / mi").tag(false)
-                    }.pickerStyle(.segmented)
+                        Text("kg · km").tag(true)
+                        Text("lb · mi").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                 }
                 Section {
                     Toggle("Body data (weight, sleep, heart rate)", isOn: Binding(get: { model.sharing.body }, set: { model.setSharing(Sharing(body: $0, notes: model.sharing.notes)) }))
                     Toggle("Notes", isOn: Binding(get: { model.sharing.notes }, set: { model.setSharing(Sharing(body: model.sharing.body, notes: $0)) }))
                 } header: { Text("Shared with your assistant") } footer: {
-                    Text("Workouts, goals, gyms, and injuries are always shared: your assistant needs them to plan.")
+                    Text("Workouts, goals, gyms and injuries are always shared: your assistant needs them to plan.")
                 }
                 Section {
-                    if let url = model.connectorURL {
-                        Button(copied ? "Copied" : "Copy connector URL") { UIPasteboard.general.string = url.absoluteString; copied = true }
-                    }
-                    Button("Sync now") { Task { await model.syncNow() } }.disabled(model.syncing)
-                    if let last = model.account?.lastSyncAt {
-                        LabeledContent("Last sync", value: last.formatted(date: .abbreviated, time: .shortened))
-                    }
-                    LabeledContent("Server", value: model.account?.server.host() ?? model.serverURL.host() ?? "")
-                } header: { Text("Assistant") }
-                Section {
                     Button("Delete my data from the server", role: .destructive) { confirmDelete = true }
+                        .frame(maxWidth: .infinity)
                 } footer: {
                     Text("The server only holds an encrypted summary and items waiting for this phone. Your full history stays here.")
                 }
             }
+            .tint(Palette.voltText)
+            .scrollContentBackground(.hidden)
+            .screenBackground()
             .navigationTitle("Settings")
+            .refreshable { await model.syncNow() }
             .confirmationDialog("Delete everything the server holds for you?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete server data", role: .destructive) { Task { await model.deleteServerData() } }
             }
         }
+    }
+
+    var syncTitle: String {
+        guard let last = model.account?.lastSyncAt else { return "Not synced yet" }
+        return "Synced \(last.formatted(.relative(presentation: .named)))"
     }
 }

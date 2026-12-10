@@ -1,59 +1,31 @@
 import OpenWeightsKit
 import SwiftUI
 
-/// Active program on Today: this week's sessions, done or not.
-struct ProgramSection: View {
-    @Environment(AppModel.self) private var model
-    let start: (ProgramSchedule.Entry) -> Void
-
-    var body: some View {
-        if let program = model.activeProgram?.programPlan, let schedule = model.schedule {
-            let week = schedule.week(containing: model.today) ?? 1
-            Section {
-                ForEach(model.thisWeek) { entry in
-                    let done = model.programDone.contains(entry.id)
-                    Button { start(entry) } label: {
-                        HStack {
-                            Image(systemName: done ? "checkmark.circle.fill" : (entry.date == model.today ? "play.circle.fill" : "circle"))
-                                .foregroundStyle(done ? Color.green : Color.accentColor)
-                            VStack(alignment: .leading) {
-                                Text(entry.session.name).font(.headline)
-                                Text([entry.date, model.gymFor(session: entry.session)?.name].compactMap { $0 }.joined(separator: " · "))
-                                    .font(.subheadline).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(done)
-                }
-                NavigationLink("Whole program") { ProgramDetail(program: program, schedule: schedule) }
-            } header: {
-                Text("\(program.name) · week \(week) of \(schedule.weeks) · \(schedule.entries.first { $0.week == week }?.phase ?? "")")
-            }
-        }
-    }
-}
-
 /// A program from the assistant, waiting to be accepted.
-struct IncomingProgramRow: View {
+struct IncomingProgramCard: View {
     @Environment(AppModel.self) private var model
     let record: PlanRecord
 
     var body: some View {
         if let p = record.programPlan {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(p.name).font(.headline)
-                Text("\(p.weeks.count) weeks · \(p.split) · starts \(p.start_date)").font(.subheadline).foregroundStyle(.secondary)
-                Text(p.intent).font(.footnote).foregroundStyle(.secondary)
-                if model.activeProgram != nil {
-                    Text("Starting it replaces your current program.").font(.footnote).foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 12) {
+                Text("NEW PROGRAM FROM YOUR ASSISTANT").font(.caption.weight(.bold)).tracking(0.8).foregroundStyle(Palette.voltText)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(p.name).font(.title2.weight(.heavy)).foregroundStyle(Palette.text)
+                    Text("\(p.weeks.count) weeks · \(p.split) · starts \(model.relativeDay(p.start_date))")
+                        .font(.subheadline).foregroundStyle(Palette.secondary)
                 }
-                HStack {
-                    Button("Start program") { model.acceptProgram(record) }.buttonStyle(.borderedProminent)
-                    Button("Not now") { model.declineProgram(record) }.buttonStyle(.bordered)
+                Text(p.intent).font(.subheadline).foregroundStyle(Palette.secondary)
+                if model.activeProgram != nil {
+                    Label("Starting it replaces your current program.", systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(Palette.warning)
+                }
+                HStack(spacing: 10) {
+                    Button("Not now") { model.declineProgram(record) }.buttonStyle(SecondaryButtonStyle(height: 52))
+                    Button("Start program") { model.acceptProgram(record) }.buttonStyle(PrimaryButtonStyle(height: 52))
                 }
             }
-            .padding(.vertical, 4)
+            .card(padding: 20, radius: 24)
         }
     }
 }
@@ -62,25 +34,54 @@ struct ProgramDetail: View {
     @Environment(AppModel.self) private var model
     let program: ProgramPlan
     let schedule: ProgramSchedule
+    @State private var preview: Startable?
 
     var body: some View {
-        List {
-            Section { Text(program.intent).font(.callout) }
-            ForEach(1...max(1, schedule.weeks), id: \.self) { week in
-                let entries = schedule.entries.filter { $0.week == week }
-                Section("Week \(week) · \(entries.first?.phase ?? "")") {
-                    if let note = entries.first?.note { Text(note).font(.footnote).foregroundStyle(.secondary) }
-                    ForEach(entries) { e in
+        let current = schedule.week(containing: model.today) ?? 1
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text(program.intent).font(.callout).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
+                ForEach(1...max(1, schedule.weeks), id: \.self) { week in
+                    let entries = schedule.entries.filter { $0.week == week }
+                    VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text(e.session.name)
-                            Spacer()
-                            Text(e.date).foregroundStyle(.secondary)
-                            if model.programDone.contains(e.id) { Image(systemName: "checkmark").foregroundStyle(.green) }
+                            Eyebrow("Week \(week)\(entries.first.map { $0.phase.isEmpty ? "" : " · \($0.phase)" } ?? "")")
+                            if week == current { Badge(text: "This week", prominent: true) }
                         }
+                        .padding(.horizontal, 4)
+                        if let note = entries.first?.note {
+                            Text(note).font(.footnote).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
+                        }
+                        VStack(spacing: 0) {
+                            ForEach(entries) { e in
+                                let done = model.programDone.contains(e.id)
+                                Button { preview = Startable(plan: nil, entry: e, session: e.session) } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                                            .font(.title3).foregroundStyle(done ? Palette.voltText : Palette.tertiary)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(e.session.name).font(.headline).foregroundStyle(Palette.text)
+                                            Text(model.relativeDay(e.date)).font(.subheadline).foregroundStyle(Palette.secondary)
+                                        }
+                                        Spacer()
+                                        if !done { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary) }
+                                    }
+                                    .padding(.horizontal, 16).frame(minHeight: 60)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(done)
+                                if e != entries.last { Divider().overlay(Palette.hairline).padding(.leading, 52) }
+                            }
+                        }
+                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     }
                 }
             }
+            .padding(16)
         }
+        .screenBackground()
         .navigationTitle(program.name)
+        .sheet(item: $preview) { SessionPreview(item: $0) }
     }
 }

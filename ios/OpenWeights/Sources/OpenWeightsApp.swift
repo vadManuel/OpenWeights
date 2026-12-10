@@ -32,6 +32,11 @@ struct OpenWeightsApp: App {
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    #if DEBUG
+    @State private var tab = UserDefaults.standard.string(forKey: "OpenWeightsTab") ?? "today" // simulator checks
+    #else
+    @State private var tab = "today"
+    #endif
 
     var body: some View {
         @Bindable var model = model
@@ -39,12 +44,13 @@ struct RootView: View {
             if !model.onboarded {
                 OnboardingView()
             } else {
-                TabView {
-                    Tab("Today", systemImage: "figure.strengthtraining.traditional") { TodayView() }
-                    Tab("History", systemImage: "calendar") { HistoryView() }
-                    Tab("Gyms", systemImage: "dumbbell") { GymsView() }
-                    Tab("Settings", systemImage: "gearshape") { SettingsView() }
+                TabView(selection: $tab) {
+                    Tab("Today", systemImage: "dumbbell.fill", value: "today") { TodayView() }
+                    Tab("History", systemImage: "calendar", value: "history") { HistoryView() }
+                    Tab("Gyms", systemImage: "mappin.and.ellipse", value: "gyms") { GymsView() }
+                    Tab("Settings", systemImage: "gearshape", value: "settings") { SettingsView() }
                 }
+                .tint(Palette.voltText)
                 .fullScreenCover(isPresented: .init(get: { model.activeWorkout != nil }, set: { if !$0 { model.discardWorkout() } })) {
                     WorkoutView()
                 }
@@ -53,10 +59,15 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             if let m = model.message {
                 Text(m)
-                    .font(.footnote)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(.thinMaterial, in: Capsule())
-                    .padding(.bottom, 60)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Palette.text)
+                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .background(Palette.raised, in: Capsule())
+                    .overlay { Capsule().strokeBorder(Palette.hairline) }
+                    .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 64)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                     .onTapGesture { model.message = nil }
                     .task(id: m) { try? await Task.sleep(for: .seconds(4)); if model.message == m { model.message = nil } }
             }

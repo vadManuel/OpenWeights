@@ -30,6 +30,9 @@ final class AppModel {
     var activeWorkout: WorkoutDraft? { didSet { persistWorkout() } }
     var syncing = false
     var message: String?
+    /// Length of the current rest period, for the timer ring. Not saved: after a relaunch
+    /// the ring starts full from what's left.
+    var restTotal: Double?
 
     var onboarded: Bool { gymSettings != nil }
 
@@ -187,6 +190,7 @@ final class AppModel {
 
     func startRest(seconds: Int) {
         let ends = Date.now.addingTimeInterval(TimeInterval(seconds))
+        restTotal = Double(seconds)
         activeWorkout?.restEndsAt = ends
         scheduleRestNotification(at: ends)
     }
@@ -200,6 +204,7 @@ final class AppModel {
     func extendRest(by seconds: Int) {
         guard let ends = activeWorkout?.restEndsAt else { return }
         let new = max(Date.now, ends).addingTimeInterval(TimeInterval(seconds))
+        restTotal = max(restTotal ?? 0, new.timeIntervalSinceNow)
         activeWorkout?.restEndsAt = new
         scheduleRestNotification(at: new)
     }
