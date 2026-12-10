@@ -28,6 +28,12 @@ final class AppModel {
     private(set) var schedule: ProgramSchedule?
     private(set) var programDone: Set<String> = []
     private(set) var incomingPrograms: [PlanRecord] = []
+    /// Recently deleted workouts (and versions before an edit), newest first.
+    private(set) var trash: [TrashEntry] = []
+    private(set) var constraints: [ConstraintRecord] = []
+    private(set) var profile = Profile()
+    private(set) var goals = Goals()
+    private(set) var schedulePrefs = SchedulePrefs()
     var today: String { calendar.day(.now) }
     var activeWorkout: WorkoutDraft? { didSet { persistWorkout() } }
     var syncing = false
@@ -99,11 +105,16 @@ final class AppModel {
             units = try db.setting(.units, as: Units.self) ?? .metric
             sharing = try db.setting(.sharing, as: Sharing.self) ?? Sharing()
             gymSettings = try db.setting(.gymSettings, as: GymSettings.self)
+            profile = try db.setting(.profile, as: Profile.self) ?? Profile()
+            goals = try db.setting(.goals, as: Goals.self) ?? Goals()
+            schedulePrefs = try db.setting(.schedule, as: SchedulePrefs.self) ?? SchedulePrefs()
             try db.writer.read { db in
                 gyms = try Gym.filter(Column("archived_at") == nil).order(Column("name")).fetchAll(db)
                 inbox = try PlanRecord.filter(["inbox", "scheduled"].contains(Column("status")) && Column("kind") == "plan")
                     .order(Column("received_at").desc).fetchAll(db)
                 history = try WorkoutSession.order(Column("started_at").desc).limit(100).fetchAll(db)
+                trash = try WorkoutTrash.list(db)
+                constraints = try ConstraintRecord.order(Column("since").desc).fetchAll(db)
             }
             try programs.finishIfOver(today: today)
             activeProgram = try programs.active()
@@ -325,6 +336,56 @@ final class AppModel {
     private func persistWorkout() {
         if let w = activeWorkout { try? db.setSetting(.activeWorkout, w) }
         else { try? db.writer.write { try $0.execute(sql: "DELETE FROM setting WHERE key = 'active_workout'") } }
+    }
+
+    // MARK: Delete and restore
+
+    /// Moves a workout to Recently deleted (30 days), with Undo.
+    func deleteWorkout(_ session: WorkoutSession) {
+        do {
+            try db.writer.write { try WorkoutTrash.delete(session.id, by: "user", $0, now: .now) }
+            reload()
+            message = "Workout deleted"
+            undo = { [weak self] in self?.restoreWorkout(session.id) }
+            Task { await syncNow() } // the assistant's copy of the history follows
+        } catch {
+            message = "Couldn't delete: \(error.localizedDescription)"
+        }
+    }
+
+    func restoreWorkout(_ sessionId: String) {
+        do {
+            try db.writer.write { try WorkoutTrash.restore(sessionId, by: "user", $0, now: .now) }
+            reload()
+            message = "Restored"
+            Task { await syncNow() }
+        } catch {
+            message = "Couldn't restore: \(error.localizedDescription)"
+        }
+    }
+
+    /// Removes a Recently deleted entry for good (the user confirmed).
+    func purge(_ t: TrashEntry) {
+        _ = try? db.writer.write { try t.delete($0) }
+        reload()
+        Task { await syncNow() }
+    }
+
+    func removeConstraint(_ c: ConstraintRecord) {
+        do {
+            _ = try db.writer.write { try c.delete($0) }
+            reload()
+            message = "Removed “\(c.description)”"
+            undo = { [weak self] in
+                guard let self else { return }
+                try? self.db.writer.write { try c.insert($0) }
+                self.reload()
+                self.message = nil
+            }
+            Task { await syncNow() }
+        } catch {
+            message = "Couldn't remove: \(error.localizedDescription)"
+        }
     }
 
     // MARK: Swap

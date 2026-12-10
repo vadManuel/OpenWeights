@@ -29,6 +29,14 @@ extension AppModel {
             }
         }
         if defaults.bool(forKey: "OpenWeightsSwap"), activeWorkout != nil { showingList = true }
+        // -OpenWeightsDemoManage YES: something in Recently deleted, and an injury (screenshots).
+        if defaults.bool(forKey: "OpenWeightsDemoManage"), trash.isEmpty, let s = history.first {
+            try? db.writer.write { db in
+                try WorkoutTrash.delete(s.id, by: "assistant", db, now: .now)
+                try ConstraintRecord(kind: "injury", description: "Sore left shoulder", muscles: ["front_delts"], severity: "mild", since: "2026-12-02").insert(db)
+            }
+            reload()
+        }
         // -OpenWeightsGuideSteps N: start guided mode and complete N steps (screenshots).
         let steps = defaults.integer(forKey: "OpenWeightsGuideSteps")
         if steps > 0, var w = activeWorkout, w.guide == nil {

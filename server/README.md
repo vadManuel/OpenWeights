@@ -2,7 +2,8 @@
 
 Cloudflare Worker that connects a user's AI assistant (Claude, ChatGPT, Gemini, …)
 to their OpenWeights data. The phone stays the source of truth: it uploads an encrypted
-training snapshot, and the assistant reads it through MCP tools. Design:
+training snapshot and an encrypted copy of its full workout history, and the assistant
+reads them through MCP tools. Changes the assistant makes go back to the phone. Design:
 [`docs/snapshot-schema.md`](../docs/snapshot-schema.md), [`docs/plan-schema.md`](../docs/plan-schema.md).
 
 ## Endpoints
@@ -11,7 +12,8 @@ training snapshot, and the assistant reads it through MCP tools. Design:
 |---|---|---|
 | `POST /mcp/<token>` | assistant | MCP, Streamable HTTP, stateless, JSON responses |
 | `PUT /api/snapshot` | phone | upload the encrypted snapshot (≤ 512 KB) |
-| `GET /api/outbox` | phone | plans / programs / gym changes waiting for pickup |
+| `PUT /api/history` | phone | upload the encrypted full workout history, `{ as_of, envelope }` (≤ 1.9 MB). The account must exist (snapshot first) |
+| `GET /api/outbox` | phone | plans, programs and other changes from chat waiting for pickup |
 | `POST /api/outbox/ack` | phone | `{ ids }` delivered, delete them |
 | `DELETE /api/account` | phone | delete everything for this account |
 | `GET /import` | browser | fallback page for import links when the app isn't installed |
@@ -26,25 +28,40 @@ carry headers. **Never log request URLs.**
 
 Data is stored as AES-256-GCM ciphertext under `HKDF-SHA256(secret, salt = account id,
 info = "clout/v1/data")`, with AAD `"<accountIdHex>:<kind>:<recordId>"` (see
-`src/crypto.ts`). The phone encrypts snapshots, and the server encrypts outbox
-items. The server never stores the secret, only its SHA-256, so the database alone
-can't be read. It does decrypt while handling a request, because the assistant
-needs the plaintext.
+`src/crypto.ts`). The phone encrypts snapshots and the history document (kind
+`history_doc`, record id `history`), and the server encrypts outbox items. The server
+never stores the secret, only its SHA-256, so the database alone can't be read. It does
+decrypt while handling a request, because the assistant needs the plaintext.
+
+## Storage and privacy
+
+| What | Where | Why |
+|---|---|---|
+| Training snapshot | `accounts` row | the summary the assistant plans from |
+| Full workout history | `history_docs` row, one per account, replaced on each upload | so the assistant can list, edit and delete workouts. Notes are left out when the user doesn't share them |
+| Outbox | `outbox` rows | changes from chat waiting for the phone |
+
+All three are ciphertext only the connector URL's secret opens. The history is the
+largest thing stored: every workout the user has logged, kept as the phone's latest
+copy, never merged or versioned on the server. The assistant can't change what the user
+shares (`sharing`): `update_profile` refuses it, and only the app can change it.
 
 ## Data retention
 
 - **Abandoned accounts:** an account the phone hasn't synced in **90 days** is deleted,
-  with everything waiting in its outbox, by a daily cron (`src/retention.ts`,
+  with everything waiting in its outbox and its history document, by a daily cron (`src/retention.ts`,
   `crons` in `wrangler.jsonc`). Reinstalling the app makes a new account, so old ones
-  would otherwise stay forever. "Synced" means a phone API call (snapshot upload, outbox
-  fetch or ack); the assistant reading through MCP doesn't count. If that phone does come
+  would otherwise stay forever. "Synced" means a phone API call (snapshot or history upload,
+  outbox fetch or ack); the assistant reading through MCP doesn't count. If that phone does come
   back, its next snapshot upload recreates the account under the same token, and the
   connector URL works again.
 - **Outbox items** are deleted when the phone acks them. Unacked ones stop being served
   after 30 days but stay in the table until the account goes.
 - **Rate-limit counters** (hashed IPs, account ids) are pruned as requests come in, and
   anything older than a day by the same daily cron.
-- **Delete my data** in the app calls `DELETE /api/account`, which removes it at once.
+- **History document:** replaced by each upload, so only the latest copy exists.
+- **Delete my data** in the app calls `DELETE /api/account`, which removes all of it
+  (snapshot, history, outbox) at once.
 
 ## Configuration
 
@@ -64,7 +81,7 @@ needs the plaintext.
 |---|---|
 | 120 requests/min per IP | everything |
 | 60 calls/min per account | MCP (a planning chat uses ~10–15) |
-| 30 requests/min per account | phone API (a sync is 3) |
+| 30 requests/min per account | phone API (a sync is 3 or 4) |
 | 3 new accounts/min per IP, 1,000/day overall | first snapshot upload (`MAX_NEW_ACCOUNTS_PER_DAY`) |
 | 200 waiting items per account | outbox |
 
@@ -87,6 +104,17 @@ enforce in live tests, so the counting is done in D1.
 | `save_program` | write | Validates and queues a multi-week program |
 | `save_gym` | write | Creates or updates a gym, immediately visible to the other tools |
 | `cancel_plan` | write | Removes a pending plan, or asks the phone to drop a delivered one |
+| `list_workouts` | read | Full history, newest first, filtered and paged, with this chat's pending changes |
+| `get_workout` | read | One workout in full, loads in kg and the user's units, plus its earlier versions |
+| `log_workout` | write | Queues one workout the user did but didn't record |
+| `update_workout` | write | Queues a correction; the old version goes to Recently deleted |
+| `delete_workouts` | write | Queues up to 50 workouts for Recently deleted |
+| `restore_workouts` | write | Queues workouts back from Recently deleted |
+| `update_profile` | write | Queues units, profile, goals or schedule changes (never sharing) |
+| `save_constraint` | write | Creates, updates or removes an injury or avoid rule; counts for planning at once |
+| `save_note` | write | Adds, updates or removes a journal note |
+| `log_body_metrics` | write | Queues weight, body fat, resting HR, HRV, sleep or VO2 max |
+| `respond_to_program` | write | Queues the user's accept or decline of a proposed program |
 
 Validation (`src/validate.ts`) returns **errors** (nothing saved) and **warnings**
 (saved, worth telling the user), each with a path and a fix: unknown exercises,
@@ -95,8 +123,8 @@ don't match how the exercise is measured, poor recovery, long sessions, stale da
 Structural rules live in the Zod schemas (`src/plan.ts`), so the SDK reports them as
 `message at path`.
 
-**Keep the tool definitions small.** Every chat loads them. All nine come to about
-13k tokens. Prefer flat shapes and validated strings over nested unions and large
+**Keep the tool definitions small.** Every chat loads them. All 21 come to about
+18k tokens. Prefer flat shapes and validated strings over nested unions and large
 enums, which JSON Schema inlines at every use.
 
 ### Outbox payloads (decrypted by the phone)
@@ -107,10 +135,15 @@ enums, which JSON Schema inlines at every use.
 | `program` | `{ program_id, created_at, program }` |
 | `gym` | `{ change_id, created_at, created, gym_id, change }`: apply `change` to the gym `gym_id` (create it if `created` and missing) |
 | `cancel` | `{ plan_id, created_at }`: drop the plan unless started |
+| `history` | `{ import_id, created_at, history }`: add (or with `replace`, correct) past workouts; from `log_workout`, `source: "assistant"` |
+| `workout_delete`, `workout_update`, `workout_restore`, `settings`, `constraint`, `note`, `body_metrics`, `program_response` | see [Managing workouts, profile and more](../docs/plan-schema.md#managing-workouts-profile-and-more) |
 
 The phone should upload its new snapshot **before** acking a `gym` item. The server
 re-applies pending gym changes over the stored snapshot, and doing it in that order
 keeps them visible throughout. Re-applying a change the phone already has is safe.
+Pending constraints and profile changes are re-applied the same way. For workout changes
+it's the other way round: upload the history **after** acking, because restoring an
+edited workout can't be safely replayed twice.
 
 ## Evals (deferred)
 

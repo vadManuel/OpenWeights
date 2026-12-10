@@ -40,6 +40,108 @@ export async function uploadSnapshot(
   });
 }
 
+export const HOME_GYM = "01JF2A0000HOMEGYM0000000000";
+
+/** A small full-history document in the phone's shape (src/history.ts). Loads in kg. */
+export function docHistory(): Record<string, any> {
+  const lift = (exercise_id: string, sets: [number, number][], extra: Record<string, unknown> = {}) => ({
+    exercise_id,
+    sets: sets.map(([reps, load_kg]) => ({ reps, load_kg })),
+    ...extra,
+  });
+  return {
+    schema_version: "1.0",
+    as_of: "2026-12-09T18:42:10-06:00",
+    workouts: [
+      {
+        session_id: "S_IMPORTED",
+        external_id: "fitbod:2025-01-13T18:00:00Z",
+        source: "import",
+        started_at: "2025-01-13T18:00:00Z",
+        local_date: "2025-01-13",
+        exercises: [lift("barbell_bench_press", [[5, 80]])],
+        cardio: [],
+      },
+      {
+        session_id: "S_LOWER",
+        source: "app",
+        started_at: "2026-12-08T17:30:00-06:00",
+        ended_at: "2026-12-08T18:30:00-06:00",
+        paused_s: 120,
+        local_date: "2026-12-08",
+        name: "Lower A",
+        gym_id: HOME_GYM,
+        plan_id: "p_112",
+        session_rpe: 8,
+        notes: "Felt strong",
+        exercises: [
+          lift("barbell_back_squat", [[5, 100], [5, 100], [5, 100]], { future_field: true }),
+          lift("bulgarian_split_squat", [[8, 20]], { substituted_for: "leg_press" }),
+        ],
+        cardio: [],
+      },
+      {
+        session_id: "S_RUN",
+        source: "app",
+        started_at: "2026-12-09T07:00:00-06:00",
+        ended_at: "2026-12-09T07:42:00-06:00",
+        local_date: "2026-12-09",
+        name: "Morning run",
+        exercises: [],
+        cardio: [{ modality: "run", indoor: false, duration_s: 2520, distance_m: 7725, avg_hr: 142 }],
+      },
+    ],
+    recently_deleted: [
+      {
+        trash_id: "T2",
+        reason: "edited",
+        deleted_at: "2026-12-08T20:00:00-06:00",
+        deleted_by: "user",
+        workout: {
+          session_id: "S_LOWER",
+          source: "app",
+          started_at: "2026-12-08T17:30:00-06:00",
+          local_date: "2026-12-08",
+          name: "Lower",
+          exercises: [lift("barbell_back_squat", [[5, 95]])],
+          cardio: [],
+        },
+      },
+      {
+        trash_id: "T1",
+        reason: "deleted",
+        deleted_at: "2026-12-05T09:00:00-06:00",
+        deleted_by: "user",
+        workout: {
+          session_id: "S_GONE",
+          source: "app",
+          started_at: "2026-12-04T17:00:00-06:00",
+          local_date: "2026-12-04",
+          name: "Arms",
+          exercises: [lift("dumbbell_curl", [[12, 12]])],
+          cardio: [],
+        },
+      },
+    ],
+  };
+}
+
+/** Plays the phone uploading its full history, sealed like the app does. */
+export async function uploadHistory(
+  app: ReturnType<typeof makeApp>,
+  token: string,
+  doc: unknown,
+  opts: { as_of?: string; kind?: string; record?: string } = {},
+): Promise<Response> {
+  const account = (await openAccount(token))!;
+  const envelope = await seal(account, opts.kind ?? "history_doc", opts.record ?? "history", doc);
+  return app.fetch("/api/history", {
+    method: "PUT",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({ as_of: opts.as_of ?? (doc as { as_of?: string }).as_of, envelope }),
+  });
+}
+
 export async function connect(app: ReturnType<typeof makeApp>, token: string) {
   const client = new Client({ name: "test", version: "0" });
   const transport = new StreamableHTTPClientTransport(new URL(`/mcp/${token}`, BASE), {

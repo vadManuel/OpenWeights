@@ -1,6 +1,7 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { type Account, type Envelope, open, openAccount, safeEqual } from "./crypto";
+import { HISTORY_KIND, HISTORY_RECORD, HistoryDoc } from "./history";
 import { SERVER_NAME, SERVER_VERSION, SOURCE_URL, buildMcpServer } from "./mcp";
 import { Snapshot } from "./snapshot";
 import { DEFAULT_MAX_NEW_ACCOUNTS_PER_DAY, type Limits, noLimits } from "./limits";
@@ -21,9 +22,11 @@ export interface AppEnv {
 }
 
 const MAX_SNAPSHOT_BYTES = 512 * 1024;
+/** Under D1's 2 MB limit for one value, with room for the row's other columns. */
+const MAX_HISTORY_BYTES = 1_900_000;
 
 /** Phone calls that show the app is still using an account (see src/retention.ts). */
-const SYNC_ROUTES = new Set(["PUT /api/snapshot", "GET /api/outbox", "POST /api/outbox/ack"]);
+const SYNC_ROUTES = new Set(["PUT /api/snapshot", "PUT /api/history", "GET /api/outbox", "POST /api/outbox/ack"]);
 
 const EnvelopeSchema = z.object({ v: z.literal(1), nonce: z.string(), ciphertext: z.string() });
 const SnapshotUpload = z.object({
@@ -32,6 +35,7 @@ const SnapshotUpload = z.object({
   as_of: z.iso.datetime({ offset: true }),
   envelope: EnvelopeSchema,
 });
+const HistoryUpload = z.object({ as_of: z.iso.datetime({ offset: true }), envelope: EnvelopeSchema });
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -158,6 +162,35 @@ export async function handle(request: Request, env: AppEnv): Promise<Response> {
         envelope: up.envelope as Envelope,
       });
       return json({ ok: true, snapshot_id: up.snapshot_id });
+    }
+
+    if (route === "PUT /api/history") {
+      // The snapshot upload creates the account (and applies the signup limits); the
+      // history only ever follows it.
+      if (!auth.exists) return json({ error: "no_account", message: "Upload a snapshot first." }, 409);
+      const tooLarge = () => json({ error: "too_large", max_bytes: MAX_HISTORY_BYTES }, 413);
+      if (Number(request.headers.get("content-length") ?? 0) > MAX_HISTORY_BYTES) return tooLarge();
+      const raw = await request.text();
+      if (raw.length > MAX_HISTORY_BYTES) return tooLarge();
+      const parsed = HistoryUpload.safeParse(safeJson(raw));
+      if (!parsed.success) return json({ error: "invalid_request", issues: parsed.error.issues }, 400);
+      const up = parsed.data;
+      let inner: unknown;
+      try {
+        inner = await open(account, HISTORY_KIND, HISTORY_RECORD, up.envelope as Envelope);
+      } catch {
+        return json({ error: "undecryptable" }, 422);
+      }
+      const doc = HistoryDoc.safeParse(inner);
+      if (!doc.success) return json({ error: "invalid_history", issues: doc.error.issues.slice(0, 20) }, 422);
+      if (doc.data.as_of !== up.as_of) return json({ error: "metadata_mismatch" }, 422);
+      await env.store.putHistoryDoc(account.accountId, {
+        asOf: up.as_of,
+        sizeBytes: raw.length,
+        updatedAt: now().toISOString(),
+        envelope: up.envelope as Envelope,
+      });
+      return json({ ok: true, as_of: up.as_of });
     }
 
     if (route === "GET /api/outbox") {

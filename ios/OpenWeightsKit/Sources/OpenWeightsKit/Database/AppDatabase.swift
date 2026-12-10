@@ -156,6 +156,18 @@ public final class AppDatabase: Sendable {
         m.registerMigration("v3: paused time") { db in
             try db.alter(table: "session") { t in t.add(column: "paused_s", .integer) }
         }
+        m.registerMigration("v4: recently deleted") { db in
+            // Deleted workouts, and the version before an edit, kept 30 days to restore.
+            // The whole session is stored as JSON so the live tables never hold deleted rows.
+            try db.create(table: "session_trash") { t in
+                t.primaryKey("id", .text)
+                t.column("session_id", .text).notNull().indexed()
+                t.column("reason", .text).notNull()          // deleted | edited
+                t.column("deleted_at", .datetime).notNull()
+                t.column("deleted_by", .text).notNull()      // user | assistant
+                t.column("payload", .jsonText).notNull()
+            }
+        }
         return m
     }
 }

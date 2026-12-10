@@ -1,4 +1,5 @@
 import { type Exercise, canDo, getExercise } from "./catalog";
+import type { Constraint } from "./manage";
 import { type Block, type HistoryImport, MAX_HISTORY_SETS, type NewExercise, type ProgramPlan, type SessionPlan, type WorkoutPlan } from "./plan";
 import { type Gym, type Gyms, type Snapshot, gymEquipment, resolveGym } from "./snapshot";
 
@@ -15,18 +16,9 @@ export interface ValidationResult {
 export interface ValidationState {
   snapshot: Snapshot;
   gyms: Gyms; // stored gyms with pending changes applied
+  constraints: Constraint[]; // stored constraints with pending changes applied
   custom: Exercise[]; // the user's custom exercises
   today: string; // YYYY-MM-DD
-}
-
-interface Constraint {
-  kind?: string;
-  description?: string;
-  muscles?: string[];
-  exercise_ids?: string[];
-  severity?: string;
-  since?: string;
-  until?: string;
 }
 
 export function formatIssues(issues: Issue[]): string {
@@ -63,8 +55,7 @@ function* prescriptions(blocks: Block[], base: string) {
   }
 }
 
-function activeConstraints(snapshot: Snapshot, date: string): Constraint[] {
-  const list = (snapshot.constraints as Constraint[] | undefined) ?? [];
+function activeConstraints(list: Constraint[], date: string): Constraint[] {
   return list.filter((c) => (!c.since || c.since <= date) && (!c.until || c.until >= date));
 }
 
@@ -91,7 +82,7 @@ function checkSession(
   const gymName = gym?.name ?? "bodyweight only";
   const owned = gymEquipment(gym);
   const custom = [...extra, ...state.custom];
-  const constraints = activeConstraints(state.snapshot, date);
+  const constraints = activeConstraints(state.constraints, date);
   const setsByMuscle = new Map<string, number>();
 
   truncate(s as Record<string, unknown>, "intent", LIMITS.intent, `${sp}.intent`, out.warnings);

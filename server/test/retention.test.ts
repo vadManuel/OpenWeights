@@ -109,6 +109,24 @@ describe("stores", () => {
       expect(await store.countOutbox(await accountId(a), T0.toISOString())).toBe(0);
       expect(await store.countOutbox(await accountId(b), T0.toISOString())).toBe(1);
     });
+
+    it(`${name}: stores the history doc and deletes it with the account`, async () => {
+      const store = await make();
+      const [a, b] = [generateToken(), generateToken()];
+      for (const t of [a, b]) await store.createAccount(await accountId(t), "h", T0.toISOString());
+      const doc = (t: string, asOf: string) => ({ asOf, sizeBytes: 10, updatedAt: asOf, envelope: { v: 1 as const, nonce: t.slice(0, 16), ciphertext: "x" } });
+      await store.putHistoryDoc(await accountId(a), doc(a, "2026-12-01T00:00:00Z"));
+      await store.putHistoryDoc(await accountId(a), doc(a, "2026-12-02T00:00:00Z"));
+      await store.putHistoryDoc(await accountId(b), doc(b, "2026-12-02T00:00:00Z"));
+      expect((await store.getHistoryDoc(await accountId(a)))?.asOf).toBe("2026-12-02T00:00:00Z");
+
+      await store.touchAccount(await accountId(b), at(50).toISOString());
+      expect(await store.deleteAccountsNotSeenSince(at(10).toISOString())).toBe(1);
+      expect(await store.getHistoryDoc(await accountId(a))).toBeNull();
+      expect(await store.getHistoryDoc(await accountId(b))).not.toBeNull();
+      await store.deleteAccount(await accountId(b));
+      expect(await store.getHistoryDoc(await accountId(b))).toBeNull();
+    });
   }
 
   it("migration 0004 backfills last_seen_at from the snapshot time, else created_at", async () => {
@@ -126,6 +144,7 @@ describe("stores", () => {
     ]);
     // Rows left without last_seen_at (written by the old code after migrating) still expire.
     raw.exec("INSERT INTO accounts (account_id, secret_hash, created_at) VALUES ('gap', 'h', '2026-02-01T00:00:00.000Z')");
+    raw.exec(readFileSync(new URL("../migrations/0005_history_doc.sql", import.meta.url), "utf8"));
     expect(await new D1Store(db).deleteAccountsNotSeenSince("2026-02-15T00:00:00.000Z")).toBe(2);
   });
 });

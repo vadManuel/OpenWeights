@@ -1,0 +1,452 @@
+import { describe, expect, it } from "vitest";
+import { open, openAccount } from "../src/crypto";
+import { expireAccounts } from "../src/retention";
+import { HOME_GYM, callJson, connect, docHistory, docSnapshot, generateToken, makeApp, uploadHistory, uploadSnapshot } from "./helpers";
+
+const SNAP = "01JF3Q8Z7K2M4N5P6R7S8T9V0W";
+const UNDO = /the phone applies it the next time the app opens; undoable for 30 days in Recently deleted/i;
+
+async function setup(opts: { history?: boolean; mutate?: (snap: Record<string, any>) => void } = {}) {
+  const app = makeApp(); // now = 2026-12-10 12:00Z
+  const token = generateToken();
+  const snap = docSnapshot();
+  opts.mutate?.(snap);
+  await uploadSnapshot(app, token, snap);
+  if (opts.history !== false) expect((await uploadHistory(app, token, docHistory())).status).toBe(200);
+  const client = await connect(app, token);
+  const account = (await openAccount(token))!;
+  const phoneOutbox = async () => {
+    const res = await app.fetch("/api/outbox", { headers: { authorization: `Bearer ${token}` } });
+    const { items } = await res.json<any>();
+    return Promise.all(items.map(async (i: any) => ({ ...i, payload: await open(account, i.kind, i.id, i.envelope) })));
+  };
+  /** The only outbox item, which must be of this kind. */
+  const only = async (kind: string) => {
+    const items = await phoneOutbox();
+    expect(items.map((i: any) => i.kind)).toEqual([kind]);
+    return items[0].payload;
+  };
+  return { app, token, client, account, phoneOutbox, only };
+}
+
+const ids = (body: any) => body.workouts.map((w: any) => w.session_id);
+
+describe("PUT /api/history", () => {
+  it("stores a valid document, with keys the server doesn't know about, and counts as a sync", async () => {
+    const { app, token, account } = await setup({ history: false });
+    app.env.now = () => new Date("2026-12-11T09:00:00Z");
+    const doc = docHistory();
+    doc.new_top_level_thing = { x: 1 };
+    const res = await uploadHistory(app, token, doc);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, as_of: doc.as_of });
+    const stored = await app.store.getHistoryDoc(account.accountId);
+    expect(stored?.asOf).toBe(doc.as_of);
+    expect(stored?.updatedAt).toBe("2026-12-11T09:00:00.000Z");
+    expect((await app.store.getAccount(account.accountId))!.lastSeenAt).toBe("2026-12-11T09:00:00.000Z");
+  });
+
+  it("rejects oversize, undecryptable and malformed documents", async () => {
+    const { app, token, account } = await setup({ history: false });
+    const auth = { authorization: `Bearer ${token}` };
+    const big = await app.fetch("/api/history", { method: "PUT", headers: auth, body: "x".repeat(1_900_001) });
+    expect(big.status).toBe(413);
+
+    expect((await uploadHistory(app, token, docHistory(), { record: "other" })).status).toBe(422);
+    expect((await uploadHistory(app, token, docHistory(), { kind: "snapshot" })).status).toBe(422);
+
+    const bad = async (mutate: (d: Record<string, any>) => void) => {
+      const d = docHistory();
+      mutate(d);
+      const res = await uploadHistory(app, token, d, { as_of: docHistory().as_of });
+      return { status: res.status, body: await res.json<any>() };
+    };
+    expect((await bad((d) => (d.workouts = "nope"))).body.error).toBe("invalid_history");
+    expect((await bad((d) => delete d.workouts[0].session_id))).toMatchObject({ status: 422, body: { error: "invalid_history" } });
+    expect((await bad((d) => (d.workouts[1].exercises[0].sets[0].load_kg = "100"))).status).toBe(422);
+    expect((await bad((d) => (d.recently_deleted[0].reason = "lost"))).status).toBe(422);
+    expect((await bad((d) => (d.schema_version = "2.0"))).status).toBe(422);
+    expect((await bad((d) => (d.as_of = "2026-12-10T00:00:00Z"))).body.error).toBe("metadata_mismatch");
+    expect(await app.store.getHistoryDoc(account.accountId)).toBeNull();
+  });
+
+  it("needs the account to exist (the snapshot comes first)", async () => {
+    const app = makeApp();
+    const res = await uploadHistory(app, generateToken(), docHistory());
+    expect(res.status).toBe(409);
+  });
+});
+
+describe("list_workouts and get_workout", () => {
+  it("asks for a sync when there is no history yet", async () => {
+    const { client } = await setup({ history: false });
+    const r = await callJson(client, "list_workouts");
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("Open the app to sync your full history.");
+  });
+
+  it("lists compact rows, newest first, in the user's units", async () => {
+    const { client } = await setup();
+    const r = await callJson(client, "list_workouts");
+    expect(r.isError, r.text).toBe(false);
+    expect(ids(r.body)).toEqual(["S_RUN", "S_LOWER", "S_IMPORTED"]);
+    expect(r.body.workouts[1]).toEqual({
+      session_id: "S_LOWER",
+      date: "2026-12-08",
+      name: "Lower A",
+      gym: "Home garage",
+      minutes: 58,
+      exercises: ["Barbell Back Squat", "Bulgarian Split Squat"],
+      sets: 4,
+      source: "app",
+    });
+    expect(r.body.workouts[0].cardio).toBe("run 42 min 4.8 mi");
+  });
+
+  it("filters by date, exercise, name and Recently deleted, and pages with a cursor", async () => {
+    const { client } = await setup();
+    expect(ids((await callJson(client, "list_workouts", { from: "2026-12-01", to: "2026-12-08" })).body)).toEqual(["S_LOWER"]);
+    expect(ids((await callJson(client, "list_workouts", { exercise_id: "barbell_bench_press" })).body)).toEqual(["S_IMPORTED"]);
+    expect(ids((await callJson(client, "list_workouts", { query: "lower" })).body)).toEqual(["S_LOWER"]);
+    const all = await callJson(client, "list_workouts", { include_deleted: true });
+    expect(ids(all.body)).toEqual(["S_RUN", "S_LOWER", "S_GONE", "S_IMPORTED"]);
+    expect(all.body.workouts[2].deleted).toEqual({ at: "2026-12-05T09:00:00-06:00", by: "user" });
+
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await callJson(client, "list_workouts", { limit: 2, ...(cursor ? { cursor } : {}) });
+      seen.push(...ids(page.body));
+      cursor = page.body.next_cursor;
+    } while (cursor);
+    expect(seen).toEqual(["S_RUN", "S_LOWER", "S_IMPORTED"]);
+    expect((await callJson(client, "list_workouts", { cursor: "garbage" })).isError).toBe(true);
+  });
+
+  it("returns one workout in full, with loads in the user's units and earlier versions", async () => {
+    const { client } = await setup();
+    const r = await callJson(client, "get_workout", { session_id: "S_LOWER" });
+    expect(r.isError, r.text).toBe(false);
+    expect(r.body.status).toBe("live");
+    const w = r.body.workout;
+    expect(w).toMatchObject({ session_id: "S_LOWER", gym: "Home garage", notes: "Felt strong", minutes: 58 });
+    expect(w.exercises[0].sets[0]).toEqual({ reps: 5, load_kg: 100, load: "220.5 lb" });
+    expect(w.exercises[1]).toMatchObject({ name: "Bulgarian Split Squat", substituted_for: "leg_press" });
+    expect(w.cardio).toEqual([]);
+    expect(r.body.trash).toHaveLength(1);
+    expect(r.body.trash[0]).toMatchObject({ reason: "edited", workout: { name: "Lower" } });
+
+    const run = await callJson(client, "get_workout", { session_id: "S_RUN" });
+    expect(run.body.workout.cardio[0].distance).toBe("4.8 mi");
+    const gone = await callJson(client, "get_workout", { session_id: "S_GONE" });
+    expect(gone.body).toMatchObject({ status: "in Recently deleted", workout: { name: "Arms" }, trash: [] });
+    expect((await callJson(client, "get_workout", { session_id: "nope" })).isError).toBe(true);
+  });
+
+  it("shows this chat's pending deletes, edits, restores and new workouts", async () => {
+    const { client, phoneOutbox } = await setup();
+    await callJson(client, "delete_workouts", { session_ids: ["S_RUN"] });
+    await callJson(client, "update_workout", { session_id: "S_LOWER", changes: { name: "Lower A (heavy)" } });
+    await callJson(client, "restore_workouts", { session_ids: ["S_GONE"] });
+    const logged = await callJson(client, "log_workout", {
+      started_at: "2026-12-10T05:00:00-06:00",
+      cardio: [{ modality: "bike", duration_s: 1800 }],
+    });
+    expect(logged.isError, logged.text).toBe(false);
+
+    const list = await callJson(client, "list_workouts", { include_deleted: true });
+    expect(list.body.note).toMatch(/4 change\(s\) saved from chat/);
+    const byId = Object.fromEntries(list.body.workouts.map((w: any) => [w.session_id, w]));
+    expect(byId.S_RUN).toMatchObject({ pending: "deleted", deleted: { by: "assistant" } });
+    expect(byId.S_LOWER).toMatchObject({ name: "Lower A (heavy)", pending: "edited" });
+    expect(byId.S_GONE).toMatchObject({ pending: "restored" });
+    expect(byId.S_GONE.deleted).toBeUndefined();
+    expect(byId[logged.body.session_id]).toMatchObject({ date: "2026-12-10", source: "assistant", pending: "logged" });
+    expect(ids(list.body)[0]).toBe(logged.body.session_id);
+
+    const lower = await callJson(client, "get_workout", { session_id: "S_LOWER" });
+    expect(lower.body.trash.map((t: any) => t.workout.name)).toEqual(["Lower A", "Lower"]);
+
+    // A workout logged from chat that the phone hasn't picked up is removed outright.
+    const del = await callJson(client, "delete_workouts", { session_ids: [logged.body.session_id] });
+    expect(del.body.removed_before_sync).toHaveLength(1);
+    expect((await phoneOutbox()).map((i: any) => i.kind)).toEqual(["workout_delete", "workout_update", "workout_restore"]);
+  });
+});
+
+describe("pending overlay after the phone applied it", () => {
+  it("doesn't apply a delete or an edit twice before the ack", async () => {
+    const { app, token, client } = await setup();
+    await callJson(client, "delete_workouts", { session_ids: ["S_RUN"] });
+    await callJson(client, "update_workout", { session_id: "S_LOWER", changes: { name: "Lower A (heavy)" } });
+    // The phone applies both and uploads its history, but hasn't acked yet.
+    const doc = docHistory();
+    const run = doc.workouts.splice(2, 1)[0];
+    const before = structuredClone(doc.workouts[1]);
+    doc.workouts[1].name = "Lower A (heavy)";
+    doc.recently_deleted.unshift(
+      { trash_id: "T4", reason: "deleted", deleted_at: "2026-12-10T06:01:00-06:00", deleted_by: "assistant", workout: run },
+      { trash_id: "T3", reason: "edited", deleted_at: "2026-12-10T06:01:00-06:00", deleted_by: "assistant", workout: before },
+    );
+    doc.as_of = "2026-12-10T06:01:00-06:00";
+    expect((await uploadHistory(app, token, doc)).status).toBe(200);
+
+    const list = await callJson(client, "list_workouts", { include_deleted: true });
+    expect(list.body.note).toBeUndefined();
+    expect(ids(list.body).filter((id: string) => id === "S_RUN")).toHaveLength(1);
+    const lower = await callJson(client, "get_workout", { session_id: "S_LOWER" });
+    expect(lower.body.workout.name).toBe("Lower A (heavy)");
+    expect(lower.body.trash.map((t: any) => t.trash_id)).toEqual(["T3", "T2"]);
+  });
+});
+
+describe("workout writes, through the outbox", () => {
+  it("update_workout queues the contract payload", async () => {
+    const { client, only } = await setup();
+    const exercises = [{ exercise_id: "barbell_back_squat", sets: [{ reps: 5, load_kg: 102.5 }] }];
+    const r = await callJson(client, "update_workout", {
+      session_id: "S_LOWER",
+      changes: { name: "Lower A (heavy)", session_rpe: 9, gym_id: HOME_GYM, exercises },
+    });
+    expect(r.isError, r.text).toBe(false);
+    expect(r.body.note).toMatch(UNDO);
+    expect(await only("workout_update")).toEqual({
+      session_id: "S_LOWER",
+      changes: { name: "Lower A (heavy)", session_rpe: 9, gym_id: HOME_GYM, exercises },
+    });
+  });
+
+  it("update_workout refuses bad changes and saves nothing", async () => {
+    const { client, phoneOutbox } = await setup();
+    const bad = await callJson(client, "update_workout", {
+      session_id: "S_LOWER",
+      changes: {
+        gym_id: "nope",
+        ended_at: "2026-12-08T17:00:00-06:00",
+        exercises: [{ exercise_id: "made_up_press", substituted_for: "also_made_up", sets: [{ reps: 5 }] }],
+      },
+    });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toMatch(/Change not saved/);
+    expect(bad.text).toMatch(/unknown gym "nope"/);
+    expect(bad.text).toMatch(/unknown exercise "made_up_press"/);
+    expect(bad.text).toMatch(/unknown exercise "also_made_up"/);
+    expect(bad.text).toMatch(/ends before it starts/);
+    expect((await callJson(client, "update_workout", { session_id: "S_GONE", changes: { name: "x" } })).text).toMatch(/restore_workouts first/);
+    expect((await callJson(client, "update_workout", { session_id: "S_LOWER", changes: {} })).isError).toBe(true);
+    expect(await phoneOutbox()).toEqual([]);
+  });
+
+  it("update_workout won't touch notes the user doesn't share", async () => {
+    const { client } = await setup({ mutate: (s) => (s.sharing.notes = false) });
+    const r = await callJson(client, "update_workout", { session_id: "S_LOWER", changes: { notes: "" } });
+    expect(r.text).toMatch(/doesn't share workout notes/);
+  });
+
+  it("delete_workouts queues ids and checks them", async () => {
+    const { client, only, phoneOutbox } = await setup();
+    const tooMany = await callJson(client, "delete_workouts", { session_ids: Array.from({ length: 51 }, (_, i) => `S${i}`) });
+    expect(tooMany.isError).toBe(true);
+    const unknown = await callJson(client, "delete_workouts", { session_ids: ["S_RUN", "nope", "S_GONE"] });
+    expect(unknown.text).toMatch(/no workout "nope"/);
+    expect(unknown.text).toMatch(/S_GONE is already in Recently deleted/);
+    expect(await phoneOutbox()).toEqual([]);
+
+    const r = await callJson(client, "delete_workouts", { session_ids: ["S_RUN", "S_LOWER", "S_RUN"] });
+    expect(r.isError, r.text).toBe(false);
+    expect(r.body.deleted.map((d: any) => d.name)).toEqual(["Morning run", "Lower A"]);
+    expect(r.body.note).toMatch(UNDO);
+    expect(await only("workout_delete")).toEqual({ session_ids: ["S_RUN", "S_LOWER"] });
+  });
+
+  it("restore_workouts queues ids from Recently deleted", async () => {
+    const { client, only } = await setup();
+    expect((await callJson(client, "restore_workouts", { session_ids: ["S_RUN"] })).text).toMatch(/isn't in Recently deleted/);
+    const r = await callJson(client, "restore_workouts", { session_ids: ["S_GONE", "S_LOWER"] });
+    expect(r.isError, r.text).toBe(false);
+    expect(r.body.restored[1].from).toMatch(/before the last edit/);
+    expect(await only("workout_restore")).toEqual({ session_ids: ["S_GONE", "S_LOWER"] });
+  });
+
+  it("log_workout queues a history item from the assistant", async () => {
+    const { client, only } = await setup();
+    const session = {
+      started_at: "2026-12-08T12:00:00-06:00",
+      name: "Lunch pump",
+      exercises: [{ exercise_id: "dumbbell_curl", sets: [{ reps: 12, load_kg: 12 }] }],
+    };
+    const r = await callJson(client, "log_workout", session);
+    expect(r.isError, r.text).toBe(false);
+    expect(r.body.session_id).toMatch(/^assistant:[0-9A-Z]{26}$/);
+    expect(r.body.warnings.join(" ")).toMatch(/already has Lower A \(S_LOWER\) on 2026-12-08/);
+    const p = await only("history");
+    expect(Object.keys(p).sort()).toEqual(["created_at", "history", "import_id"]);
+    expect(p.history).toEqual({ source: "assistant", sessions: [{ external_id: r.body.session_id, ...session }] });
+
+    const future = await callJson(client, "log_workout", { ...session, started_at: "2026-12-12T12:00:00Z" });
+    expect(future.text).toMatch(/in the future/);
+    const unknown = await callJson(client, "log_workout", { ...session, exercises: [{ exercise_id: "nope", sets: [{ reps: 1 }] }] });
+    expect(unknown.text).toMatch(/exercises\[0\]\.exercise_id: unknown exercise "nope"/);
+    const withId = await callJson(client, "log_workout", { ...session, external_id: "x:1" });
+    expect(withId.isError).toBe(true);
+  });
+});
+
+describe("profile, constraints, notes, metrics, programs", () => {
+  it("update_profile queues settings and refuses sharing", async () => {
+    const { client, only, phoneOutbox } = await setup();
+    const sharing = await callJson(client, "update_profile", { sharing: { notes: false } });
+    expect(sharing.isError).toBe(true);
+    expect((await callJson(client, "update_profile", { goals: {} })).text).toMatch(/Nothing to change/);
+    expect((await callJson(client, "update_profile", { profile: { birth_year: 2025 } })).text).toMatch(/plausible birth year/);
+    expect(await phoneOutbox()).toEqual([]);
+
+    const r = await callJson(client, "update_profile", {
+      units: { load: "kg" },
+      profile: { birth_year: 1992, height_cm: 180 },
+      goals: { primary: "hypertrophy", focus_muscles: ["rear_delts", "lats"] },
+      schedule: { session_minutes: 45, preferred_days: ["mon", "thu"] },
+    });
+    expect(r.isError, r.text).toBe(false);
+    expect(await only("settings")).toEqual({
+      units: { load: "kg" },
+      profile: { birth_year: 1992, height_cm: 180 },
+      goals: { primary: "hypertrophy", focus_muscles: ["rear_delts", "lats"] },
+      schedule: { session_minutes: 45, preferred_days: ["mon", "thu"] },
+    });
+    // Profile, goals and schedule apply to this chat right away; units wait for the phone.
+    const ctx = await callJson(client, "get_training_context", { sections: [] });
+    expect(ctx.body.schedule.session_minutes).toBe(45);
+    expect(ctx.body.goals.primary).toBe("hypertrophy");
+    expect(ctx.body.units.load).toBe("lb");
+  });
+
+  it("save_constraint creates, updates and removes, and validates", async () => {
+    const { client, phoneOutbox } = await setup();
+    const bad = await callJson(client, "save_constraint", {
+      kind: "avoid_exercise",
+      description: "x",
+      exercise_ids: ["made_up"],
+      since: "2026-12-10",
+      until: "2026-12-01",
+    });
+    expect(bad.text).toMatch(/unknown exercise "made_up"/);
+    expect(bad.text).toMatch(/until is before since/);
+    expect((await callJson(client, "save_constraint", { kind: "injury", description: "x", muscles: ["elbows"] })).isError).toBe(true);
+    expect((await callJson(client, "save_constraint", { description: "no kind" })).text).toMatch(/kind is required/);
+    expect((await callJson(client, "save_constraint", { id: "nope", severity: "mild" })).text).toMatch(/Unknown constraint id "nope"/);
+    expect(await phoneOutbox()).toEqual([]);
+
+    const created = await callJson(client, "save_constraint", {
+      kind: "injury",
+      description: "Left knee sprain",
+      muscles: ["quads"],
+      exercise_ids: ["barbell_back_squat"],
+      severity: "moderate",
+      since: "2026-12-09",
+    });
+    expect(created.isError, created.text).toBe(false);
+    const id = created.body.constraint_id;
+    expect(id).toMatch(/^[0-9A-Z]{26}$/);
+    const updated = await callJson(client, "save_constraint", { id, severity: "mild", until: "2026-12-31" });
+    expect(updated.isError, updated.text).toBe(false);
+    const removed = await callJson(client, "save_constraint", { id, remove: true });
+    expect(removed.isError, removed.text).toBe(false);
+
+    const payloads = (await phoneOutbox()).map((i: any) => [i.kind, i.payload]);
+    const base = { id, kind: "injury", description: "Left knee sprain", muscles: ["quads"], exercise_ids: ["barbell_back_squat"], since: "2026-12-09" };
+    expect(payloads).toEqual([
+      ["constraint", { constraint: { ...base, severity: "moderate" } }],
+      ["constraint", { constraint: { ...base, severity: "mild", until: "2026-12-31" } }],
+      ["constraint", { remove_id: id }],
+    ]);
+  });
+
+  it("a pending constraint blocks the exercise in the next plan", async () => {
+    const { client } = await setup();
+    const plan = {
+      based_on_snapshot_id: SNAP,
+      rationale: "Push day.",
+      sessions: [
+        {
+          ref: "A",
+          name: "Push",
+          date: "2026-12-11",
+          estimated_minutes: 45,
+          blocks: [{ type: "straight", exercises: [{ exercise_id: "barbell_bench_press", name: "Bench", sets: [{ count: 3, reps: 5, intensity: { rpe: 8 } }] }] }],
+        },
+      ],
+    };
+    const c = await callJson(client, "save_constraint", { kind: "avoid_exercise", description: "No barbell bench, wrist", exercise_ids: ["barbell_bench_press"] });
+    expect(c.isError, c.text).toBe(false);
+    const r = await callJson(client, "save_workout_plan", plan);
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/Barbell Bench Press conflicts with "No barbell bench, wrist"/);
+    const ctx = await callJson(client, "get_training_context", { sections: [] });
+    expect(ctx.body.constraints.map((x: any) => x.description)).toContain("No barbell bench, wrist");
+    expect(ctx.body.note).toMatch(/constraints includes 1 change/);
+
+    // Removing it (still pending) lifts the block.
+    await callJson(client, "save_constraint", { id: c.body.constraint_id, remove: true });
+    expect((await callJson(client, "save_workout_plan", plan)).isError).toBe(false);
+  });
+
+  it("save_note adds and removes notes", async () => {
+    const { client, phoneOutbox } = await setup();
+    expect((await callJson(client, "save_note", { tags: ["pain"] })).text).toMatch(/text is required/);
+    const r = await callJson(client, "save_note", { text: "Knee sore after squats", tags: ["pain"] });
+    expect(r.isError, r.text).toBe(false);
+    const id = r.body.note_id;
+    const edited = await callJson(client, "save_note", { id, text: "Knee better" });
+    expect(edited.isError, edited.text).toBe(false);
+    await callJson(client, "save_note", { id, remove: true });
+    expect((await callJson(client, "save_note", { id: "nope", remove: true })).isError).toBe(true);
+    expect((await phoneOutbox()).map((i: any) => [i.kind, i.payload])).toEqual([
+      ["note", { note: { id, date: "2026-12-10", text: "Knee sore after squats", tags: ["pain"] } }],
+      ["note", { note: { id, date: "2026-12-10", text: "Knee better", tags: ["pain"] } }],
+      ["note", { remove_id: id }],
+    ]);
+  });
+
+  it("log_body_metrics queues metrics in range", async () => {
+    const { client, only, phoneOutbox } = await setup();
+    const bad = await callJson(client, "log_body_metrics", {
+      metrics: [
+        { type: "weight_kg", date: "2026-12-10", value: 450 },
+        { type: "sleep_hours", date: "2026-12-11", value: 7 },
+      ],
+    });
+    expect(bad.text).toMatch(/weight_kg 450 is outside 20–400/);
+    expect(bad.text).toMatch(/2026-12-11 is in the future/);
+    expect((await callJson(client, "log_body_metrics", { metrics: [{ type: "mood", date: "2026-12-10", value: 3 }] })).isError).toBe(true);
+    expect(await phoneOutbox()).toEqual([]);
+    const metrics = [
+      { type: "weight_kg", date: "2026-12-10", value: 82.5 },
+      { type: "resting_hr", date: "2026-12-10", value: 56 },
+    ];
+    expect((await callJson(client, "log_body_metrics", { metrics })).isError).toBe(false);
+    expect(await only("body_metrics")).toEqual({ metrics });
+  });
+
+  it("respond_to_program checks the program id", async () => {
+    const { client, only } = await setup();
+    expect((await callJson(client, "respond_to_program", { program_id: "nope", action: "accept" })).text).toMatch(/Known programs: prog_7/);
+    const r = await callJson(client, "respond_to_program", { program_id: "prog_7", action: "decline" });
+    expect(r.isError, r.text).toBe(false);
+    expect(await only("program_response")).toEqual({ program_id: "prog_7", action: "decline" });
+  });
+});
+
+describe("history doc lifetime", () => {
+  it("goes with the account, on delete and on expiry", async () => {
+    const { app, token, account } = await setup();
+    expect(await app.store.getHistoryDoc(account.accountId)).not.toBeNull();
+    const del = await app.fetch("/api/account", { method: "DELETE", headers: { authorization: `Bearer ${token}` } });
+    expect(del.status).toBe(200);
+    expect(await app.store.getHistoryDoc(account.accountId)).toBeNull();
+
+    const other = await setup();
+    expect(await expireAccounts(other.app.store, new Date("2027-04-01T00:00:00Z"))).toBe(1);
+    expect(await other.app.store.getHistoryDoc(other.account.accountId)).toBeNull();
+  });
+});

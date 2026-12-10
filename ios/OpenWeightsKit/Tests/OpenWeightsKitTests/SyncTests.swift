@@ -9,6 +9,9 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
     var outbox: [(id: String, kind: String, payload: [String: JSONValue])] = []
     var log: [String] = []
     var uploaded: [Snapshot] = []
+    var histories: [HistoryDoc] = []
+    /// Answer 404 to the history upload, like a server without it.
+    var noHistory = false
     var acked: [String] = []
     let token: AccountToken
 
@@ -33,6 +36,11 @@ final class FakeServer: HTTPTransport, @unchecked Sendable {
             struct U: Decodable { var snapshot_id: String; var envelope: Envelope }
             let u = try JSONDecoder().decode(U.self, from: request.httpBody!)
             uploaded.append(try token.open(Snapshot.self, u.envelope, kind: "snapshot", recordId: u.snapshot_id))
+            return ok(["ok": true])
+        case "PUT /api/history" where !noHistory:
+            struct U: Decodable { var as_of: String; var envelope: Envelope }
+            let u = try JSONDecoder().decode(U.self, from: request.httpBody!)
+            histories.append(try token.open(HistoryDoc.self, u.envelope, kind: "history_doc", recordId: "history"))
             return ok(["ok": true])
         case "POST /api/outbox/ack":
             let ids = try JSONDecoder().decode([String: [String]].self, from: request.httpBody!)["ids"]!
@@ -83,7 +91,12 @@ struct SyncTests {
         }
 
         let report = try await engine.sync()
-        #expect(server.log == ["GET /api/outbox", "PUT /api/snapshot", "POST /api/outbox/ack"])
+        #expect(server.log == ["GET /api/outbox", "PUT /api/snapshot", "POST /api/outbox/ack", "PUT /api/history"])
+        #expect(server.histories.count == 1)
+        // Nothing changed: the history isn't sent again.
+        server.log = []
+        _ = try await engine.sync()
+        #expect(!server.log.contains("PUT /api/history"))
         #expect(report.applied == 4)
         #expect(Set(server.acked) == ["g1", "g2", "p1", "c1"]) // unknown kinds stay for a newer app
         #expect(server.outbox.map(\.id) == ["x1"])
@@ -158,5 +171,14 @@ struct ImportLinkTests {
         #expect(throws: InboxError.badImportLink) { try ImportLink.decode(URL(string: "https://x/import#v2.abc")!) }
         #expect(throws: InboxError.badImportLink) { try ImportLink.decode(URL(string: "https://x/import#v1.!!!")!) }
         #expect(throws: InboxError.badImportLink) { try ImportLink.decode(URL(string: "https://x/import")!) }
+    }
+}
+
+extension SyncTests {
+    @Test func aServerWithoutHistoryStillSyncs() async throws {
+        let (_, engine, server) = try await setup()
+        server.noHistory = true
+        _ = try await engine.sync()
+        #expect(server.log.contains("PUT /api/snapshot") && server.uploaded.count == 1)
     }
 }

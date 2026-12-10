@@ -360,6 +360,9 @@ Size limit: 64 KB per call.
 | `cancel_plan` | write | `{ plan_id }` | ok if not yet started |
 | `save_gym` | write | `GymChange` | `{ gym_id, gym, warnings[] }` or `{ errors[] }` |
 
+Tools that read and change workouts, profile, constraints, notes, body metrics and
+program responses are under [Managing workouts, profile and more](#managing-workouts-profile-and-more).
+
 `prepare_import` truly has no side effects: it validates and encodes, and stores nothing.
 Its `summary` is a short readable version of the payload for the assistant to show
 next to the link. Server instructions tell the assistant to prefer the save tools when
@@ -500,3 +503,126 @@ interface HistorySet {
 ```
 
 Sessions arrive with `source: "import"`.
+
+## Managing workouts, profile and more
+
+The assistant can manage what the app holds, not just plan. Every change is one outbox
+item the phone applies the next time the app opens. Nothing on the server changes the
+phone's data directly.
+
+### Full history (phone → server)
+
+After each sync, if its history changed, the phone uploads all of it as one encrypted
+document: `PUT /api/history` with `{ as_of, envelope }`, sealed with kind `"history_doc"`
+and record id `"history"` (≤ 1.9 MB). The server checks that it decrypts and has the shape
+below, then replaces the stored copy. Unknown keys are kept, so the phone can add fields.
+
+```ts
+interface HistoryDoc {
+  schema_version: "1.0";
+  as_of: string;                       // ISO 8601 with offset; must match the request's as_of
+  workouts: WorkoutRecord[];           // every live session, oldest first
+  recently_deleted: DeletedWorkout[];  // trash, last 30 days, newest first
+}
+interface WorkoutRecord {
+  session_id: string;                  // phone ULID, stable
+  external_id?: string;                // imports: "fitbod:…"; logged from chat: "assistant:…"
+  source: string;                      // "app" | "import" | "assistant"
+  started_at: string; ended_at?: string; local_date: string;   // YYYY-MM-DD
+  name?: string; gym_id?: string; plan_id?: string; session_rpe?: number;
+  notes?: string;                      // omitted when the user doesn't share notes
+  paused_s?: number;
+  exercises: { exercise_id: string; substituted_for?: string;
+               sets: { reps?: number; load_kg?: number; time_s?: number; distance_m?: number;
+                       rpe?: number; warmup?: boolean }[] }[];
+  cardio: { modality: string; indoor?: boolean; duration_s: number; distance_m?: number;
+            avg_hr?: number; max_hr?: number; avg_power_w?: number; rpe?: number }[];
+}
+interface DeletedWorkout {
+  trash_id: string;
+  reason: "deleted" | "edited";        // edited: the version before an edit
+  deleted_at: string; deleted_by: "user" | "assistant";
+  workout: WorkoutRecord;
+}
+```
+
+The read tools replay pending outbox items over the stored copy, in order, so a chat sees
+its own deletes, edits, restores and logged workouts before the phone syncs (rows carry
+`pending`). Each replay step skips what the document already shows, so an item the phone
+has applied but not yet acked doesn't apply twice. Restoring an edited version is the one
+step that can't tell; the phone should upload the history **after** acking.
+
+### Tools
+
+| Tool | Annotation | Input | Outbox kind |
+|---|---|---|---|
+| `list_workouts` | read-only | `{ from?, to?, exercise_id?, query?, include_deleted?, limit? (30, ≤ 100), cursor? }` | none. Returns rows: `session_id`, `date`, `name`, `gym`, `minutes`, `exercises` (names), `sets`, `cardio`, `source`, `deleted?`, `pending?`, newest first, and `next_cursor` |
+| `get_workout` | read-only | `{ session_id }` | none. Returns the workout in full (`load_kg` and `load` in the user's units) and its `trash` entries |
+| `log_workout` | write | one `HistorySession` without `external_id` | `history`, with `source: "assistant"` and `external_id: "assistant:<ulid>"` |
+| `update_workout` | destructive | `{ session_id, changes: WorkoutChanges }` | `workout_update` |
+| `delete_workouts` | destructive | `{ session_ids }` (≤ 50) | `workout_delete` |
+| `restore_workouts` | destructive | `{ session_ids }` (≤ 50) | `workout_restore` |
+| `update_profile` | destructive | `SettingsChange` (no `sharing`) | `settings` |
+| `save_constraint` | destructive | `{ id?, remove?, kind?, description?, muscles?, exercise_ids?, severity?, since?, until? }` | `constraint` |
+| `save_note` | destructive | `{ id?, remove?, date?, text?, tags? }` | `note` |
+| `log_body_metrics` | write | `{ metrics: { type, date, value }[] }` (≤ 60) | `body_metrics` |
+| `respond_to_program` | write | `{ program_id, action: "accept" \| "decline" }` | `program_response` |
+
+Validation, with nothing saved on errors:
+
+- Session ids must be live workouts (in Recently deleted, for restore).
+- Exercise ids, including `substituted_for`, must be in the catalog or the user's custom
+  exercises. Gym ids must be the user's gyms, counting gyms saved from chat.
+- Constraint muscles must be muscle group ids, and `until` can't be before `since`.
+- Body metrics must be in range and not in the future.
+- `program_id` must be the snapshot's `program` (or an entry of `programs` /
+  `pending_programs`), or a program saved from chat.
+- `update_workout` can't edit notes the user doesn't share.
+- Updating or removing a constraint or note needs its `id`, so the snapshot's
+  `constraints[]` and `notes[]` should carry ids.
+
+Pending constraints count for planning at once, like pending gym changes, so a new injury
+limits the very next `save_workout_plan`. Pending profile, goals and schedule changes do
+too. A units change waits for the phone, because every load in the snapshot is in the old
+units until it syncs. A workout logged from chat is listed under its `assistant:` id until
+the phone has it. Deleting it before then removes the outbox item instead. Sharing (what
+the assistant may see) can only be changed in the app.
+
+### Payloads (decrypted by the phone)
+
+| kind | payload |
+|---|---|
+| `workout_delete` | `{ session_ids: string[] }` → each moves to Recently deleted (reason "deleted", by "assistant") |
+| `workout_update` | `{ session_id, changes: WorkoutChanges }` → the old version goes to Recently deleted (reason "edited"); the session keeps its id |
+| `workout_restore` | `{ session_ids: string[] }` → restores the newest trash entry for each id (an "edited" one swaps back, putting the current version in the trash) |
+| `settings` | `SettingsChange`, merged field by field |
+| `constraint` | `{ constraint: Constraint }` (create/replace by id) or `{ remove_id }` |
+| `note` | `{ note: { id, date, text, tags? } }` or `{ remove_id }` |
+| `body_metrics` | `{ metrics: { type: "weight_kg" \| "body_fat_pct" \| "resting_hr" \| "hrv_ms" \| "sleep_hours" \| "vo2max", date, value }[] }` |
+| `program_response` | `{ program_id, action: "accept" \| "decline" }` |
+| `history` | `{ import_id, created_at, history: HistoryImport }`: a logged workout has `source: "assistant"` |
+
+```ts
+interface WorkoutChanges {            // only the fields given change; lists replace whole
+  started_at?: string; ended_at?: string; name?: string; gym_id?: string;
+  session_rpe?: number; notes?: string;
+  exercises?: WorkoutRecord["exercises"];   // substituted_for optional; loads in kg
+  cardio?: WorkoutRecord["cardio"];
+}
+interface SettingsChange {
+  units?: { load?: "kg" | "lb"; body_weight?: "kg" | "lb"; distance?: "km" | "mi"; swim_distance?: "m" | "yd" };
+  profile?: { experience?: "beginner" | "intermediate" | "advanced"; birth_year?: number; sex?: "female" | "male";
+              height_cm?: number; training_age_years?: number; cardio_experience?: "none" | "recreational" | "trained" };
+  goals?: { primary?: Goal; secondary?: Goal[]; focus_muscles?: MuscleGroup[]; notes?: string };
+  schedule?: { target_sessions_per_week?: number; preferred_days?: Day[]; session_minutes?: number };
+}
+interface Constraint {
+  id: string;                          // the server makes a ULID when creating
+  kind: "injury" | "avoid_exercise" | "avoid_movement" | "preference";
+  description: string; muscles?: MuscleGroup[]; exercise_ids?: string[];
+  severity?: "mild" | "moderate" | "severe"; since?: string; until?: string;
+}
+```
+
+Updating a constraint or note sends the whole record: the fields given, over the current
+ones.

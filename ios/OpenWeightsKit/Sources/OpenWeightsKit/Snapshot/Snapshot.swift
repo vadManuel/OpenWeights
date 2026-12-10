@@ -63,6 +63,8 @@ public struct Snapshot: Codable, Sendable, Equatable {
     }
 
     public struct ConstraintOut: Codable, Sendable, Equatable {
+        /// For the assistant to update or remove it (save_constraint).
+        public var id: String?
         public var kind: String
         public var description: String
         public var muscles: [String]?
@@ -239,6 +241,7 @@ public struct Snapshot: Codable, Sendable, Equatable {
     }
 
     public struct NoteOut: Codable, Sendable, Equatable {
+        public var id: String?
         public var date: String
         public var text: String
         public var tags: [String]?

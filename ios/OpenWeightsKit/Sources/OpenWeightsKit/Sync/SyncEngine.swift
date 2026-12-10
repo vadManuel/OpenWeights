@@ -70,6 +70,26 @@ public actor SyncEngine {
         if !handled.isEmpty {
             let _: OK = try await request(settings, token, "POST", "api/outbox/ack", body: try JSONEncoder.stable.encode(["ids": handled]))
         }
+        // 4. The full history, for the assistant to manage workouts, when it changed. After the
+        // ack, so the server never replays an item the phone already applied on top of it.
+        let now = clock()
+        try await db.writer.write { try WorkoutTrash.purge($0, now: now) }
+        let doc = try HistoryDoc.build(db, now: clock(), timeZone: timeZone)
+        var digestDoc = doc
+        digestDoc.as_of = ""
+        let digest = AccountToken.sha256Hex(try JSONEncoder.stable.encode(digestDoc))
+        if digest != settings.lastHistoryDigest {
+            let sealed = try token.seal(doc, kind: "history_doc", recordId: "history")
+            struct Upload: Encodable { var as_of: String; var envelope: Envelope }
+            do {
+                let _: OK = try await request(settings, token, "PUT", "api/history", body: try JSONEncoder.stable.encode(Upload(as_of: doc.as_of, envelope: sealed)))
+                settings.lastHistoryDigest = digest
+            } catch OpenWeightsError.server(let status, _) where status == 404 || status == 413 {
+                // A server without history support (older, self-hosted) or a history over its
+                // size limit: the assistant sees less, but the rest still syncs.
+            }
+        }
+
         settings.lastUploadedSnapshotId = snapshot.snapshot_id
         settings.lastSyncAt = clock()
         try db.setSetting(.account, settings)
@@ -111,6 +131,26 @@ public actor SyncEngine {
             struct H: Decodable { var history: HistoryImport }
             let h = try token.open(H.self, raw.envelope, kind: raw.kind, recordId: raw.id)
             return .init(id: raw.id, kind: .history(id: raw.id, payload: h.history))
+        case "workout_delete", "workout_restore":
+            struct W: Decodable { var session_ids: [String] }
+            let w = try token.open(W.self, raw.envelope, kind: raw.kind, recordId: raw.id)
+            return .init(id: raw.id, kind: raw.kind == "workout_delete" ? .workoutDelete(sessionIds: w.session_ids) : .workoutRestore(sessionIds: w.session_ids))
+        case "workout_update":
+            struct W: Decodable { var session_id: String; var changes: WorkoutChanges }
+            let w = try token.open(W.self, raw.envelope, kind: raw.kind, recordId: raw.id)
+            return .init(id: raw.id, kind: .workoutUpdate(sessionId: w.session_id, changes: w.changes))
+        case "settings":
+            return .init(id: raw.id, kind: .settings(try token.open(SettingsChange.self, raw.envelope, kind: raw.kind, recordId: raw.id)))
+        case "constraint":
+            return .init(id: raw.id, kind: .constraint(try token.open(ConstraintChange.self, raw.envelope, kind: raw.kind, recordId: raw.id)))
+        case "note":
+            return .init(id: raw.id, kind: .note(try token.open(NoteChange.self, raw.envelope, kind: raw.kind, recordId: raw.id)))
+        case "body_metrics":
+            return .init(id: raw.id, kind: .bodyMetrics(try token.open(BodyMetricsChange.self, raw.envelope, kind: raw.kind, recordId: raw.id)))
+        case "program_response":
+            struct P: Decodable { var program_id: String; var action: String }
+            let p = try token.open(P.self, raw.envelope, kind: raw.kind, recordId: raw.id)
+            return .init(id: raw.id, kind: .programResponse(programId: p.program_id, accept: p.action == "accept"))
         default:
             return nil // from a newer server: leave it for a newer app
         }

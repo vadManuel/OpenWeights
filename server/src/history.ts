@@ -1,0 +1,303 @@
+/**
+ * The phone's full workout history (PUT /api/history), and the view the assistant
+ * reads: the stored document with changes saved from chat, but not yet applied by the
+ * phone, replayed on top. Same idea as pending gym changes over the snapshot.
+ */
+import { z } from "zod";
+import { type Exercise, getExercise } from "./catalog";
+import type { Gyms } from "./snapshot";
+
+/** Encryption kind and record id the phone seals the document with. */
+export const HISTORY_KIND = "history_doc";
+export const HISTORY_RECORD = "history";
+
+// Lenient on keys the phone may add later, strict on the types of the keys we read.
+const Datetime = z.iso.datetime({ offset: true });
+
+const WorkoutSet = z.looseObject({
+  reps: z.number().optional(),
+  load_kg: z.number().optional(),
+  time_s: z.number().optional(),
+  distance_m: z.number().optional(),
+  rpe: z.number().optional(),
+  warmup: z.boolean().optional(),
+});
+
+const WorkoutExercise = z.looseObject({
+  exercise_id: z.string().min(1),
+  substituted_for: z.string().optional(),
+  sets: z.array(WorkoutSet),
+});
+
+const WorkoutCardio = z.looseObject({
+  modality: z.string().min(1),
+  indoor: z.boolean().optional(),
+  duration_s: z.number(),
+  distance_m: z.number().optional(),
+  avg_hr: z.number().optional(),
+  max_hr: z.number().optional(),
+  avg_power_w: z.number().optional(),
+  rpe: z.number().optional(),
+});
+
+export const WorkoutRecord = z.looseObject({
+  session_id: z.string().min(1),
+  external_id: z.string().optional(),
+  source: z.string(),
+  started_at: Datetime,
+  ended_at: Datetime.optional(),
+  local_date: z.iso.date(),
+  name: z.string().optional(),
+  gym_id: z.string().optional(),
+  plan_id: z.string().optional(),
+  session_rpe: z.number().optional(),
+  notes: z.string().optional(),
+  paused_s: z.number().optional(),
+  exercises: z.array(WorkoutExercise),
+  cardio: z.array(WorkoutCardio),
+});
+export type WorkoutRecord = z.infer<typeof WorkoutRecord>;
+
+export const DeletedWorkout = z.looseObject({
+  trash_id: z.string().min(1),
+  reason: z.enum(["deleted", "edited"]),
+  deleted_at: Datetime,
+  deleted_by: z.enum(["user", "assistant"]),
+  workout: WorkoutRecord,
+});
+export type DeletedWorkout = z.infer<typeof DeletedWorkout>;
+
+export const HistoryDoc = z.looseObject({
+  // Any 1.x: a minor bump adds fields, which the loose objects already accept.
+  schema_version: z.string().regex(/^1\.\d+$/, 'expected schema_version "1.x"'),
+  as_of: Datetime,
+  workouts: z.array(WorkoutRecord),
+  recently_deleted: z.array(DeletedWorkout),
+});
+export type HistoryDoc = z.infer<typeof HistoryDoc>;
+
+// ── Pending changes overlaid ──────────────────────────────────────────────
+
+/** What a change saved from chat did to a workout, until the phone picks it up. */
+export type PendingMark = "logged" | "edited" | "deleted" | "restored";
+
+export type ViewWorkout = WorkoutRecord & { pending?: PendingMark };
+export type ViewDeleted = DeletedWorkout & { workout: ViewWorkout; pending?: PendingMark };
+
+export interface HistoryView {
+  as_of: string;
+  workouts: ViewWorkout[];
+  trash: ViewDeleted[]; // newest first, like the phone's
+  /** Workouts logged from chat that the phone doesn't have yet: id → outbox item. */
+  pendingLogs: Map<string, { itemId: string; sessions: number }>;
+  pendingChanges: number;
+}
+
+export interface PendingInput {
+  id: string;
+  kind: string;
+  createdAt: string;
+  payload: Record<string, any>;
+}
+
+export function localDate(at: Date, timezone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(at);
+  } catch {
+    return at.toISOString().slice(0, 10);
+  }
+}
+
+const CHANGE_KEYS = ["started_at", "ended_at", "name", "gym_id", "session_rpe", "notes", "exercises", "cardio"] as const;
+
+/** Applies a workout_update's changes, the way the phone does: given fields replace. */
+export function applyChanges(w: WorkoutRecord, changes: Record<string, unknown>, timezone: string): WorkoutRecord {
+  const next: WorkoutRecord = structuredClone(w);
+  for (const k of CHANGE_KEYS) if (changes[k] !== undefined) (next as Record<string, unknown>)[k] = structuredClone(changes[k]);
+  if (changes.started_at !== undefined) next.local_date = localDate(new Date(next.started_at), timezone);
+  return next;
+}
+
+const unmarked = ({ pending: _, ...rest }: ViewWorkout): WorkoutRecord => rest;
+
+export const sameWorkout = (a: WorkoutRecord, b: WorkoutRecord) => JSON.stringify(unmarked(a)) === JSON.stringify(unmarked(b));
+
+function fromHistorySession(s: Record<string, any>, source: string, timezone: string): ViewWorkout {
+  const w: ViewWorkout = {
+    // The phone assigns the real session id; until then the external id stands in.
+    session_id: s.external_id,
+    external_id: s.external_id,
+    source: source === "assistant" ? "assistant" : "import",
+    started_at: s.started_at,
+    local_date: localDate(new Date(s.started_at), timezone),
+    exercises: (s.exercises ?? []).map((e: any) => ({ exercise_id: e.exercise_id, sets: e.sets })),
+    cardio: s.cardio ?? [],
+    pending: "logged",
+  };
+  for (const k of ["ended_at", "name", "notes", "session_rpe"]) if (s[k] !== undefined) (w as any)[k] = s[k];
+  return w;
+}
+
+/**
+ * Replays pending outbox items over the stored document, in the order the phone will
+ * apply them. Each step skips what the document already shows, so an item the phone
+ * applied (and uploaded) but hasn't acked yet doesn't apply twice.
+ */
+export function overlayHistory(doc: HistoryDoc, items: PendingInput[], timezone: string): HistoryView {
+  const workouts: ViewWorkout[] = structuredClone(doc.workouts);
+  const trash: ViewDeleted[] = structuredClone(doc.recently_deleted);
+  const pendingLogs = new Map<string, { itemId: string; sessions: number }>();
+  let pendingChanges = 0;
+  const live = (id: string) => workouts.findIndex((w) => w.session_id === id);
+  const toTrash = (item: PendingInput, w: ViewWorkout, reason: "deleted" | "edited") =>
+    trash.unshift({
+      trash_id: `pending:${item.id}:${w.session_id}`,
+      reason,
+      deleted_at: item.createdAt,
+      deleted_by: "assistant",
+      workout: unmarked(w),
+      pending: reason === "deleted" ? "deleted" : "edited",
+    });
+
+  for (const item of items) {
+    const p = item.payload;
+    if (item.kind === "history") {
+      const sessions: Record<string, any>[] = p.history?.sessions ?? [];
+      for (const s of sessions) {
+        const i = workouts.findIndex((w) => w.external_id === s.external_id);
+        if (i === -1) {
+          workouts.push(fromHistorySession(s, p.history.source, timezone));
+          pendingLogs.set(s.external_id, { itemId: item.id, sessions: sessions.length });
+          pendingChanges++;
+        } else if (p.history.replace && workouts[i]!.source !== "app") {
+          // A correction replaces what the import gave; the phone's own fields (id, gym…) stay.
+          const current = workouts[i]!;
+          const next = { ...current, ...fromHistorySession(s, p.history.source, timezone), session_id: current.session_id, source: current.source };
+          if (!sameWorkout(current, next)) {
+            workouts[i] = { ...next, pending: "edited" };
+            pendingChanges++;
+          }
+        }
+      }
+    } else if (item.kind === "workout_delete") {
+      for (const id of (p.session_ids as string[]) ?? []) {
+        const i = live(id);
+        if (i === -1) continue;
+        toTrash(item, workouts.splice(i, 1)[0]!, "deleted");
+        pendingChanges++;
+      }
+    } else if (item.kind === "workout_update") {
+      const i = live(p.session_id);
+      if (i === -1) continue;
+      const current = workouts[i]!;
+      const next = applyChanges(current, p.changes ?? {}, timezone);
+      if (sameWorkout(current, next)) continue;
+      toTrash(item, current, "edited");
+      workouts[i] = { ...next, pending: current.pending === "logged" ? "logged" : "edited" };
+      pendingChanges++;
+    } else if (item.kind === "workout_restore") {
+      for (const id of (p.session_ids as string[]) ?? []) {
+        const t = trash.findIndex((e) => e.workout.session_id === id);
+        if (t === -1) continue;
+        const entry = trash[t]!;
+        const i = live(id);
+        if (entry.reason === "deleted" && i !== -1) continue; // already back
+        trash.splice(t, 1);
+        const restored: ViewWorkout = { ...entry.workout, pending: "restored" };
+        if (i === -1) workouts.push(restored);
+        else {
+          toTrash(item, workouts[i]!, "edited");
+          workouts[i] = restored;
+        }
+        pendingChanges++;
+      }
+    }
+  }
+  return { as_of: doc.as_of, workouts, trash, pendingLogs, pendingChanges };
+}
+
+/** A workout by session id, or by external id (a workout logged from chat keeps it once synced). */
+export function findWorkout(view: HistoryView, id: string): ViewWorkout | undefined {
+  return view.workouts.find((w) => w.session_id === id) ?? view.workouts.find((w) => w.external_id === id);
+}
+
+export function trashFor(view: HistoryView, id: string): ViewDeleted[] {
+  return view.trash.filter((t) => t.workout.session_id === id || (t.workout.external_id !== undefined && t.workout.external_id === id));
+}
+
+// ── Rendering for the assistant ────────────────────────────────────────────
+
+export interface RenderContext {
+  gyms: Gyms;
+  custom: Exercise[];
+  units: { load: "kg" | "lb"; distance: "km" | "mi"; swim_distance: "m" | "yd" };
+}
+
+const KG_TO_LB = 2.20462;
+const round = (n: number, step: number) => Math.round(n / step) * step;
+const fmt = (n: number, digits: number) => String(Number(n.toFixed(digits)));
+
+export function formatLoad(kg: number, unit: "kg" | "lb"): string {
+  return unit === "lb" ? `${fmt(round(kg * KG_TO_LB, 0.1), 1)} lb` : `${fmt(kg, 2)} kg`;
+}
+
+/** Distance as the user reads it: swims in the swim unit, rowing and skiing in meters. */
+export function formatDistance(meters: number, modality: string, units: RenderContext["units"]): string {
+  if (modality === "swim") return units.swim_distance === "yd" ? `${Math.round(meters / 0.9144)} yd` : `${Math.round(meters)} m`;
+  if (modality === "row" || modality === "ski_erg") return `${Math.round(meters)} m`;
+  return units.distance === "mi" ? `${fmt(meters / 1609.344, 2)} mi` : `${fmt(meters / 1000, 2)} km`;
+}
+
+export function workoutMinutes(w: WorkoutRecord): number | undefined {
+  if (w.ended_at) {
+    const ms = Date.parse(w.ended_at) - Date.parse(w.started_at) - (w.paused_s ?? 0) * 1000;
+    return Math.max(0, Math.round(ms / 60_000));
+  }
+  const cardio = w.cardio.reduce((n, c) => n + c.duration_s, 0);
+  return cardio ? Math.round(cardio / 60) : undefined;
+}
+
+const exerciseName = (id: string, custom: Exercise[]) => getExercise(id, custom)?.name ?? id;
+const gymName = (id: string | undefined, gyms: Gyms) => (id ? (gyms.gyms.find((g) => g.id === id)?.name ?? "a gym no longer in the app") : undefined);
+
+function cardioSummary(w: WorkoutRecord, units: RenderContext["units"]): string | undefined {
+  if (!w.cardio.length) return undefined;
+  return w.cardio
+    .map((c) => [c.modality, `${Math.round(c.duration_s / 60)} min`, c.distance_m ? formatDistance(c.distance_m, c.modality, units) : undefined].filter(Boolean).join(" "))
+    .join("; ");
+}
+
+/** One compact list_workouts row. */
+export function workoutRow(w: ViewWorkout, rc: RenderContext, deleted?: ViewDeleted) {
+  return {
+    session_id: w.session_id,
+    date: w.local_date,
+    ...(w.name ? { name: w.name } : {}),
+    ...(w.gym_id ? { gym: gymName(w.gym_id, rc.gyms) } : {}),
+    ...(workoutMinutes(w) !== undefined ? { minutes: workoutMinutes(w) } : {}),
+    exercises: w.exercises.map((e) => exerciseName(e.exercise_id, rc.custom)),
+    sets: w.exercises.reduce((n, e) => n + e.sets.length, 0),
+    ...(cardioSummary(w, rc.units) ? { cardio: cardioSummary(w, rc.units) } : {}),
+    source: w.source,
+    ...(deleted ? { deleted: { at: deleted.deleted_at, by: deleted.deleted_by } } : {}),
+    ...((deleted?.pending ?? w.pending) ? { pending: deleted?.pending ?? w.pending } : {}),
+  };
+}
+
+/** One workout in full: loads in kg and, as `load`, in the user's units. */
+export function workoutDetail(w: ViewWorkout, rc: RenderContext) {
+  const { exercises, cardio, gym_id, pending, ...rest } = w;
+  return {
+    ...rest,
+    ...(gym_id ? { gym_id, gym: gymName(gym_id, rc.gyms) } : {}),
+    ...(workoutMinutes(w) !== undefined ? { minutes: workoutMinutes(w) } : {}),
+    exercises: exercises.map((e) => ({
+      exercise_id: e.exercise_id,
+      name: exerciseName(e.exercise_id, rc.custom),
+      ...(e.substituted_for ? { substituted_for: e.substituted_for } : {}),
+      sets: e.sets.map((s) => ({ ...s, ...(s.load_kg !== undefined ? { load: formatLoad(s.load_kg, rc.units.load) } : {}) })),
+    })),
+    cardio: cardio.map((c) => ({ ...c, ...(c.distance_m ? { distance: formatDistance(c.distance_m, c.modality, rc.units) } : {}) })),
+    ...(pending ? { pending } : {}),
+  };
+}

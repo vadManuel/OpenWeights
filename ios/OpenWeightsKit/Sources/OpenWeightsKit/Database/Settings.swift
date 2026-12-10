@@ -11,6 +11,8 @@ public struct AccountSettings: Codable, Sendable, Equatable {
     public var server: URL
     public var lastUploadedSnapshotId: String?
     public var lastSyncAt: Date?
+    /// What the last uploaded history document hashed to (as_of left out), to skip re-uploads.
+    public var lastHistoryDigest: String?
 }
 
 public struct Units: Codable, Sendable, Equatable {

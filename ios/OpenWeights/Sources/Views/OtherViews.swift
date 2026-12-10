@@ -37,6 +37,12 @@ struct HistoryView: View {
                                     ForEach(sessions) { s in
                                         NavigationLink { SessionDetail(session: s, gymName: gymNames[s.gymId ?? ""]) } label: { row(s) }
                                             .buttonStyle(.plain)
+                                            .contextMenu {
+                                                Button(role: .destructive) { model.deleteWorkout(s) } label: {
+                                                    Label("Delete workout", systemImage: "trash")
+                                                }
+                                            }
+                                            .accessibilityAction(named: "Delete workout") { model.deleteWorkout(s) }
                                         if s.id != sessions.last?.id { Divider().overlay(Palette.hairline).padding(.leading, 74) }
                                     }
                                 }
@@ -49,6 +55,13 @@ struct HistoryView: View {
             }
             .screenBackground()
             .navigationTitle("History")
+            .toolbar {
+                if !model.trash.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        NavigationLink { RecentlyDeletedView() } label: { Label("Recently deleted", systemImage: "trash") }
+                    }
+                }
+            }
             .task(id: model.history.first?.id) { load() }
         }
     }
@@ -120,9 +133,14 @@ extension WorkoutSession {
 
 struct SessionDetail: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     let session: WorkoutSession
     let gymName: String?
+    /// A workout from Recently deleted, shown read-only from its stored copy.
+    var stored: StoredWorkout? = nil
+    var preview: Bool { stored != nil }
     @State private var rows: [(name: String, sets: [String])] = []
+    @State private var cardio: [CardioLog] = []
 
     var body: some View {
         ScrollView {
@@ -147,13 +165,47 @@ struct SessionDetail: View {
                     }
                     .card()
                 }
+                ForEach(cardio) { c in
+                    HStack(spacing: 12) {
+                        Image(systemName: CardioSection.symbol(c.modality)).font(.title3).foregroundStyle(Palette.voltText).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(CardioSection.label(c.modality)).font(.headline).foregroundStyle(Palette.text)
+                            Text(cardioLine(c)).font(.subheadline).monospacedDigit().foregroundStyle(Palette.secondary)
+                        }
+                        Spacer()
+                    }
+                    .card()
+                    .accessibilityElement(children: .combine)
+                }
                 if let notes = session.notes, !notes.isEmpty { Text(notes).font(.callout).foregroundStyle(Palette.secondary).card() }
+                if !preview {
+                    Button(role: .destructive) { model.deleteWorkout(session); dismiss() } label: {
+                        Label("Delete workout", systemImage: "trash").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(SecondaryButtonStyle(height: 50, fill: true))
+                    .foregroundStyle(Palette.danger)
+                    .padding(.top, 8)
+                }
             }
             .padding(16)
         }
         .screenBackground()
         .navigationTitle(session.displayName)
         .task {
+            if let stored {
+                let units = model.units
+                let byEx = Dictionary(grouping: stored.sets, by: \.sessionExerciseId)
+                rows = stored.exercises.map { e in
+                    let ex = Catalog.shared.exercise(e.exerciseId)
+                    return (ex?.name ?? e.exerciseId, (byEx[e.id] ?? []).sorted { $0.position < $1.position }.map {
+                        TrainingMath.setString(measure: ex?.measure ?? .loadReps, load: $0.loadKg.map { units.load(fromKg: $0) },
+                                               reps: $0.reps, timeS: $0.timeS, distanceM: $0.distanceM, rpe: $0.rpe)
+                    })
+                }
+                cardio = stored.cardio
+                return
+            }
+            cardio = (try? model.db.writer.read { try CardioLog.filter(Column("session_id") == session.id).order(Column("position")).fetchAll($0) }) ?? []
             let units = model.units
             rows = (try? model.db.writer.read { db in
                 try SessionExercise.filter(Column("session_id") == session.id).order(Column("position")).fetchAll(db).map { e in
@@ -166,6 +218,130 @@ struct SessionDetail: View {
                 }
             }) ?? []
         }
+    }
+}
+
+extension SessionDetail {
+    func cardioLine(_ c: CardioLog) -> String {
+        var parts = ["\(max(1, c.durationS / 60)) min"]
+        if let d = c.distanceM, d > 0, let u = CardioUnits.unit(c.modality, model.units) {
+            parts.append("\(TrainingMath.number(d / u.meters, places: 2)) \(u.label)")
+        }
+        if c.indoor == true { parts.append("indoor") }
+        if let r = c.rpe { parts.append("RPE \(TrainingMath.number(r))") }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Deleted workouts, and versions from before an edit, for 30 days.
+struct RecentlyDeletedView: View {
+    @Environment(AppModel.self) private var model
+    @State private var purging: TrashEntry?
+
+    var body: some View {
+        List {
+            let deleted = model.trash.filter { $0.reason != "edited" }
+            let versions = model.trash.filter { $0.reason == "edited" }
+            if !deleted.isEmpty {
+                Section("Deleted workouts") { ForEach(deleted) { row($0, action: "Restore") } }
+            }
+            if !versions.isEmpty {
+                Section {
+                    ForEach(versions) { row($0, action: "Revert") }
+                } header: { Text("Earlier versions") } footer: {
+                    Text("Revert puts the earlier version back. The current one comes here, so you can switch back.")
+                }
+            }
+            Section {} footer: { Text("Kept for 30 days, then gone for good.") }
+        }
+        .scrollContentBackground(.hidden)
+        .screenBackground()
+        .navigationTitle("Recently deleted")
+        .navigationBarTitleDisplayMode(.inline)
+        .overlay { if model.trash.isEmpty { ContentUnavailableView("Nothing deleted", systemImage: "trash") } }
+        .confirmationDialog("Delete for good?", isPresented: .init(get: { purging != nil }, set: { if !$0 { purging = nil } }),
+                            titleVisibility: .visible, presenting: purging) { t in
+            Button("Delete for good", role: .destructive) { model.purge(t) }
+        } message: { _ in Text("This can't be undone.") }
+    }
+
+    func row(_ t: TrashEntry, action: String) -> some View {
+        HStack(spacing: 12) {
+            NavigationLink {
+                SessionDetail(session: t.payload.session, gymName: model.gyms.first { $0.id == t.payload.session.gymId }?.name, stored: t.payload)
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title(t)).font(.body.weight(.semibold)).foregroundStyle(Palette.text)
+                    Text(subtitle(t)).font(.footnote).foregroundStyle(Palette.secondary)
+                }
+            }
+            Button(action) { model.restoreWorkout(t.sessionId) }
+                .buttonStyle(SecondaryButtonStyle(height: 44))
+                .fixedSize()
+                .accessibilityLabel("\(action) \(title(t))")
+        }
+        .frame(minHeight: 56)
+        .swipeActions { Button("Delete for good", role: .destructive) { purging = t } }
+    }
+
+    func title(_ t: TrashEntry) -> String {
+        let s = t.payload.session
+        let day = model.calendar.date(s.localDate)?.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().year()) ?? s.localDate
+        return "\(s.displayName) · \(day)"
+    }
+
+    func subtitle(_ t: TrashEntry) -> String {
+        let when = t.deletedAt.formatted(.relative(presentation: .named))
+        let left = max(0, WorkoutTrash.keepDays - (Calendar.current.dateComponents([.day], from: t.deletedAt, to: .now).day ?? 0))
+        let what = t.reason == "edited"
+            ? (t.deletedBy == "assistant" ? "Before your assistant edited it" : "Before an edit")
+            : (t.deletedBy == "assistant" ? "Deleted by your assistant" : "Deleted by you")
+        return "\(what) \(when) · \(left) day\(left == 1 ? "" : "s") left"
+    }
+}
+
+/// Injuries and things to avoid (the assistant plans around them), and the profile it uses.
+struct LimitsSection: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Section {
+            if model.constraints.isEmpty {
+                Text("None. Tell your assistant about an injury or anything to avoid.").foregroundStyle(Palette.secondary)
+            }
+            ForEach(model.constraints) { c in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(c.description).foregroundStyle(Palette.text)
+                    Text(detail(c)).font(.footnote).foregroundStyle(Palette.secondary)
+                }
+                .frame(minHeight: 44)
+                .swipeActions { Button("Remove", role: .destructive) { model.removeConstraint(c) } }
+                .accessibilityAction(named: "Remove") { model.removeConstraint(c) }
+            }
+        } header: { Text("Injuries and limits") } footer: {
+            Text("Your assistant adds these when you tell it about an injury or something to avoid, and plans around them. Swipe to remove one.")
+        }
+        Section {
+            LabeledContent("Experience", value: model.profile.experience.capitalized)
+            LabeledContent("Goal", value: goalText)
+            LabeledContent("Schedule", value: "\(model.schedulePrefs.target_sessions_per_week) a week · \(model.schedulePrefs.session_minutes) min")
+        } header: { Text("Profile and goals") } footer: { Text("Ask your assistant to change any of these.") }
+    }
+
+    var goalText: String {
+        let g = model.goals.primary.replacingOccurrences(of: "_", with: " ").capitalized
+        let focus = model.goals.focus_muscles.map { $0.replacingOccurrences(of: "_", with: " ") }
+        return focus.isEmpty ? g : "\(g) · focus \(focus.joined(separator: ", "))"
+    }
+
+    func detail(_ c: ConstraintRecord) -> String {
+        var parts = [["injury": "Injury", "avoid_exercise": "Avoid exercise", "avoid_movement": "Avoid movement", "preference": "Preference"][c.kind] ?? c.kind]
+        if let s = c.severity { parts.append(s) }
+        let day = { (d: String) in model.calendar.date(d)?.formatted(.dateTime.month(.abbreviated).day()) ?? d }
+        if let since = c.since { parts.append("since \(day(since))") }
+        if let until = c.until { parts.append("until \(day(until))") }
+        if !c.muscles.isEmpty { parts.append(c.muscles.map { $0.replacingOccurrences(of: "_", with: " ") }.joined(separator: ", ")) }
+        return parts.joined(separator: " · ")
     }
 }
 
@@ -425,6 +601,7 @@ struct SettingsView: View {
                 } header: { Text("Assistant") } footer: {
                     Text("Paste the connector link into Claude: Settings → Connectors → Add custom connector. It's private to you.")
                 }
+                LimitsSection()
                 GuidedSettingsSection()
                 Section("Units") {
                     Picker("Units", selection: Binding(get: { model.units.load == .kg }, set: { model.setUnits($0 ? .metric : .imperial) })) {

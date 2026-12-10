@@ -4,8 +4,41 @@ import { z } from "zod";
 import { EQUIPMENT_COVERAGE, type Exercise, MEASURES, MUSCLES, PATTERNS, getExercise, searchExercises, summarize } from "./catalog";
 import { type Account, open, seal } from "./crypto";
 import { applyGymChange } from "./gyms";
+import {
+  HISTORY_KIND,
+  HISTORY_RECORD,
+  HistoryDoc,
+  type HistoryView,
+  type RenderContext,
+  type ViewDeleted,
+  type ViewWorkout,
+  applyChanges,
+  findWorkout,
+  localDate,
+  overlayHistory,
+  sameWorkout,
+  trashFor,
+  workoutDetail,
+  workoutRow,
+} from "./history";
 import { MAX_IMPORT_CHARS, encodeImport } from "./importlink";
-import { GymChange, HistoryImport, MAX_HISTORY_SESSIONS, MAX_HISTORY_SETS, ProgramPlan, WorkoutPlan } from "./plan";
+import {
+  BodyMetrics,
+  type Constraint,
+  ConstraintInput,
+  MAX_DELETE,
+  NoteInput,
+  SettingsChange,
+  WorkoutChanges,
+  applyConstraint,
+  applySettings,
+  checkConstraint,
+  checkMetrics,
+  compactSettings,
+  mergeConstraint,
+  unknownExercises,
+} from "./manage";
+import { GymChange, HistoryImport, HistorySession, MAX_HISTORY_SESSIONS, MAX_HISTORY_SETS, ProgramPlan, WorkoutPlan } from "./plan";
 import {
   type Gyms,
   SECTION_KEYS,
@@ -41,7 +74,10 @@ export const INSTRUCTIONS = `OpenWeights is the user's workout tracker. Their tr
 - Explain the reasoning briefly, in terms of the user's goals, recovery, and recent training.
 - To give the user a workout, save it with save_workout_plan (one or a few sessions) or save_program (a multi-week block). If those tools aren't available to you, call prepare_import and show the user the link it returns. When a tool reports errors, fix them and call it again.
 - Gym changes the user mentions ("I bought a pull-up bar", "I'm at a hotel this week") go through save_gym, or in the gyms field of prepare_import. If the user shares a photo of their equipment, read the list back and get their OK before saving.
-- Workout history from another app (Fitbod, Strong, Hevy… export) or an OpenWeights export goes through import_history, in batches. Show the user your exercise name → id mapping for anything you weren't sure of before the first call.`;
+- Workout history from another app (Fitbod, Strong, Hevy… export) or an OpenWeights export goes through import_history, in batches. Show the user your exercise name → id mapping for anything you weren't sure of before the first call.
+- list_workouts and get_workout read the user's full workout history, including changes you saved in this chat. A workout the user did but didn't record goes through log_workout.
+- Before update_workout, delete_workouts or restore_workouts, tell the user exactly what will change and get their OK. Changes reach the phone the next time the app opens, and the user can undo them for 30 days in Recently deleted.
+- Profile, goals, units and schedule go through update_profile; injuries and exercises to avoid through save_constraint (it limits the next plan right away); journal entries through save_note; weight, sleep and the like through log_body_metrics; the user's answer to a proposed program through respond_to_program. You can't change what the user shares with you; only the app can.`;
 
 export interface ToolContext {
   account: Account;
@@ -56,7 +92,8 @@ interface PendingItem extends OutboxItem {
 
 interface State extends ValidationState {
   outbox: PendingItem[];
-  pendingGymChanges: number;
+  /** Changes saved from chat that the phone hasn't picked up, already overlaid. */
+  pending: { gyms: number; constraints: number; settings: number };
   units: "lb" | "kg";
 }
 
@@ -72,14 +109,6 @@ function error(message: string): CallToolResult {
 
 function rejected(what: string, errors: Issue[]): CallToolResult {
   return error(`${what} not saved. Fix these and call again:\n${formatIssues(errors)}`);
-}
-
-function localDate(now: Date, timezone: string): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(now);
-  } catch {
-    return now.toISOString().slice(0, 10);
-  }
 }
 
 /** Replays a pending save_gym change. Safe if the phone has already applied it. */
@@ -108,7 +137,7 @@ async function loadState(ctx: ToolContext): Promise<Loaded> {
   if (!parsed.success) {
     return { ok: false, result: error("The synced data is malformed. Ask the user to update the OpenWeights app and sync again.") };
   }
-  const snapshot = parsed.data as Snapshot;
+  let snapshot = parsed.data as Snapshot;
   const units = ((snapshot.units as { load?: string } | undefined)?.load === "lb" ? "lb" : "kg") as "lb" | "kg";
 
   const outbox: PendingItem[] = [];
@@ -119,20 +148,62 @@ async function loadState(ctx: ToolContext): Promise<Loaded> {
       // An item we can't read is useless to everyone; skip it.
     }
   }
+  const pendingOf = (kind: OutboxItem["kind"]) => outbox.filter((i) => i.kind === kind);
   let gyms = snapshot.gyms;
-  const gymItems = outbox.filter((i) => i.kind === "gym");
-  for (const item of gymItems) gyms = replayGymChange(gyms, item.payload, units);
+  for (const item of pendingOf("gym")) gyms = replayGymChange(gyms, item.payload, units);
+  // Pending constraints count for planning right away, like pending gyms: a new injury
+  // limits the very next plan.
+  let constraints = (snapshot.constraints as Constraint[] | undefined) ?? [];
+  for (const item of pendingOf("constraint")) constraints = applyConstraint(constraints, item.payload);
+  for (const item of pendingOf("settings")) snapshot = applySettings(snapshot, item.payload);
 
   return {
     ok: true,
     state: {
       snapshot,
       gyms,
+      constraints,
       custom: customExercises(snapshot),
       today: localDate(ctx.now(), snapshot.timezone),
       outbox,
-      pendingGymChanges: gymItems.length,
+      pending: { gyms: pendingOf("gym").length, constraints: pendingOf("constraint").length, settings: pendingOf("settings").length },
       units,
+    },
+  };
+}
+
+const NO_HISTORY = "No workout history has synced yet. Tell the user: Open the app to sync your full history.";
+
+type HistoryLoaded = { ok: true; view: HistoryView; rc: RenderContext } | { ok: false; result: CallToolResult };
+
+/** The full workout history with this chat's pending changes on top (src/history.ts). */
+async function loadHistory(ctx: ToolContext, state: State): Promise<HistoryLoaded> {
+  const stored = await ctx.store.getHistoryDoc(ctx.account.accountId);
+  if (!stored) return { ok: false, result: error(NO_HISTORY) };
+  let raw: unknown;
+  try {
+    raw = await open(ctx.account, HISTORY_KIND, HISTORY_RECORD, stored.envelope);
+  } catch {
+    return { ok: false, result: error("The synced history could not be decrypted. Ask the user to reconnect OpenWeights from the app.") };
+  }
+  const parsed = HistoryDoc.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, result: error("The synced history is malformed. Ask the user to update the OpenWeights app and sync again.") };
+  }
+  const view = overlayHistory(parsed.data, state.outbox, state.snapshot.timezone);
+  return { ok: true, view, rc: renderContext(state) };
+}
+
+function renderContext(state: State): RenderContext {
+  const u = (state.snapshot.units ?? {}) as { distance?: string; swim_distance?: string };
+  const metric = state.units === "kg";
+  return {
+    gyms: state.gyms,
+    custom: state.custom,
+    units: {
+      load: state.units,
+      distance: u.distance === "km" || u.distance === "mi" ? u.distance : metric ? "km" : "mi",
+      swim_distance: u.swim_distance === "m" || u.swim_distance === "yd" ? u.swim_distance : metric ? "m" : "yd",
     },
   };
 }
@@ -173,6 +244,18 @@ function describeSessions(sessions: WorkoutPlan["sessions"], gyms: Gyms, today?:
   });
 }
 
+/** Programs the user could accept or decline: in the snapshot, or saved from chat and not yet picked up. */
+function programIds(state: State): Set<string> {
+  const ids = new Set<string>();
+  const snap = state.snapshot as Record<string, any>;
+  if (snap.program?.id) ids.add(snap.program.id);
+  for (const key of ["programs", "pending_programs"]) {
+    for (const p of Array.isArray(snap[key]) ? snap[key] : []) if (p?.id ?? p?.program_id) ids.add(p.id ?? p.program_id);
+  }
+  for (const i of state.outbox) if (i.kind === "program") ids.add(i.id);
+  return ids;
+}
+
 const warningsOut = (w: Issue[]) => (w.length ? { warnings: w.map((i) => (i.path ? `${i.path}: ${i.message}` : i.message)) } : {});
 
 export function buildMcpServer(ctx: ToolContext): McpServer {
@@ -199,10 +282,16 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
       const stale = staleness(state.snapshot.as_of, ctx.now());
       const notes: string[] = [];
       if (stale.note) notes.push(stale.note);
-      if (state.pendingGymChanges) {
-        notes.push(`gyms includes ${state.pendingGymChanges} change(s) saved from chat that the phone hasn't picked up yet.`);
+      if (state.pending.gyms) {
+        notes.push(`gyms includes ${state.pending.gyms} change(s) saved from chat that the phone hasn't picked up yet.`);
       }
-      const body = selectSections({ ...state.snapshot, gyms: state.gyms } as Snapshot, sections);
+      if (state.pending.constraints) {
+        notes.push(`constraints includes ${state.pending.constraints} change(s) saved from chat that the phone hasn't picked up yet.`);
+      }
+      if (state.pending.settings) {
+        notes.push("profile, goals and schedule include changes saved from chat; a units change shows after the phone syncs.");
+      }
+      const body = selectSections({ ...state.snapshot, gyms: state.gyms, constraints: state.constraints } as Snapshot, sections);
       return text({ ...(notes.length ? { note: notes.join(" ") } : {}), today: state.today, ...body });
     },
   );
@@ -527,6 +616,477 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
         status: "cancel requested",
         note: outcome ? "The app removes it on its next sync, unless the user has started it." : "Not found in recent plans; the app will remove it if it has it.",
       });
+    },
+  );
+
+  // ── Workout history ─────────────────────────────────────────────────────
+
+  const IsoDate = z.iso.date();
+  const SessionIds = z.array(z.string().min(1)).min(1).max(MAX_DELETE);
+  const brief = (w: ViewWorkout) => ({ session_id: w.session_id, date: w.local_date, ...(w.name ? { name: w.name } : {}) });
+
+  /** Loads the snapshot state and the history view, or the error to return. */
+  async function loadBoth(): Promise<{ ok: true; state: State; view: HistoryView; rc: RenderContext } | { ok: false; result: CallToolResult }> {
+    const loaded = await loadState(ctx);
+    if (!loaded.ok) return loaded;
+    const h = await loadHistory(ctx, loaded.state);
+    if (!h.ok) return h;
+    return { ok: true, state: loaded.state, view: h.view, rc: h.rc };
+  }
+
+  function historyNote(view: HistoryView): string | undefined {
+    const notes: string[] = [];
+    const stale = staleness(view.as_of, ctx.now());
+    if (stale.note) notes.push(stale.note);
+    if (view.pendingChanges) {
+      notes.push(`Includes ${view.pendingChanges} change(s) saved from chat that the phone hasn't applied yet (marked pending).`);
+    }
+    return notes.length ? notes.join(" ") : undefined;
+  }
+
+  server.registerTool(
+    "list_workouts",
+    {
+      title: "List workouts",
+      description:
+        "The user's logged workouts, newest first, from their full history: date, name, gym, minutes, exercises, set count, cardio, source. Includes changes saved from this chat (marked pending). Filter by dates, exercise or name; page with cursor. Use get_workout for sets and loads.",
+      inputSchema: {
+        from: IsoDate.optional().describe("First day, YYYY-MM-DD (the user's local date)."),
+        to: IsoDate.optional().describe("Last day."),
+        exercise_id: z.string().optional().describe("Only workouts with this exercise (id from search_exercises)."),
+        query: z.string().max(80).optional().describe("Matches the workout name."),
+        include_deleted: z.boolean().optional().describe("Also list workouts in Recently deleted (last 30 days)."),
+        limit: z.number().int().min(1).max(100).optional().describe("Default 30."),
+        cursor: z.string().optional().describe("next_cursor from the previous page."),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ from, to, exercise_id, query, include_deleted, limit, cursor }) => {
+      const loaded = await loadBoth();
+      if (!loaded.ok) return loaded.result;
+      const { view, rc } = loaded;
+      type Entry = { w: ViewWorkout; deleted?: ViewDeleted };
+      const entries: Entry[] = view.workouts.map((w) => ({ w }));
+      if (include_deleted) {
+        const seen = new Set(view.workouts.map((w) => w.session_id));
+        for (const t of view.trash) {
+          if (t.reason !== "deleted" || seen.has(t.workout.session_id)) continue;
+          seen.add(t.workout.session_id);
+          entries.push({ w: t.workout, deleted: t });
+        }
+      }
+      const ids = exercise_id ? new Set([exercise_id, getExercise(exercise_id, rc.custom)?.id ?? exercise_id]) : null;
+      const q = query?.trim().toLowerCase();
+      const key = (e: Entry) => ({ t: Date.parse(e.w.started_at), id: e.w.session_id });
+      const after = (e: Entry, c: { t: number; id: string }) => {
+        const k = key(e);
+        return k.t < c.t || (k.t === c.t && k.id < c.id);
+      };
+      const matching = entries
+        .filter(({ w }) => (!from || w.local_date >= from) && (!to || w.local_date <= to))
+        .filter(({ w }) => !ids || w.exercises.some((e) => ids.has(e.exercise_id)))
+        .filter(({ w }) => !q || (w.name ?? "").toLowerCase().includes(q))
+        .sort((a, b) => key(b).t - key(a).t || (key(b).id < key(a).id ? -1 : 1));
+
+      let start = matching;
+      if (cursor) {
+        const dot = cursor.indexOf(".");
+        const c = { t: Number(cursor.slice(0, dot)), id: cursor.slice(dot + 1) };
+        if (dot < 1 || !Number.isFinite(c.t)) return error("Invalid cursor. Call list_workouts again without it.");
+        start = matching.filter((e) => after(e, c));
+      }
+      const n = limit ?? 30;
+      const page = start.slice(0, n);
+      const last = page[page.length - 1];
+      const note = historyNote(view);
+      return text({
+        ...(note ? { note } : {}),
+        as_of: view.as_of,
+        total: matching.length,
+        count: page.length,
+        workouts: page.map((e) => workoutRow(e.w, rc, e.deleted)),
+        ...(start.length > n && last ? { next_cursor: `${key(last).t}.${key(last).id}` } : {}),
+      });
+    },
+  );
+
+  server.registerTool(
+    "get_workout",
+    {
+      title: "Get workout",
+      description:
+        "One workout in full: every exercise and set, cardio, notes, gym. Loads are load_kg, plus load in the user's units. trash lists earlier versions (edited) kept in Recently deleted. Includes changes saved from this chat.",
+      inputSchema: { session_id: z.string().describe("session_id from list_workouts.") },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ session_id }) => {
+      const loaded = await loadBoth();
+      if (!loaded.ok) return loaded.result;
+      const { view, rc } = loaded;
+      const w = findWorkout(view, session_id);
+      const trash = trashFor(view, w?.session_id ?? session_id);
+      if (!w && !trash.length) {
+        return error(`No workout "${session_id}". Use list_workouts (include_deleted for Recently deleted) to find session ids.`);
+      }
+      const entry = (t: ViewDeleted) => ({
+        trash_id: t.trash_id,
+        reason: t.reason,
+        deleted_at: t.deleted_at,
+        deleted_by: t.deleted_by,
+        ...(t.pending ? { pending: t.pending } : {}),
+        workout: workoutDetail(t.workout, rc),
+      });
+      const note = historyNote(view);
+      return text({
+        ...(note ? { note } : {}),
+        status: w ? "live" : "in Recently deleted",
+        workout: workoutDetail(w ?? trash[0]!.workout, rc),
+        trash: (w ? trash : trash.slice(1)).map(entry),
+      });
+    },
+  );
+
+  const UNDO_NOTE = "The phone applies it the next time the app opens; undoable for 30 days in Recently deleted.";
+  const APPLY_NOTE = "The phone applies it the next time the app opens.";
+
+  server.registerTool(
+    "log_workout",
+    {
+      title: "Log workout",
+      description:
+        "Adds one workout the user did but didn't record in the app (\"I ran 5 km yesterday\", \"log today's push day\"). Same shape as an import_history session, without external_id. Weights are kg. For a file from another app, use import_history instead.",
+      inputSchema: HistorySession.omit({ external_id: true }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async (session) => {
+      const loaded = await loadState(ctx);
+      if (!loaded.ok) return loaded.result;
+      const { state } = loaded;
+      const externalId = `assistant:${ulid(ctx.now().getTime())}`;
+      const history: HistoryImport = { source: "assistant", sessions: [{ external_id: externalId, ...session }] };
+      const v = validateHistory(history, state);
+      if (Date.parse(session.started_at) > ctx.now().getTime()) {
+        v.errors.push({ path: "started_at", message: "that's in the future; to plan a workout, use save_workout_plan" });
+      }
+      if (v.errors.length) return rejected("Workout", v.errors.map((e) => ({ ...e, path: e.path.replace(/^sessions\[0\]\.?/, "") })));
+
+      const date = localDate(new Date(session.started_at), state.snapshot.timezone);
+      const h = await loadHistory(ctx, state);
+      if (h.ok) {
+        const same = h.view.workouts.filter((w) => w.local_date === date);
+        if (same.length) {
+          const list = same.map((w) => `${w.name ?? "workout"} (${w.session_id})`).join(", ");
+          v.warnings.push({ path: "", message: `the history already has ${list} on ${date}; make sure this isn't a duplicate` });
+        }
+      }
+      const importId = ulid(ctx.now().getTime());
+      await enqueue(ctx, "history", importId, { import_id: importId, created_at: nowIso(), history });
+      return text({
+        session_id: externalId,
+        status: "queued",
+        date,
+        sets: (session.exercises ?? []).reduce((n, e) => n + e.sets.length, 0),
+        ...warningsOut(v.warnings),
+        note: `${APPLY_NOTE} Until then list_workouts shows it with this session_id.`,
+      });
+    },
+  );
+
+  server.registerTool(
+    "update_workout",
+    {
+      title: "Update workout",
+      description:
+        "Corrects a logged workout: times, name, gym, RPE, notes, exercises and sets, cardio. Only the fields in changes change; exercises and cardio replace the whole list, so start from get_workout. Loads in kg. The old version goes to Recently deleted. Confirm the change with the user first.",
+      inputSchema: {
+        session_id: z.string().describe("session_id from list_workouts."),
+        changes: WorkoutChanges,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ session_id, changes }) => {
+      const loaded = await loadBoth();
+      if (!loaded.ok) return loaded.result;
+      const { state, view } = loaded;
+      const w = findWorkout(view, session_id);
+      if (!w) {
+        return error(
+          trashFor(view, session_id).length
+            ? `Workout ${session_id} is in Recently deleted. Restore it with restore_workouts first.`
+            : `No workout "${session_id}". Use list_workouts to find session ids.`,
+        );
+      }
+      if (w.pending === "logged") {
+        return error("This workout was logged from chat and the phone hasn't picked it up yet. Delete it with delete_workouts (removed right away) and log it again with the fix.");
+      }
+      const errors: Issue[] = [];
+      if (changes.gym_id && !state.gyms.gyms.some((g) => g.id === changes.gym_id)) {
+        const ids = state.gyms.gyms.map((g) => `${g.id} (${g.name})`).join(", ");
+        errors.push({ path: "changes.gym_id", message: `unknown gym "${changes.gym_id}". The user's gyms are: ${ids}` });
+      }
+      const exerciseIds = (changes.exercises ?? []).flatMap((e, i) => [
+        { id: e.exercise_id, path: `changes.exercises[${i}].exercise_id` },
+        ...(e.substituted_for ? [{ id: e.substituted_for, path: `changes.exercises[${i}].substituted_for` }] : []),
+      ]);
+      errors.push(...unknownExercises(exerciseIds, state.custom));
+      if (changes.notes !== undefined && (state.snapshot.sharing as { notes?: boolean } | undefined)?.notes === false) {
+        errors.push({ path: "changes.notes", message: "the user doesn't share workout notes with you, so you can't edit them" });
+      }
+      const next = applyChanges(w, changes, state.snapshot.timezone);
+      if (next.ended_at && Date.parse(next.ended_at) < Date.parse(next.started_at)) {
+        errors.push({ path: "changes.ended_at", message: "ends before it starts" });
+      }
+      if (Date.parse(next.started_at) > ctx.now().getTime()) errors.push({ path: "changes.started_at", message: "that's in the future" });
+      if (!next.exercises.length && !next.cardio.length) errors.push({ path: "changes", message: "a workout needs exercises or cardio" });
+      if (errors.length) return rejected("Change", errors);
+      if (sameWorkout(w, next)) return text({ session_id: w.session_id, status: "unchanged", note: "The workout already looks like that; nothing was queued." });
+
+      await enqueue(ctx, "workout_update", ulid(ctx.now().getTime()), { session_id: w.session_id, changes });
+      return text({
+        ...brief(next),
+        status: "queued",
+        changed: Object.keys(changes).filter((k) => (changes as Record<string, unknown>)[k] !== undefined),
+        note: `${UNDO_NOTE} The current version is kept there.`,
+      });
+    },
+  );
+
+  server.registerTool(
+    "delete_workouts",
+    {
+      title: "Delete workouts",
+      description: `Moves up to ${MAX_DELETE} workouts to Recently deleted, where the user can restore them for 30 days. Confirm with the user first, naming each workout (date and name).`,
+      inputSchema: { session_ids: SessionIds.describe("session_ids from list_workouts.") },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ session_ids }) => {
+      const loaded = await loadBoth();
+      if (!loaded.ok) return loaded.result;
+      const { view } = loaded;
+      const errors: Issue[] = [];
+      const live: ViewWorkout[] = [];
+      const unsent: { w: ViewWorkout; itemId: string }[] = [];
+      [...new Set(session_ids)].forEach((id, i) => {
+        const path = `session_ids[${i}]`;
+        const w = findWorkout(view, id);
+        if (!w) {
+          errors.push({ path, message: trashFor(view, id).length ? `${id} is already in Recently deleted` : `no workout "${id}"; use list_workouts` });
+          return;
+        }
+        const log = w.pending === "logged" ? view.pendingLogs.get(w.external_id ?? "") : undefined;
+        if (!log) live.push(w);
+        else if (log.sessions === 1) unsent.push({ w, itemId: log.itemId });
+        else errors.push({ path, message: `${id} is part of an import of ${log.sessions} workouts the phone hasn't picked up yet; delete it after the app has synced` });
+      });
+      if (errors.length) return rejected("Deletion", errors);
+
+      if (unsent.length) await ctx.store.deleteOutbox(ctx.account.accountId, unsent.map((u) => u.itemId));
+      if (live.length) {
+        await enqueue(ctx, "workout_delete", ulid(ctx.now().getTime()), { session_ids: live.map((w) => w.session_id) });
+      }
+      return text({
+        status: "queued",
+        deleted: live.map(brief),
+        ...(unsent.length ? { removed_before_sync: unsent.map((u) => brief(u.w)) } : {}),
+        note: [live.length ? UNDO_NOTE : "", unsent.length ? "Workouts logged from chat that hadn't reached the phone were removed right away." : ""]
+          .filter(Boolean)
+          .join(" "),
+      });
+    },
+  );
+
+  server.registerTool(
+    "restore_workouts",
+    {
+      title: "Restore workouts",
+      description:
+        "Brings workouts back from Recently deleted (last 30 days). For a workout that was edited, this restores the version before the newest edit, and the current version goes to Recently deleted. Confirm with the user first.",
+      inputSchema: { session_ids: SessionIds.describe("session_ids from list_workouts with include_deleted, or get_workout's trash.") },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ session_ids }) => {
+      const loaded = await loadBoth();
+      if (!loaded.ok) return loaded.result;
+      const { view } = loaded;
+      const errors: Issue[] = [];
+      const restore: ViewDeleted[] = [];
+      [...new Set(session_ids)].forEach((id, i) => {
+        const newest = trashFor(view, id)[0];
+        if (newest) restore.push(newest);
+        else {
+          const w = findWorkout(view, id);
+          errors.push({
+            path: `session_ids[${i}]`,
+            message: w ? `${id} isn't in Recently deleted; there's nothing to restore` : `no workout "${id}" in Recently deleted; use list_workouts with include_deleted`,
+          });
+        }
+      });
+      if (errors.length) return rejected("Restore", errors);
+      await enqueue(ctx, "workout_restore", ulid(ctx.now().getTime()), { session_ids: restore.map((t) => t.workout.session_id) });
+      return text({
+        status: "queued",
+        restored: restore.map((t) => ({
+          ...brief(t.workout),
+          from: t.reason === "edited" ? "the version before the last edit (the current version goes to Recently deleted)" : "Recently deleted",
+        })),
+        note: APPLY_NOTE,
+      });
+    },
+  );
+
+  // ── Profile, constraints, notes, body metrics, programs ─────────────────
+
+  server.registerTool(
+    "update_profile",
+    {
+      title: "Update profile",
+      description:
+        "Changes the user's units, profile, goals or schedule. Only the fields given change; lists replace. It can't change sharing (what the user lets you see): only the user can, in the app.",
+      inputSchema: SettingsChange,
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async (input) => {
+      const loaded = await loadState(ctx);
+      if (!loaded.ok) return loaded.result;
+      const change = compactSettings(input);
+      if (!change) return error("Nothing to change: give at least one field.");
+      const year = Number(loaded.state.today.slice(0, 4));
+      const by = change.profile?.birth_year;
+      if (by !== undefined && (by > year - 5 || by < year - 110)) {
+        return rejected("Profile", [{ path: "profile.birth_year", message: `${by} isn't a plausible birth year` }]);
+      }
+      await enqueue(ctx, "settings", ulid(ctx.now().getTime()), change);
+      return text({
+        status: "queued",
+        changes: change,
+        note: `${APPLY_NOTE} Profile, goals and schedule count for planning in this chat right away${change.units ? "; the units change shows after the phone syncs" : ""}.`,
+      });
+    },
+  );
+
+  server.registerTool(
+    "save_constraint",
+    {
+      title: "Save constraint",
+      description:
+        "Creates, updates or removes an injury, an exercise or movement to avoid, or a preference. Omit id to create; give id to update (only the fields given change) or id with remove: true to remove. Plans saved from this chat respect it right away.",
+      inputSchema: ConstraintInput,
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async (input) => {
+      const loaded = await loadState(ctx);
+      if (!loaded.ok) return loaded.result;
+      const { state } = loaded;
+      const existing = input.id ? state.constraints.find((c) => c.id === input.id) : undefined;
+      if (input.id && !existing) {
+        const ids = state.constraints.filter((c) => c.id).map((c) => `${c.id} (${c.description})`).join(", ") || "none have ids yet";
+        return error(`Unknown constraint id "${input.id}". The user's constraints: ${ids}. Omit id to create one.`);
+      }
+      if (input.remove) {
+        if (!input.id) return error("remove needs the id of the constraint to remove.");
+        await enqueue(ctx, "constraint", ulid(ctx.now().getTime()), { remove_id: input.id });
+        return text({ constraint_id: input.id, status: "queued", removed: existing!.description, note: APPLY_NOTE });
+      }
+      const constraint = mergeConstraint(input.id ?? ulid(ctx.now().getTime()), input, existing);
+      const errors = checkConstraint(constraint, state.custom);
+      if (errors.length) return rejected("Constraint", errors);
+      await enqueue(ctx, "constraint", ulid(ctx.now().getTime()), { constraint });
+      return text({
+        constraint_id: constraint.id,
+        status: "queued",
+        constraint,
+        note: `Plans saved from this chat respect it right away. ${APPLY_NOTE}`,
+      });
+    },
+  );
+
+  server.registerTool(
+    "save_note",
+    {
+      title: "Save note",
+      description:
+        "Adds, updates or removes a note in the user's training journal (\"left knee sore after squats\"). Omit id to add; give id to update, or id with remove: true to remove.",
+      inputSchema: NoteInput,
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async (input) => {
+      const loaded = await loadState(ctx);
+      if (!loaded.ok) return loaded.result;
+      const { state } = loaded;
+      type Note = { id?: string; date?: string; text?: string; tags?: string[] };
+      let notes = ((state.snapshot.notes as Note[] | undefined) ?? []).slice();
+      for (const item of state.outbox.filter((i) => i.kind === "note")) {
+        const p = item.payload;
+        notes = p.remove_id ? notes.filter((n) => n.id !== p.remove_id) : [...notes.filter((n) => n.id !== p.note?.id), p.note];
+      }
+      const existing = input.id ? notes.find((n) => n.id === input.id) : undefined;
+      if (input.id && !existing) return error(`Unknown note id "${input.id}". Note ids are in get_training_context (notes). Omit id to add a note.`);
+      if (input.remove) {
+        if (!input.id) return error("remove needs the id of the note to remove.");
+        await enqueue(ctx, "note", ulid(ctx.now().getTime()), { remove_id: input.id });
+        return text({ note_id: input.id, status: "queued", removed: true, note: APPLY_NOTE });
+      }
+      const text_ = input.text ?? existing?.text;
+      if (!text_) return rejected("Note", [{ path: "text", message: "text is required when adding a note" }]);
+      const date = input.date ?? existing?.date ?? state.today;
+      const tags = input.tags ?? existing?.tags;
+      const note = { id: input.id ?? ulid(ctx.now().getTime()), date, text: text_, ...(tags?.length ? { tags } : {}) };
+      await enqueue(ctx, "note", ulid(ctx.now().getTime()), { note });
+      return text({ note_id: note.id, status: "queued", saved: note, note: APPLY_NOTE });
+    },
+  );
+
+  server.registerTool(
+    "log_body_metrics",
+    {
+      title: "Log body metrics",
+      description:
+        "Records body weight (kg), body fat %, resting heart rate, HRV (ms), sleep (hours) or VO2 max, one entry per type and date. Convert pounds to kg first.",
+      inputSchema: { metrics: BodyMetrics },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ metrics }) => {
+      const loaded = await loadState(ctx);
+      if (!loaded.ok) return loaded.result;
+      const { state } = loaded;
+      const errors = checkMetrics(metrics, state.today);
+      if (errors.length) return rejected("Metrics", errors);
+      const warnings: Issue[] = [];
+      // A weight far from the last one is usually pounds sent as kilograms.
+      const body = state.snapshot.body as { weight?: { latest?: number } } | undefined;
+      const unit = (state.snapshot.units as { body_weight?: string } | undefined)?.body_weight;
+      const lastKg = body?.weight?.latest ? body.weight.latest / (unit === "lb" ? 2.20462 : 1) : undefined;
+      metrics.forEach((m, i) => {
+        if (m.type === "weight_kg" && lastKg && Math.abs(m.value - lastKg) / lastKg > 0.2) {
+          warnings.push({ path: `metrics[${i}].value`, message: `${m.value} kg is far from the last weight (${lastKg.toFixed(1)} kg); check the unit with the user` });
+        }
+      });
+      await enqueue(ctx, "body_metrics", ulid(ctx.now().getTime()), { metrics });
+      return text({ status: "queued", metrics: metrics.length, ...warningsOut(warnings), note: APPLY_NOTE });
+    },
+  );
+
+  server.registerTool(
+    "respond_to_program",
+    {
+      title: "Respond to program",
+      description: "Accepts or declines a program waiting for the user's answer in the app, when the user tells you their decision.",
+      inputSchema: {
+        program_id: z.string().describe("program id from get_training_context (program) or save_program."),
+        action: z.enum(["accept", "decline"]),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ program_id, action }) => {
+      const loaded = await loadState(ctx);
+      if (!loaded.ok) return loaded.result;
+      const { state } = loaded;
+      const known = programIds(state);
+      if (!known.has(program_id)) {
+        return error(`Unknown program "${program_id}". Known programs: ${[...known].join(", ") || "none"}.`);
+      }
+      await enqueue(ctx, "program_response", ulid(ctx.now().getTime()), { program_id, action });
+      return text({ program_id, status: "queued", action, note: APPLY_NOTE });
     },
   );
 

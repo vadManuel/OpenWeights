@@ -28,6 +28,14 @@ public struct InboxItem: Sendable {
         case gym(gymId: String, created: Bool, change: GymChange)
         case cancel(planId: String)
         case history(id: String, payload: HistoryImport)
+        case workoutDelete(sessionIds: [String])
+        case workoutUpdate(sessionId: String, changes: WorkoutChanges)
+        case workoutRestore(sessionIds: [String])
+        case settings(SettingsChange)
+        case constraint(ConstraintChange)
+        case note(NoteChange)
+        case bodyMetrics(BodyMetricsChange)
+        case programResponse(programId: String, accept: Bool)
     }
     public var id: String // outbox item id, or a generated one for imports
     public var kind: Kind
@@ -77,6 +85,14 @@ public struct InboxApplier: Sendable {
             try db.execute(sql: "UPDATE plan SET status = 'cancelled' WHERE id = ? AND status IN ('inbox', 'scheduled')", arguments: [planId])
         case let .history(_, history):
             try history.apply(db, timeZone: .current, now: now)
+        case let .workoutDelete(ids): try applyWorkoutDelete(ids, db, now: now)
+        case let .workoutUpdate(id, changes): try applyWorkoutUpdate(id, changes, db, now: now)
+        case let .workoutRestore(ids): try applyWorkoutRestore(ids, db, now: now)
+        case let .settings(change): try applySettings(change, db)
+        case let .constraint(change): try applyConstraint(change, db)
+        case let .note(change): try applyNote(change, db)
+        case let .bodyMetrics(change): try applyBodyMetrics(change, db)
+        case let .programResponse(id, accept): try applyProgramResponse(id, accept: accept, db)
         }
     }
 

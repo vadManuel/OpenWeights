@@ -17,9 +17,32 @@ export interface AccountRow {
   snapshot: StoredSnapshot | null;
 }
 
+/** The phone's full workout history (src/history.ts), stored as one encrypted document. */
+export interface StoredHistoryDoc {
+  asOf: string;
+  sizeBytes: number;
+  updatedAt: string;
+  envelope: Envelope;
+}
+
+export type OutboxKind =
+  | "plan"
+  | "program"
+  | "gym"
+  | "cancel"
+  | "history"
+  | "workout_delete"
+  | "workout_update"
+  | "workout_restore"
+  | "settings"
+  | "constraint"
+  | "note"
+  | "body_metrics"
+  | "program_response";
+
 export interface OutboxItem {
   id: string;
-  kind: "plan" | "program" | "gym" | "cancel" | "history";
+  kind: OutboxKind;
   createdAt: string;
   expiresAt: string;
   envelope: Envelope;
@@ -31,11 +54,14 @@ export interface Store {
   createAccount(accountId: string, secretHash: string, now: string): Promise<void>;
   /** Records that the phone is still using this account. */
   touchAccount(accountId: string, now: string): Promise<void>;
-  /** Deletes accounts, and their outbox, the phone hasn't used since `cutoff`. Returns how many. */
+  /** Deletes accounts, their outbox and history, the phone hasn't used since `cutoff`. Returns how many. */
   deleteAccountsNotSeenSince(cutoff: string): Promise<number>;
   countAccountsCreatedSince(since: string): Promise<number>;
   countOutbox(accountId: string, now: string): Promise<number>;
   putSnapshot(accountId: string, snapshot: StoredSnapshot): Promise<void>;
+  /** Kept apart from the account row: it can be ~2 MB, and most calls don't need it. */
+  getHistoryDoc(accountId: string): Promise<StoredHistoryDoc | null>;
+  putHistoryDoc(accountId: string, doc: StoredHistoryDoc): Promise<void>;
   deleteAccount(accountId: string): Promise<void>;
   addOutbox(accountId: string, item: OutboxItem): Promise<void>;
   listOutbox(accountId: string, now: string): Promise<OutboxItem[]>;
@@ -45,6 +71,7 @@ export interface Store {
 export class MemoryStore implements Store {
   private accounts = new Map<string, AccountRow>();
   private outbox = new Map<string, OutboxItem[]>();
+  private history = new Map<string, StoredHistoryDoc>();
 
   async getAccount(accountId: string) {
     const row = this.accounts.get(accountId);
@@ -74,9 +101,17 @@ export class MemoryStore implements Store {
     const row = this.accounts.get(accountId);
     if (row) row.snapshot = structuredClone(snapshot);
   }
+  async getHistoryDoc(accountId: string) {
+    const doc = this.history.get(accountId);
+    return doc ? structuredClone(doc) : null;
+  }
+  async putHistoryDoc(accountId: string, doc: StoredHistoryDoc) {
+    if (this.accounts.has(accountId)) this.history.set(accountId, structuredClone(doc));
+  }
   async deleteAccount(accountId: string) {
     this.accounts.delete(accountId);
     this.outbox.delete(accountId);
+    this.history.delete(accountId);
   }
   async addOutbox(accountId: string, item: OutboxItem) {
     const list = this.outbox.get(accountId) ?? [];
@@ -130,12 +165,13 @@ export class D1Store implements Store {
   }
   async deleteAccountsNotSeenSince(cutoff: string) {
     // Rows written by the previous deploy between migrating and deploying have no
-    // last_seen_at; fall back to created_at for them. Outbox rows go first and
-    // explicitly: D1 doesn't promise to enforce ON DELETE CASCADE. One batch is one
-    // transaction, so a sync can't slip in between the two deletes.
+    // last_seen_at; fall back to created_at for them. Outbox and history rows go first
+    // and explicitly: D1 doesn't promise to enforce ON DELETE CASCADE. One batch is one
+    // transaction, so a sync can't slip in between the deletes.
     const stale = "last_seen_at < ?1 OR (last_seen_at IS NULL AND created_at < ?1)";
-    const [, accounts] = await this.db.batch([
+    const [, , accounts] = await this.db.batch([
       this.db.prepare(`DELETE FROM outbox WHERE account_id IN (SELECT account_id FROM accounts WHERE ${stale})`).bind(cutoff),
+      this.db.prepare(`DELETE FROM history_docs WHERE account_id IN (SELECT account_id FROM accounts WHERE ${stale})`).bind(cutoff),
       this.db.prepare(`DELETE FROM accounts WHERE ${stale}`).bind(cutoff),
     ]);
     return accounts?.meta.changes ?? 0;
@@ -159,9 +195,33 @@ export class D1Store implements Store {
       .bind(s.snapshotId, s.schemaVersion, s.asOf, s.sizeBytes, JSON.stringify(s.envelope), accountId)
       .run();
   }
+  async getHistoryDoc(accountId: string): Promise<StoredHistoryDoc | null> {
+    const r = await this.db
+      .prepare("SELECT * FROM history_docs WHERE account_id = ?")
+      .bind(accountId)
+      .first<Record<string, string | number>>();
+    if (!r) return null;
+    return {
+      asOf: String(r.as_of),
+      sizeBytes: Number(r.size_bytes),
+      updatedAt: String(r.updated_at),
+      envelope: JSON.parse(String(r.envelope)) as Envelope,
+    };
+  }
+  async putHistoryDoc(accountId: string, d: StoredHistoryDoc) {
+    await this.db
+      .prepare(
+        `INSERT INTO history_docs (account_id, envelope, size_bytes, as_of, updated_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(account_id) DO UPDATE SET envelope = excluded.envelope, size_bytes = excluded.size_bytes,
+           as_of = excluded.as_of, updated_at = excluded.updated_at`,
+      )
+      .bind(accountId, JSON.stringify(d.envelope), d.sizeBytes, d.asOf, d.updatedAt)
+      .run();
+  }
   async deleteAccount(accountId: string) {
     await this.db.batch([
       this.db.prepare("DELETE FROM outbox WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM history_docs WHERE account_id = ?").bind(accountId),
       this.db.prepare("DELETE FROM accounts WHERE account_id = ?").bind(accountId),
     ]);
   }

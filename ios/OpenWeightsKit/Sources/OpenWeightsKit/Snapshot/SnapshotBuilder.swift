@@ -398,7 +398,7 @@ public struct SnapshotBuilder: Sendable {
                                                                          target_time_s: $0.target_time_s, date: $0.date) }.nilIfEmpty,
                          notes: goals.notes),
             constraints: input.constraints.filter { $0.until.map { $0 >= today } ?? true }.prefix(20).map {
-                .init(kind: $0.kind, description: $0.description, muscles: $0.muscles.nilIfEmpty, exercise_ids: $0.exerciseIds.nilIfEmpty,
+                .init(id: $0.id, kind: $0.kind, description: $0.description, muscles: $0.muscles.nilIfEmpty, exercise_ids: $0.exerciseIds.nilIfEmpty,
                       severity: $0.severity, since: $0.since, until: $0.until)
             },
             gyms: gymsOut,
@@ -418,7 +418,7 @@ public struct SnapshotBuilder: Sendable {
             long_term: .init(first_session_date: allDays.first, total_sessions: sessions.count, monthly: monthly, all_time_prs: Array(prs)),
             program: program,
             plan_outcomes: outcomes,
-            notes: input.sharing.notes ? input.notes.map { .init(date: $0.date, text: String($0.text.prefix(280)), tags: $0.tags.nilIfEmpty) } : nil,
+            notes: input.sharing.notes ? input.notes.map { .init(id: $0.id, date: $0.date, text: String($0.text.prefix(280)), tags: $0.tags.nilIfEmpty) } : nil,
             custom_exercises: input.customExercises.prefix(100).map {
                 .init(id: $0.id, name: $0.name, pattern: $0.pattern, measure: $0.measure, primary_muscles: $0.primaryMuscles,
                       secondary_muscles: $0.secondaryMuscles.nilIfEmpty, equipment: $0.equipment,

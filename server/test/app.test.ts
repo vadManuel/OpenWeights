@@ -94,9 +94,36 @@ describe("MCP", () => {
     expect(client.getInstructions()).toContain("get_training_context");
     const { tools } = await client.listTools();
     const readOnly = tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort();
-    expect(readOnly).toEqual(["get_exercise", "get_training_context", "list_plans", "prepare_import", "search_exercises"]);
+    expect(readOnly).toEqual([
+      "get_exercise",
+      "get_training_context",
+      "get_workout",
+      "list_plans",
+      "list_workouts",
+      "prepare_import",
+      "search_exercises",
+    ]);
     const writes = tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name).sort();
-    expect(writes).toEqual(["cancel_plan", "import_history", "save_gym", "save_program", "save_workout_plan"]);
+    expect(writes).toEqual([
+      "cancel_plan",
+      "delete_workouts",
+      "import_history",
+      "log_body_metrics",
+      "log_workout",
+      "respond_to_program",
+      "restore_workouts",
+      "save_constraint",
+      "save_gym",
+      "save_note",
+      "save_program",
+      "save_workout_plan",
+      "update_profile",
+      "update_workout",
+    ]);
+    const destructive = tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name);
+    for (const name of ["update_workout", "delete_workouts", "restore_workouts", "update_profile", "save_constraint", "save_note"]) {
+      expect(destructive).toContain(name);
+    }
   });
 
   it("returns the training context, limited by sections, with a staleness note when old", async () => {

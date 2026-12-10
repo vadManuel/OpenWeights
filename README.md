@@ -24,7 +24,7 @@ and what your gym actually has. No subscription, no ads, and your history stays 
 - **See it working.** A Progress tab: workouts per week, an estimated 1-rep max trend for every lift, and work sets per muscle against the common 10–20 a week.
 - **Plans bend.** Swap any exercise mid-workout for one your gym can do; the weight comes from your history with the new one.
 - **Backed up.** The whole app (history, gyms, plans, settings, your assistant connection) backs up to your own private iCloud and restores on a new phone.
-- **Yours.** Full history lives on the phone. The server only holds an encrypted summary it can't read without the secret in *your* connector URL.
+- **Yours.** The phone is the source of truth. The server holds an encrypted summary and an encrypted copy of your full workout history, so your assistant can find, fix and delete workouts. It can't read either without the secret in *your* connector URL, and every change goes back through the app, undoable for 30 days.
 
 ## Run your own (about 15 minutes)
 
@@ -82,7 +82,7 @@ Then try *"Plan tomorrow's workout and save it to OpenWeights."* Open the app an
 ## Hacking on it
 
 ```sh
-cd server && npm test                         # 62 tests
+cd server && npm test                         # 88 tests
 cd ios/OpenWeightsKit && swift test           # 32 tests, about 1 s on a Mac
 cd server && npm run dev                      # local server on :8787 (the app's default)
 ```
