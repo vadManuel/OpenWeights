@@ -1,0 +1,88 @@
+# OpenWeights 🏋️
+
+**Open weights, for the rest of us.**
+A workout tracker where your AI assistant is the coach and your phone keeps the data.
+
+You log lifts on your iPhone. Your assistant (Claude, or any assistant that speaks
+[MCP](https://modelcontextprotocol.io)) reads a summary, plans your next session, and
+sends it back to the app. The app works out the weights from what you actually lifted
+and what your gym actually has. No subscription, no ads, and your history stays yours.
+
+```
+ iPhone (your data)  ──encrypted summary──►  tiny server  ◄──MCP──  your assistant
+        ▲                                         │
+        └─────────── plans, programs, gyms ◄──────┘
+```
+
+## What it does
+
+- **Plans from chat.** "Plan tomorrow's workout." "I'm at a hotel next week with dumbbells up to 50 lb." "Build me a 6-week strength block."
+- **Weights you can actually load.** Plans say *5 reps @ RPE 8*; the app turns that into a real weight from your history and rounds it to your plates and dumbbells.
+- **Knows your gyms.** Home garage, work gym, hotel, park. Each workout only uses equipment that gym has.
+- **Respects your body.** Injuries and "never again" exercises are enforced by the server, not just mentioned to the model.
+- **Yours.** Full history lives on the phone. The server only holds an encrypted summary it can't read without the secret in *your* connector URL.
+
+## Run your own (about 15 minutes)
+
+You need: a Mac with **Xcode 26+**, **Node 22+**, a free **Cloudflare** account, and an iPhone.
+
+### 1. Server (Cloudflare Workers, free tier is plenty)
+
+```sh
+cd server
+npm install
+npx wrangler login
+npx wrangler d1 create openweights     # paste the database_id into wrangler.jsonc
+npx wrangler d1 migrations apply openweights --remote
+npm run deploy                         # prints https://openweights.<you>.workers.dev
+```
+
+### 2. App
+
+```sh
+brew install xcodegen
+cd ios/OpenWeights
+xcodegen generate
+open OpenWeights.xcodeproj
+```
+
+In Xcode, select the **OpenWeights** target, then **Signing & Capabilities**, and pick
+your team (a free Apple ID works; free provisioning expires after 7 days). Plug in your
+iPhone and hit **Run**. During setup, paste your server URL from step 1 into **Server**.
+
+### 3. Connect your assistant
+
+In the app: **Today → Copy connector URL**.
+In Claude: **Settings → Connectors → Add custom connector**, paste it, done.
+
+Then try *"Plan tomorrow's workout and save it to OpenWeights."* Open the app and it's there.
+
+> The connector URL contains your secret. Anyone with it can read your summary and send
+> you plans, so treat it like a password. Settings → *Delete my data from the server*
+> wipes everything server-side.
+
+## What's in here
+
+| Path | What |
+|---|---|
+| [`ios/`](ios/README.md) | SwiftUI app + `OpenWeightsKit` (database, sync, snapshot builder, load math) |
+| [`server/`](server/README.md) | Cloudflare Worker: MCP tools, validation, encrypted storage |
+| [`catalog/`](catalog/README.md) | 881 exercises, equipment vocabulary, gym presets |
+| [`docs/`](docs/) | The [snapshot](docs/snapshot-schema.md) and [plan](docs/plan-schema.md) formats |
+
+## Hacking on it
+
+```sh
+cd server && npm test                         # 42 tests
+cd ios/OpenWeightsKit && swift test           # 32 tests, about 1 s on a Mac
+cd server && npm run dev                      # local server on :8787 (the app's default)
+```
+
+## Status
+
+Early but working end to end: chat → plan → phone → logged workout → the assistant sees it.
+Not yet: Apple Health import, cardio logging in the app, Apple Watch, polish.
+
+## License
+
+TBD.

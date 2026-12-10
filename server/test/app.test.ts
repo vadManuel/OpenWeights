@@ -158,7 +158,7 @@ describe("MCP", () => {
     const client = await connect(app, generateToken());
     const res = await callJson(client, "get_training_context");
     expect(res.isError).toBe(true);
-    expect(res.text).toMatch(/open the Clout app/);
+    expect(res.text).toMatch(/open the OpenWeights app/);
   });
 
   it("rejects bad tokens and non-POST methods", async () => {
@@ -183,7 +183,7 @@ describe("plan docs", () => {
 });
 
 describe("iOS snapshot", () => {
-  it("accepts the snapshot CloutKit builds and plans against it", async () => {
+  it("accepts the snapshot OpenWeightsKit builds and plans against it", async () => {
     const { readFileSync } = await import("node:fs");
     const snap = JSON.parse(readFileSync(new URL("./fixtures/swift-snapshot.json", import.meta.url), "utf8"));
     const parsed = Snapshot.safeParse(snap);

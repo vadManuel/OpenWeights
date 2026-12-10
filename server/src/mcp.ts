@@ -20,7 +20,7 @@ import type { OutboxItem, Store } from "./store";
 import { ulid } from "./ulid";
 import { type Issue, type ValidationState, formatIssues, validatePlan, validateProgram } from "./validate";
 
-export const SERVER_NAME = "clout";
+export const SERVER_NAME = "openweights";
 export const SERVER_VERSION = "0.2.0";
 const OUTBOX_TTL_DAYS = 30;
 
@@ -28,7 +28,7 @@ const OUTBOX_TTL_DAYS = 30;
  * Domain rules, not scripts: say what matters and leave the coaching to the model
  * (docs/plan-schema.md → Model support).
  */
-export const INSTRUCTIONS = `Clout is the user's workout tracker. Their training history lives on their phone; this server holds the latest summary the phone synced.
+export const INSTRUCTIONS = `OpenWeights is the user's workout tracker. Their training history lives on their phone; this server holds the latest summary the phone synced.
 
 - Call get_training_context before advising or planning. Respect every entry in constraints (injuries, exercises to avoid). If the data is stale, say so.
 - Each workout happens at one of the user's gyms: the one the user names, else a temporary gym whose dates cover the day (a trip), else gyms.by_day for that weekday, else gyms.default_gym_id. Pass that gym's id to search_exercises on every search, and only use exercises it returns.
@@ -91,18 +91,18 @@ async function loadState(ctx: ToolContext): Promise<Loaded> {
   if (!row || !row.snapshot) {
     return {
       ok: false,
-      result: error("No training data has been synced yet. Ask the user to open the Clout app once so it can sync, then try again."),
+      result: error("No training data has been synced yet. Ask the user to open the OpenWeights app once so it can sync, then try again."),
     };
   }
   let raw: unknown;
   try {
     raw = await open(ctx.account, "snapshot", row.snapshot.snapshotId, row.snapshot.envelope);
   } catch {
-    return { ok: false, result: error("The synced data could not be decrypted. Ask the user to reconnect Clout from the app.") };
+    return { ok: false, result: error("The synced data could not be decrypted. Ask the user to reconnect OpenWeights from the app.") };
   }
   const parsed = Snapshot.safeParse(raw);
   if (!parsed.success) {
-    return { ok: false, result: error("The synced data is malformed. Ask the user to update the Clout app and sync again.") };
+    return { ok: false, result: error("The synced data is malformed. Ask the user to update the OpenWeights app and sync again.") };
   }
   const snapshot = parsed.data as Snapshot;
   const units = ((snapshot.units as { load?: string } | undefined)?.load === "lb" ? "lb" : "kg") as "lb" | "kg";
@@ -285,7 +285,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     {
       title: "Prepare import link",
       description:
-        "Validates a workout plan, a program, and/or gym changes, and returns a link that opens them in the user's Clout app for review. Stores nothing. Use this when save_workout_plan / save_program / save_gym aren't available to you. New gyms need an id like \"new:hotel\", which sessions can use as gym_id. Show the user the import_url.",
+        "Validates a workout plan, a program, and/or gym changes, and returns a link that opens them in the user's OpenWeights app for review. Stores nothing. Use this when save_workout_plan / save_program / save_gym aren't available to you. New gyms need an id like \"new:hotel\", which sessions can use as gym_id. Show the user the import_url.",
       inputSchema: z
         .strictObject({
           gyms: z.array(GymChange).max(5).optional(),
@@ -344,7 +344,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
         import_url: `${ctx.importBase}#${fragment}`,
         summary,
         ...warningsOut(warnings),
-        note: "Show the user this link. Opening it on their iPhone loads it into Clout to review and save.",
+        note: "Show the user this link. Opening it on their iPhone loads it into OpenWeights to review and save.",
       });
     },
   );
@@ -356,7 +356,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     {
       title: "Save workout plan",
       description:
-        "Saves one to seven workout sessions to the user's Clout app. Each session is a list of blocks (straight sets, supersets, circuits, cardio) prescribing sets, reps, and effort; the app picks the weights. The server checks exercises, gym equipment, injuries, and recovery: errors mean nothing was saved, warnings are worth mentioning to the user.",
+        "Saves one to seven workout sessions to the user's OpenWeights app. Each session is a list of blocks (straight sets, supersets, circuits, cardio) prescribing sets, reps, and effort; the app picks the weights. The server checks exercises, gym equipment, injuries, and recovery: errors mean nothing was saved, warnings are worth mentioning to the user.",
       inputSchema: WorkoutPlan,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
@@ -382,7 +382,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
         sessions: describeSessions(plan.sessions, state.gyms, state.today),
         ...(replaced.length ? { replaced } : {}),
         ...warningsOut(v.warnings),
-        note: "It will appear in the user's Clout app the next time the app opens.",
+        note: "It will appear in the user's OpenWeights app the next time the app opens.",
       });
     },
   );
@@ -392,7 +392,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     {
       title: "Save program",
       description:
-        "Saves a multi-week program to the user's Clout app: session templates, a weekly rotation, and one row per week (phase, RPE offset, volume scale). The app generates each week from these and picks the weights. Use save_workout_plan with program_id to override a single upcoming session.",
+        "Saves a multi-week program to the user's OpenWeights app: session templates, a weekly rotation, and one row per week (phase, RPE offset, volume scale). The app generates each week from these and picks the weights. Use save_workout_plan with program_id to override a single upcoming session.",
       inputSchema: ProgramPlan,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
@@ -410,7 +410,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
         start_date: program.start_date,
         weeks: program.weeks.length,
         ...warningsOut(v.warnings),
-        note: "It will appear in the user's Clout app the next time the app opens.",
+        note: "It will appear in the user's OpenWeights app the next time the app opens.",
       });
     },
   );

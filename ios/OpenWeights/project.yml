@@ -1,0 +1,44 @@
+name: OpenWeights
+options:
+  bundleIdPrefix: app.openweights
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+packages:
+  OpenWeightsKit:
+    path: ../OpenWeightsKit
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  OpenWeights:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    dependencies:
+      - package: OpenWeightsKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.openweights.ios
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_CFBundleDisplayName: OpenWeights
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        # Self-hosting: the server the app suggests during onboarding (users can change it
+        # there). For a phone, use your deployed URL, e.g. https://openweights.<you>.workers.dev
+        OPENWEIGHTS_SERVER_URL: http://localhost:8787
+        # Your Apple team id, to run on a device (or pick the team in Xcode → Signing).
+        # DEVELOPMENT_TEAM: ABCDE12345
+    info:
+      path: Sources/Info.plist
+      properties:
+        OpenWeightsServerURL: $(OPENWEIGHTS_SERVER_URL)
+        CFBundleURLTypes:
+          - CFBundleURLName: app.openweights.import
+            CFBundleURLSchemes: [openweights]
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true

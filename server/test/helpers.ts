@@ -5,7 +5,7 @@ import { handle } from "../src/app";
 import { generateToken, openAccount, seal } from "../src/crypto";
 import { MemoryStore } from "../src/store";
 
-const BASE = "https://clout.test";
+const BASE = "https://openweights.test";
 
 /** The example snapshot from docs/snapshot-schema.md, so the docs stay valid against the server. */
 export function docSnapshot(): Record<string, any> {

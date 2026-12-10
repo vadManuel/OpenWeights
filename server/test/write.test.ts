@@ -275,7 +275,7 @@ describe("prepare_import", () => {
       plan,
     });
     expect(r.isError, r.text).toBe(false);
-    expect(r.body.import_url).toMatch(/^https:\/\/clout\.test\/import#v1\./);
+    expect(r.body.import_url).toMatch(/^https:\/\/openweights\.test\/import#v1\./);
     expect(r.body.summary.sessions[0].gym).toBe("Hotel");
     const payload: any = await decodeImport(r.body.import_url.split("#")[1]);
     expect(payload.gyms[0].id).toBe("new:hotel");
@@ -297,7 +297,7 @@ describe("prepare_import", () => {
     const { app } = await setup();
     const res = await app.fetch("/import");
     expect(res.status).toBe(200);
-    expect(await res.text()).toMatch(/Open this in Clout/);
+    expect(await res.text()).toMatch(/Open this in OpenWeights/);
   });
 });
 

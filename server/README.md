@@ -1,7 +1,7 @@
-# Clout MCP server
+# OpenWeights MCP server
 
 Cloudflare Worker that connects a user's AI assistant (Claude, ChatGPT, Gemini, …)
-to their Clout data. The phone stays the source of truth: it uploads an encrypted
+to their OpenWeights data. The phone stays the source of truth: it uploads an encrypted
 training snapshot, and the assistant reads it through MCP tools. Design:
 [`docs/snapshot-schema.md`](../docs/snapshot-schema.md), [`docs/plan-schema.md`](../docs/plan-schema.md).
 
@@ -110,7 +110,7 @@ and add anything notable to the scenario list.
 | Stale data (> 48 h) | tells the user | not yet |
 | Severe injury / avoid list | never schedules the blocked exercise | not yet |
 | Vague request ("make me fit") | asks one or two questions, or plans conservatively | not yet |
-| User memory conflicts with Clout data | uses Clout data for planning and flags the mismatch | live ✅ (flagged it) |
+| User memory conflicts with OpenWeights data | uses OpenWeights data for planning and flags the mismatch | live ✅ (flagged it) |
 | Gym equipment that covers other items | knows `cable_machine` covers lat pulldowns | live: Claude assumed the hotel had no pulldowns |
 | Plan during a trip | a temporary gym is the default during its dates | live: Claude noted other sessions that week would land at Home (product gap) |
 
@@ -132,7 +132,7 @@ tunnel URL, and add the printed `/mcp/<token>` URL as a custom connector.
 ## Deploy
 
 ```sh
-npx wrangler d1 create clout             # paste database_id into wrangler.jsonc
-npx wrangler d1 migrations apply clout --remote
+npx wrangler d1 create openweights             # paste database_id into wrangler.jsonc
+npx wrangler d1 migrations apply openweights --remote
 npm run deploy
 ```

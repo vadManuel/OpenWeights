@@ -23,7 +23,7 @@ const payload = {
 };
 const fragment = await encodeImport(payload);
 writeFileSync(
-  new URL("../../ios/CloutKit/Tests/CloutKitTests/Fixtures/import-vector.json", import.meta.url),
-  JSON.stringify({ url: `https://clout.example/import#${fragment}`, payload }, null, 2) + "\n",
+  new URL("../../ios/OpenWeightsKit/Tests/OpenWeightsKitTests/Fixtures/import-vector.json", import.meta.url),
+  JSON.stringify({ url: `https://openweights.example/import#${fragment}`, payload }, null, 2) + "\n",
 );
 console.log("fragment chars:", fragment.length);

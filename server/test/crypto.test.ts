@@ -28,7 +28,7 @@ describe("tokens and envelopes", () => {
 });
 
 describe("cross-language", () => {
-  it("opens an envelope sealed by the iOS app (CloutKit)", async () => {
+  it("opens an envelope sealed by the iOS app (OpenWeightsKit)", async () => {
     const { readFileSync } = await import("node:fs");
     const v = JSON.parse(readFileSync(new URL("./fixtures/swift-vector.json", import.meta.url), "utf8"));
     const account = (await openAccount(v.token))!;

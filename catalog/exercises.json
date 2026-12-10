@@ -98,7 +98,7 @@
    "equipment_alternatives": [],
    "images": [],
    "source": {
-    "name": "clout"
+    "name": "openweights"
    },
    "id": "assisted_pull_up_machine",
    "name": "Assisted Pull-Up (Machine)",
@@ -901,7 +901,7 @@
    "equipment_alternatives": [],
    "images": [],
    "source": {
-    "name": "clout"
+    "name": "openweights"
    },
    "id": "bird_dog",
    "name": "Bird Dog",
@@ -1099,7 +1099,7 @@
    ],
    "images": [],
    "source": {
-    "name": "clout"
+    "name": "openweights"
    },
    "id": "bulgarian_split_squat",
    "name": "Bulgarian Split Squat",
@@ -1613,7 +1613,7 @@
    "equipment_alternatives": [],
    "images": [],
    "source": {
-    "name": "clout"
+    "name": "openweights"
    },
    "id": "copenhagen_plank",
    "name": "Copenhagen Plank",
@@ -1717,7 +1717,7 @@
    "equipment_alternatives": [],
    "images": [],
    "source": {
-    "name": "clout"
+    "name": "openweights"
    },
    "id": "dead_hang",
    "name": "Dead Hang",
@@ -2069,7 +2069,7 @@
    ],
    "images": [],
    "source": {
-    "name": "clout"
+    "name": "openweights"
    },
    "id": "dumbbell_romanian_deadlift",
    "name": "Dumbbell Romanian Deadlift",
@@ -2499,7 +2499,7 @@
    "equipment_alternatives": [],
    "images": [],
    "source": {
-    "name": "clout"
+    "name": "openweights"
    },
    "id": "glute_bridge",
    "name": "Glute Bridge",
@@ -2882,7 +2882,7 @@
    "equipment_alternatives": [],
    "images": [],
    "source": {
-    "name": "clout"
+    "name": "openweights"
    },
    "id": "hollow_body_hold",
    "name": "Hollow Body Hold",
@@ -3121,7 +3121,7 @@
    ],
    "images": [],
    "source": {
-    "name": "clout"
+    "name": "openweights"
    },
    "id": "kettlebell_swing",
    "name": "Kettlebell Swing",
@@ -3160,7 +3160,7 @@
    "equipment_alternatives": [],
    "images": [],
    "source": {
-    "name": "clout"
+    "name": "openweights"
    },
    "id": "knee_push_up",
    "name": "Knee Push-Up",
@@ -3194,7 +3194,7 @@
    "equipment_alternatives": [],
    "images": [],
    "source": {
-    "name": "clout"
+    "name": "openweights"
    },
    "id": "landmine_press",
    "name": "Landmine Press",
@@ -4436,7 +4436,7 @@
    "equipment_alternatives": [],
    "images": [],
    "source": {
-    "name": "clout"
+    "name": "openweights"
    },
    "id": "side_plank",
    "name": "Side Plank",
@@ -4503,7 +4503,7 @@
    "equipment_alternatives": [],
    "images": [],
    "source": {
-    "name": "clout"
+    "name": "openweights"
    },
    "id": "single_arm_cable_lateral_raise",
    "name": "Single-Arm Cable Lateral Raise",
@@ -4976,7 +4976,7 @@
    "equipment_alternatives": [],
    "images": [],
    "source": {
-    "name": "clout"
+    "name": "openweights"
    },
    "id": "wall_sit",
    "name": "Wall Sit",

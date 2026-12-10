@@ -16,6 +16,8 @@
 
 const TOKEN_BYTES = 48;
 const ACCOUNT_BYTES = 16;
+// "clout" is the project's original name. This label is part of the encryption contract
+// with every installed app: never change it.
 const HKDF_INFO = new TextEncoder().encode("clout/v1/data");
 
 export interface Account {

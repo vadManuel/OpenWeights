@@ -2,9 +2,9 @@ catalog/.source/
 .DS_Store
 node_modules/
 server/.wrangler/
-ios/CloutKit/.build/
-ios/CloutKit/.swiftpm/
+ios/OpenWeightsKit/.build/
+ios/OpenWeightsKit/.swiftpm/
 ios/**/*.xcodeproj/
 ios/**/xcuserdata/
 ios/build/
-ios/Clout/Sources/Info.plist
+ios/OpenWeights/Sources/Info.plist
