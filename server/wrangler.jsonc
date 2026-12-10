@@ -7,7 +7,14 @@
     { "binding": "DB", "database_name": "openweights", "database_id": "14b18d31-c2cb-4ab8-a728-50d2f11866b7", "migrations_dir": "migrations" }
   ],
   // Abuse limits live in src/limits.ts (counted in D1).
-  "vars": { "MAX_NEW_ACCOUNTS_PER_DAY": "1000" },
+  "vars": {
+    "MAX_NEW_ACCOUNTS_PER_DAY": "1000",
+    // Apps allowed to open import links as Universal Links ("<team id>.<bundle id>", comma-separated).
+    // Self-hosting: put your own team id and bundle id here, or remove it if you have no app build.
+    "APPLE_APP_IDS": "YJ7Z4XZL5F.app.openweights.ios"
+  },
+  // Daily: delete accounts the phone hasn't synced in 90 days, and old rate-limit counters (src/retention.ts).
+  "triggers": { "crons": ["17 4 * * *"] },
   // Invocation logs record request URLs, and MCP URLs contain each user's secret: keep them off.
   "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   // Never log request URLs: the MCP URL path contains the user's secret.

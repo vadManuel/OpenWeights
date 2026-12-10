@@ -62,4 +62,48 @@ export async function callJson(client: Client, name: string, args: Record<string
   return { isError: !!res.isError, body, text };
 }
 
+/**
+ * Just enough of D1's API over node:sqlite to run the real SQL, with the given migrations
+ * applied (all of them by default). Foreign keys stay off, as D1 doesn't promise them.
+ */
+export async function sqliteD1(migrations?: string[]) {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { readdirSync } = await import("node:fs");
+  const db = new DatabaseSync(":memory:");
+  const dir = new URL("../migrations/", import.meta.url);
+  for (const f of migrations ?? readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
+    db.exec(readFileSync(new URL(f, dir), "utf8"));
+  }
+  const prepare = (sql: string) => {
+    let args: unknown[] = [];
+    // D1 returns rows for any statement and the change count in meta.
+    const exec = () => {
+      const st = db.prepare(sql);
+      return /^\s*(insert|update|delete)\b/i.test(sql) && !/\breturning\b/i.test(sql)
+        ? { results: [], meta: { changes: Number(st.run(...(args as any[])).changes) } }
+        : { results: st.all(...(args as any[])), meta: { changes: 0 } };
+    };
+    const stmt = {
+      bind: (...a: unknown[]) => ((args = a), stmt),
+      first: async () => db.prepare(sql).get(...(args as any[])) ?? null,
+      run: async () => exec(),
+      all: async () => exec(),
+    };
+    return stmt;
+  };
+  const batch = async (stmts: { all: () => Promise<unknown> }[]) => {
+    db.exec("BEGIN");
+    try {
+      const out = [];
+      for (const s of stmts) out.push(await s.all());
+      db.exec("COMMIT");
+      return out;
+    } catch (e) {
+      db.exec("ROLLBACK");
+      throw e;
+    }
+  };
+  return { prepare, batch, raw: db } as unknown as D1Database & { raw: InstanceType<typeof DatabaseSync> };
+}
+
 export { generateToken };

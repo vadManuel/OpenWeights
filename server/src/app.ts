@@ -11,11 +11,19 @@ export interface AppEnv {
   now?: () => Date;
   /** Where import links point (a Universal Link domain). Default: <origin>/import. */
   importBase?: string;
+  /**
+   * Comma-separated "<team id>.<bundle id>" of apps that may open import links as
+   * Universal Links. Unset: no apple-app-site-association file (a self-host without an app).
+   */
+  appleAppIds?: string;
   limits?: Limits;
   maxNewAccountsPerDay?: number;
 }
 
 const MAX_SNAPSHOT_BYTES = 512 * 1024;
+
+/** Phone calls that show the app is still using an account (see src/retention.ts). */
+const SYNC_ROUTES = new Set(["PUT /api/snapshot", "GET /api/outbox", "POST /api/outbox/ack"]);
 
 const EnvelopeSchema = z.object({ v: z.literal(1), nonce: z.string(), ciphertext: z.string() });
 const SnapshotUpload = z.object({
@@ -70,6 +78,16 @@ export async function handle(request: Request, env: AppEnv): Promise<Response> {
     return new Response(IMPORT_PAGE, { headers: { "content-type": "text/html; charset=utf-8" } });
   }
 
+  // Lets the iOS app open import links itself instead of this server's page. Apple's
+  // CDN fetches it, so it must be JSON at exactly this path with no redirect.
+  if (path === "/.well-known/apple-app-site-association" && request.method === "GET") {
+    const appIDs = (env.appleAppIds ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    if (appIDs.length === 0) return notFound();
+    return json({
+      applinks: { details: [{ appIDs, components: [{ "/": "/import", comment: "Import links from the assistant" }] }] },
+    });
+  }
+
   // MCP endpoint. The token is in the path because connector URLs can't carry headers.
   const mcp = path.match(/^\/mcp\/([A-Za-z0-9_-]{64})\/?$/);
   if (mcp) {
@@ -100,6 +118,9 @@ export async function handle(request: Request, env: AppEnv): Promise<Response> {
     const { account } = auth;
     const route = `${request.method} ${path}`;
     if (!(await limits.allow("phone", account.accountId))) return tooMany("Syncing too often. Try again in a minute.");
+    // Only the phone keeps an account alive: an assistant reading old data through MCP
+    // isn't a sign anyone still has the app. New accounts get it when created.
+    if (auth.exists && SYNC_ROUTES.has(route)) await env.store.touchAccount(account.accountId, now().toISOString());
 
     if (route === "PUT /api/snapshot") {
       const raw = await request.text();

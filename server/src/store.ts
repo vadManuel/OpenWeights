@@ -12,6 +12,8 @@ export interface AccountRow {
   accountId: string;
   secretHash: string;
   createdAt: string;
+  /** Last time the phone called the API with this account. Drives expiry (src/retention.ts). */
+  lastSeenAt: string;
   snapshot: StoredSnapshot | null;
 }
 
@@ -27,6 +29,10 @@ export interface OutboxItem {
 export interface Store {
   getAccount(accountId: string): Promise<AccountRow | null>;
   createAccount(accountId: string, secretHash: string, now: string): Promise<void>;
+  /** Records that the phone is still using this account. */
+  touchAccount(accountId: string, now: string): Promise<void>;
+  /** Deletes accounts, and their outbox, the phone hasn't used since `cutoff`. Returns how many. */
+  deleteAccountsNotSeenSince(cutoff: string): Promise<number>;
   countAccountsCreatedSince(since: string): Promise<number>;
   countOutbox(accountId: string, now: string): Promise<number>;
   putSnapshot(accountId: string, snapshot: StoredSnapshot): Promise<void>;
@@ -45,7 +51,18 @@ export class MemoryStore implements Store {
     return row ? structuredClone(row) : null;
   }
   async createAccount(accountId: string, secretHash: string, now: string) {
-    if (!this.accounts.has(accountId)) this.accounts.set(accountId, { accountId, secretHash, createdAt: now, snapshot: null });
+    if (!this.accounts.has(accountId)) {
+      this.accounts.set(accountId, { accountId, secretHash, createdAt: now, lastSeenAt: now, snapshot: null });
+    }
+  }
+  async touchAccount(accountId: string, now: string) {
+    const row = this.accounts.get(accountId);
+    if (row) row.lastSeenAt = now;
+  }
+  async deleteAccountsNotSeenSince(cutoff: string) {
+    const stale = [...this.accounts.values()].filter((a) => a.lastSeenAt < cutoff);
+    for (const a of stale) await this.deleteAccount(a.accountId);
+    return stale.length;
   }
   async countAccountsCreatedSince(since: string) {
     return [...this.accounts.values()].filter((a) => a.createdAt >= since).length;
@@ -90,6 +107,7 @@ export class D1Store implements Store {
       accountId: String(r.account_id),
       secretHash: String(r.secret_hash),
       createdAt: String(r.created_at),
+      lastSeenAt: String(r.last_seen_at ?? r.created_at),
       snapshot: r.envelope
         ? {
             snapshotId: String(r.snapshot_id),
@@ -103,9 +121,24 @@ export class D1Store implements Store {
   }
   async createAccount(accountId: string, secretHash: string, now: string) {
     await this.db
-      .prepare("INSERT OR IGNORE INTO accounts (account_id, secret_hash, created_at) VALUES (?, ?, ?)")
-      .bind(accountId, secretHash, now)
+      .prepare("INSERT OR IGNORE INTO accounts (account_id, secret_hash, created_at, last_seen_at) VALUES (?, ?, ?, ?)")
+      .bind(accountId, secretHash, now, now)
       .run();
+  }
+  async touchAccount(accountId: string, now: string) {
+    await this.db.prepare("UPDATE accounts SET last_seen_at = ? WHERE account_id = ?").bind(now, accountId).run();
+  }
+  async deleteAccountsNotSeenSince(cutoff: string) {
+    // Rows written by the previous deploy between migrating and deploying have no
+    // last_seen_at; fall back to created_at for them. Outbox rows go first and
+    // explicitly: D1 doesn't promise to enforce ON DELETE CASCADE. One batch is one
+    // transaction, so a sync can't slip in between the two deletes.
+    const stale = "last_seen_at < ?1 OR (last_seen_at IS NULL AND created_at < ?1)";
+    const [, accounts] = await this.db.batch([
+      this.db.prepare(`DELETE FROM outbox WHERE account_id IN (SELECT account_id FROM accounts WHERE ${stale})`).bind(cutoff),
+      this.db.prepare(`DELETE FROM accounts WHERE ${stale}`).bind(cutoff),
+    ]);
+    return accounts?.meta.changes ?? 0;
   }
   async countAccountsCreatedSince(since: string) {
     const r = await this.db.prepare("SELECT count(*) AS n FROM accounts WHERE created_at >= ?").bind(since).first<{ n: number }>();

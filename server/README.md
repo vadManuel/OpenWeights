@@ -14,6 +14,8 @@ training snapshot, and the assistant reads it through MCP tools. Design:
 | `GET /api/outbox` | phone | plans / programs / gym changes waiting for pickup |
 | `POST /api/outbox/ack` | phone | `{ ids }` delivered, delete them |
 | `DELETE /api/account` | phone | delete everything for this account |
+| `GET /import` | browser | fallback page for import links when the app isn't installed |
+| `GET /.well-known/apple-app-site-association` | Apple's CDN | lets the app open `/import` links itself (404 unless `APPLE_APP_IDS` is set) |
 
 The phone sends `Authorization: Bearer <token>`. The token is 48 random bytes made by
 the phone (base64url, 64 chars): a 16-byte account id plus a 32-byte secret.
@@ -29,6 +31,31 @@ items. The server never stores the secret, only its SHA-256, so the database alo
 can't be read. It does decrypt while handling a request, because the assistant
 needs the plaintext.
 
+## Data retention
+
+- **Abandoned accounts:** an account the phone hasn't synced in **90 days** is deleted,
+  with everything waiting in its outbox, by a daily cron (`src/retention.ts`,
+  `crons` in `wrangler.jsonc`). Reinstalling the app makes a new account, so old ones
+  would otherwise stay forever. "Synced" means a phone API call (snapshot upload, outbox
+  fetch or ack); the assistant reading through MCP doesn't count. If that phone does come
+  back, its next snapshot upload recreates the account under the same token, and the
+  connector URL works again.
+- **Outbox items** are deleted when the phone acks them. Unacked ones stop being served
+  after 30 days but stay in the table until the account goes.
+- **Rate-limit counters** (hashed IPs, account ids) are pruned as requests come in, and
+  anything older than a day by the same daily cron.
+- **Delete my data** in the app calls `DELETE /api/account`, which removes it at once.
+
+## Configuration
+
+`vars` in `wrangler.jsonc`:
+
+| Var | What |
+|---|---|
+| `APPLE_APP_IDS` | Apps allowed to open import links as Universal Links: `<team id>.<bundle id>`, comma-separated. **Self-hosting:** put your own team id and bundle id here (and `applinks:<your server host>` in the app's Associated Domains), or remove it if you have no app build of your own. Unset, the server serves no apple-app-site-association file and import links open the web page. |
+| `MAX_NEW_ACCOUNTS_PER_DAY` | Cap on new accounts per UTC day (default 1,000) |
+| `IMPORT_BASE` | Where import links point (default `<origin>/import`) |
+
 ## Abuse limits
 
 `src/limits.ts`, counted in D1 (fixed one-minute windows; IPs stored only as hashes):
@@ -42,6 +69,8 @@ needs the plaintext.
 | 200 waiting items per account | outbox |
 
 Over a limit: HTTP 429 with `Retry-After`, or a tool error the assistant can relay.
+The apple-app-site-association file sits behind the per-IP limit too. Apple's CDN fetches
+it a few times a day at most, far below 120 a minute, so the limit doesn't get in its way.
 Cloudflare's rate-limiting binding was tried first. It's approximate by design and didn't
 enforce in live tests, so the counting is done in D1.
 

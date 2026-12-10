@@ -55,6 +55,16 @@ export class D1Limits implements Limits {
     const count = read?.results?.[0]?.count;
     return count !== undefined && count <= this.perMinute[kind];
   }
+
+  /**
+   * Drops counters older than a day. The random cleanup above only runs while requests
+   * come in, so the daily cron calls this to make sure hashed IPs don't linger.
+   */
+  async prune(): Promise<number> {
+    const window = Math.floor(this.now() / 60_000);
+    const res = await this.db.prepare("DELETE FROM rate_limits WHERE window < ?").bind(window - 24 * 60).run();
+    return res.meta.changes ?? 0;
+  }
 }
 
 /** In-memory fixed-window limiter for tests and local scripts. */

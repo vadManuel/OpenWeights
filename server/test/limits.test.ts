@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { handle } from "../src/app";
 import { MAX_OUTBOX_ITEMS, MemoryLimits } from "../src/limits";
 import { MemoryStore } from "../src/store";
-import { callJson, connect, docSnapshot, generateToken, uploadSnapshot } from "./helpers";
+import { callJson, connect, docSnapshot, generateToken, sqliteD1, uploadSnapshot } from "./helpers";
 
 function limitedApp(limits: MemoryLimits, maxNewAccountsPerDay?: number) {
   const store = new MemoryStore();
@@ -76,40 +76,9 @@ describe("rate limits", () => {
 });
 
 describe("D1Limits (real SQL on SQLite)", () => {
-  /** Just enough of D1's API over node:sqlite to run the limiter's statements. */
-  async function sqliteD1() {
-    const { DatabaseSync } = await import("node:sqlite");
-    const { readFileSync } = await import("node:fs");
-    const db = new DatabaseSync(":memory:");
-    db.exec(readFileSync(new URL("../migrations/0003_rate_limits.sql", import.meta.url), "utf8"));
-    const prepare = (sql: string) => {
-      let args: unknown[] = [];
-      const stmt = {
-        bind: (...a: unknown[]) => ((args = a), stmt),
-        first: async () => db.prepare(sql).get(...(args as any[])) ?? null,
-        run: async () => db.prepare(sql).run(...(args as any[])),
-        all: async () => ({ results: db.prepare(sql).all(...(args as any[])) }),
-      };
-      return stmt;
-    };
-    const batch = async (stmts: { all: () => Promise<unknown> }[]) => {
-      db.exec("BEGIN");
-      try {
-        const out = [];
-        for (const s of stmts) out.push(await s.all());
-        db.exec("COMMIT");
-        return out;
-      } catch (e) {
-        db.exec("ROLLBACK");
-        throw e;
-      }
-    };
-    return { prepare, batch, raw: db } as unknown as D1Database & { raw: InstanceType<typeof DatabaseSync> };
-  }
-
   it("counts per key per minute and resets each window", async () => {
     const { D1Limits } = await import("../src/limits");
-    const db = await sqliteD1();
+    const db = await sqliteD1(["0003_rate_limits.sql"]);
     let t = Date.UTC(2026, 11, 10, 12, 0, 5);
     const limits = new D1Limits(db, { ip: 2, mcp: 3, phone: 1, create: 1 }, () => t);
     expect(await limits.allow("mcp", "acct1")).toBe(true);
@@ -124,12 +93,28 @@ describe("D1Limits (real SQL on SQLite)", () => {
 
   it("never stores raw IPs", async () => {
     const { D1Limits } = await import("../src/limits");
-    const db = await sqliteD1();
+    const db = await sqliteD1(["0003_rate_limits.sql"]);
     const limits = new D1Limits(db);
     await limits.allow("ip", "203.0.113.7");
     await limits.allow("create", "203.0.113.7");
     const keys = (db as any).raw.prepare("SELECT key FROM rate_limits").all().map((r: any) => r.key);
     expect(keys).toHaveLength(2);
     expect(keys.join(" ")).not.toContain("203.0.113.7");
+  });
+
+  it("prunes counters older than a day", async () => {
+    const { D1Limits } = await import("../src/limits");
+    const db = await sqliteD1(["0003_rate_limits.sql"]);
+    let t = Date.UTC(2026, 11, 10, 12, 0, 0);
+    const limits = new D1Limits(db, undefined, () => t);
+    vi.spyOn(Math, "random").mockReturnValue(0.5); // keep allow()'s own random cleanup out of it
+    await limits.allow("mcp", "old");
+    t += 23 * 3_600_000;
+    await limits.allow("mcp", "recent");
+    t += 2 * 3_600_000; // "old" is now 25 h old, "recent" 2 h
+    expect(await limits.prune()).toBe(1);
+    const keys = (db as any).raw.prepare("SELECT key FROM rate_limits").all().map((r: any) => r.key);
+    expect(keys).toEqual(["mcp:recent"]);
+    vi.restoreAllMocks();
   });
 });

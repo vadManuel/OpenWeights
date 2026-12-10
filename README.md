@@ -21,6 +21,9 @@ and what your gym actually has. No subscription, no ads, and your history stays 
 - **Knows your gyms.** Home garage, work gym, hotel, park. Each workout only uses equipment that gym has.
 - **Respects your body.** Injuries and "never again" exercises are enforced by the server, not just mentioned to the model.
 - **Bring your history, take it with you.** Give your assistant a Fitbod, Strong or Hevy export and it imports the workouts. Settings → *Export everything* gives you one JSON file (and a CSV of every set).
+- **See it working.** A Progress tab: workouts per week, an estimated 1-rep max trend for every lift, and work sets per muscle against the common 10–20 a week.
+- **Plans bend.** Swap any exercise mid-workout for one your gym can do; the weight comes from your history with the new one.
+- **Backed up.** The whole app (history, gyms, plans, settings, your assistant connection) backs up to your own private iCloud and restores on a new phone.
 - **Yours.** Full history lives on the phone. The server only holds an encrypted summary it can't read without the secret in *your* connector URL.
 
 ## Run your own (about 15 minutes)
@@ -37,6 +40,11 @@ npx wrangler d1 create openweights     # paste the database_id into wrangler.jso
 npx wrangler d1 migrations apply openweights --remote
 npm run deploy                         # prints https://openweights.<you>.workers.dev
 ```
+
+Before deploying, set `APPLE_APP_IDS` in `server/wrangler.jsonc` to your own
+`<team id>.<bundle id>` (or remove it) so import links open your build of the app. The
+server deletes accounts whose phone hasn't synced in 90 days; see
+[server/README.md](server/README.md#data-retention).
 
 ### 2. App
 
@@ -74,7 +82,7 @@ Then try *"Plan tomorrow's workout and save it to OpenWeights."* Open the app an
 ## Hacking on it
 
 ```sh
-cd server && npm test                         # 42 tests
+cd server && npm test                         # 62 tests
 cd ios/OpenWeightsKit && swift test           # 32 tests, about 1 s on a Mac
 cd server && npm run dev                      # local server on :8787 (the app's default)
 ```
