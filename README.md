@@ -81,7 +81,7 @@ cd server && npm run dev                      # local server on :8787 (the app's
 ## Status
 
 Early but working end to end: chat → plan → phone → logged workout → the assistant sees it.
-Not yet: Apple Health import, cardio logging in the app, Apple Watch, polish.
+What's next: [docs/roadmap.md](docs/roadmap.md).
 
 ## License
 
