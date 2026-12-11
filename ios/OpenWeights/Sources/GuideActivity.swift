@@ -58,14 +58,21 @@ enum GuideActivity {
         case let (.ready?, .cardio(k)?):
             s.phase = .ready
             s.title = CardioSection.label(w.cardio[k].modality)
-            s.detail = "Get ready · \(w.cardio[k].intervals?.count ?? 0) intervals"
+            let count = w.cardio[k].intervals?.count ?? 0
+            s.detail = count > 1 ? "Get ready · \(count) intervals" : "Get ready"
         case let (.interval?, .cardio(k)?):
             let list = w.cardio[k].intervals ?? []
             let n = g?.interval ?? 0
             s.phase = .interval
             s.title = CardioSection.label(w.cardio[k].modality) + " · " + (list[safe: n]?.label ?? "")
-            s.detail = (["Interval \(n + 1) of \(list.count)", list[safe: n]?.targetText].compactMap { $0 }).joined(separator: " · ")
-            if let next = list[safe: n + 1] { s.detail += " · next: \(next.label.lowercased())" }
+            if list.count > 1 {
+                s.detail = (["Interval \(n + 1) of \(list.count)", list[safe: n]?.targetText].compactMap { $0 }).joined(separator: " · ")
+                if let next = list[safe: n + 1] { s.detail += " · next: \(next.label.lowercased())" }
+            } else {
+                // One timed segment: just the target, no interval count or Next (#7).
+                s.detail = list.first?.targetText ?? w.cardio[k].plan ?? "Cardio"
+                s.singleInterval = true
+            }
         case let (.cardio?, .cardio(k)?):
             s.phase = .cardio
             s.title = CardioSection.label(w.cardio[k].modality)

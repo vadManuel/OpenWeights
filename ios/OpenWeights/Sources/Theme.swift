@@ -113,17 +113,27 @@ struct PrimaryButtonStyle: ButtonStyle {
 struct SecondaryButtonStyle: ButtonStyle {
     var height: CGFloat = 50
     var fill = false
+    /// A brighter edge, to tell it from a quieter neighbour at a glance (Next interval).
+    var emphasized = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.body.weight(.semibold))
-            .foregroundStyle(Palette.text)
+            .secondaryCapsule(height: height, fill: fill, emphasized: emphasized)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
+extension View {
+    /// The outlined capsule of secondary buttons, also for `Menu` labels so a menu button
+    /// matches the buttons beside it (#8).
+    func secondaryCapsule(height: CGFloat = 50, fill: Bool = false, emphasized: Bool = false, color: Color = Palette.text) -> some View {
+        self.font(.body.weight(.semibold))
+            .foregroundStyle(color)
             .frame(maxWidth: .infinity, minHeight: height)
             .background(fill ? Palette.well : .clear, in: Capsule())
             .overlay {
-                if !fill { Capsule().strokeBorder(Palette.stroke) }
+                if !fill { Capsule().strokeBorder(emphasized ? Palette.text : Palette.stroke, lineWidth: emphasized ? 1.5 : 1) }
             }
             .contentShape(Capsule())
-            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 

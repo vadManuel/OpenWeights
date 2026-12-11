@@ -343,15 +343,26 @@ struct PlatesLine: View {
     }
 }
 
-/// ‹ Previous and the ••• menu (skip, swap).
+/// ‹ Previous, and on the right what can be done instead of this step: "Swap or skip…" on
+/// sets, "Skip…" on a cardio block's log. Skipping always takes a menu (never one tap), with
+/// Skip in its own section, farthest from the thumb. Intervals have none: End… holds it (#9).
 struct StepFooter: View {
+    enum Options { case set, cardio, none }
     @Environment(AppModel.self) private var model
+    var options: Options = .set
     @State private var swapping: Int?
 
     /// The exercise of the step on screen (or coming up, during a rest), if it can be swapped.
     var swapIndex: Int? {
         guard let w = model.activeWorkout, case .set(let i, _)? = w.guideStep, w.items[safe: i]?.hasOpenSets == true else { return nil }
         return i
+    }
+
+    /// The set on screen, if it can switch to a hold.
+    var holdable: (Int, Int)? {
+        guard let w = model.activeWorkout, case let .set(i, j)? = w.guideStep, w.guide?.phase == .set,
+              w.items[safe: i]?.canHold == true, w.items[i].sets[safe: j]?.hold != true else { return nil }
+        return (i, j)
     }
 
     var body: some View {
@@ -364,29 +375,61 @@ struct StepFooter: View {
             if let w = model.activeWorkout, let round = w.roundName(of: w.guideStep) {
                 Button("Skip \(round.lowercased())") { model.guide { w, now in w.skipRound(now: now) } }
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
-                    .padding(.horizontal, 14).frame(minHeight: 40)
+                    .padding(.horizontal, 14).frame(minHeight: 44)
                     .overlay { Capsule().strokeBorder(Palette.stroke) }
                 Spacer()
             }
-            Menu {
-                Button { model.guide { w, now in w.skipStep(now: now) } } label: { Label("Skip this set", systemImage: "forward") }
-                if let i = swapIndex {
-                    Button { swapping = i } label: { Label("Swap exercise…", systemImage: "arrow.left.arrow.right") }
-                }
-                if let w = model.activeWorkout, case let .set(i, j)? = w.guideStep, w.guide?.phase == .set,
-                   w.items[safe: i]?.canHold == true, w.items[i].sets[safe: j]?.hold != true {
-                    Button { model.setHold(true, item: i, set: j) } label: { Label("Do a hold instead", systemImage: "timer") }
-                }
-                Button { model.showingList = true } label: { Label("All sets", systemImage: "list.bullet") }
-            } label: {
-                Image(systemName: "ellipsis").font(.title3.weight(.bold)).frame(width: 52, height: 44)
+            switch options {
+            case .set: setMenu
+            case .cardio: cardioMenu
+            case .none: EmptyView()
             }
-            .foregroundStyle(Palette.secondary)
-            .accessibilityLabel("More: skip set, swap exercise")
         }
         .sheet(isPresented: .init(get: { swapping != nil }, set: { if !$0 { swapping = nil } })) {
             if let i = swapping { SwapSheet(index: i) }
         }
+    }
+
+    var setMenu: some View {
+        let canSwap = swapIndex != nil || holdable != nil
+        return Menu {
+            Section {
+                Button { model.guide { w, now in w.skipStep(now: now) } } label: {
+                    Label("Skip this set", systemImage: "forward")
+                    Text("Not logged; counts as skipped")
+                }
+            }
+            if let i = swapIndex {
+                Button { swapping = i } label: { Label("Swap exercise…", systemImage: "arrow.left.arrow.right") }
+            }
+            if let (i, j) = holdable {
+                Button { model.setHold(true, item: i, set: j) } label: { Label("Do a hold instead", systemImage: "timer") }
+            }
+        } label: {
+            Text(canSwap ? "Swap or skip…" : "Skip…").font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 16).frame(minHeight: 44)
+                .overlay { Capsule().strokeBorder(Palette.stroke) }
+        }
+        .menuOrder(.fixed)
+        .foregroundStyle(Palette.text)
+        .accessibilityLabel(canSwap ? "Swap or skip" : "Skip")
+        .accessibilityHint("Opens options")
+    }
+
+    var cardioMenu: some View {
+        Menu {
+            Button(role: .destructive) { model.guide { w, now in w.skipStep(now: now) } } label: {
+                Label("Skip this cardio", systemImage: "forward")
+                Text("Logs nothing, moves on")
+            }
+        } label: {
+            Text("Skip…").font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 16).frame(minHeight: 44)
+                .overlay { Capsule().strokeBorder(Palette.stroke) }
+        }
+        .foregroundStyle(Palette.text)
+        .accessibilityLabel("Skip")
+        .accessibilityHint("Opens options")
     }
 }
 
@@ -607,6 +650,8 @@ struct ClockRing: View {
     let tint: Color
     var label: String?
     var secondsOnly = false
+    /// Under the time: "left of 25:00", "of 1:00".
+    var under: String? = nil
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
@@ -624,6 +669,7 @@ struct ClockRing: View {
                         .font(.system(size: size * (secondsOnly ? 0.36 : 0.28), weight: .heavy)).monospacedDigit()
                         .foregroundStyle(Palette.text)
                         .contentTransition(.numericText(countsDown: true))
+                    if let under { Text(under).font(.subheadline).foregroundStyle(Palette.secondary) }
                 }
             }
             .frame(width: size, height: size)
@@ -661,7 +707,7 @@ struct CardioStepView: View {
                 Spacer(minLength: 8)
                 Button { model.guide { w, now in w.completeStep(now: now) } } label: { Label("Done", systemImage: "checkmark").font(.title3.weight(.heavy)) }
                     .buttonStyle(PrimaryButtonStyle(height: 72))
-                StepFooter()
+                StepFooter(options: .cardio)
             }
         }
     }
@@ -697,7 +743,9 @@ struct GuideDoneView: View {
 
 // MARK: Cardio intervals
 
-/// Get ready, then each interval on its own clock: push or ease off, with the target.
+/// Get ready, then each interval on its own clock: push or ease off, with the target. The
+/// interval UI (strip, "Interval n of N", Next) only for 2 or more; one timed segment is a
+/// countdown with End (#7).
 struct IntervalStepView: View {
     @Environment(AppModel.self) private var model
     let index: Int
@@ -705,29 +753,36 @@ struct IntervalStepView: View {
     var body: some View {
         if let w = model.activeWorkout, let g = w.guide, let c = w.cardio[safe: index], let list = c.intervals {
             let ready = g.phase == .ready
+            let many = list.count > 1
             let n = g.interval ?? 0
             let now = list[safe: n]
+            let modality = CardioSection.label(c.modality)
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text((w.roundName(of: .cardio(index)).map { $0.uppercased() + " · " } ?? "")
-                         + (ready ? "GET READY · \(list.count) \(list.count == 1 ? "INTERVAL" : "INTERVALS")" : "INTERVAL \(n + 1) OF \(list.count)"))
+                    Text(eyebrow(w, list: list, ready: ready))
                         .font(.footnote.weight(.bold)).tracking(0.8).foregroundStyle(Palette.voltText)
-                    Label(CardioSection.label(c.modality), systemImage: CardioSection.symbol(c.modality))
+                    Label(modality, systemImage: CardioSection.symbol(c.modality))
                         .font(.title2.weight(.heavy)).foregroundStyle(Palette.text)
                     if !ready, let now {
                         Text([now.label, now.targetText].compactMap { $0 }.joined(separator: " · "))
                             .font(.largeTitle.weight(.heavy)).foregroundStyle(now.kind == "work" ? Palette.voltText : Palette.text)
                     } else if let first = list.first {
-                        Text("First: " + [first.label, first.targetText].compactMap { $0 }.joined(separator: " · "))
+                        Text((many ? "First: " : "") + [first.label, first.targetText].compactMap { $0 }.joined(separator: " · "))
                             .font(.headline).foregroundStyle(Palette.secondary)
                     }
                 }
-                ClockRing(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft, size: 240,
-                          tint: ready ? Palette.text : (now?.kind == "work" ? Palette.volt : Palette.secondary),
-                          label: ready ? "STARTS IN" : nil, secondsOnly: ready)
+                ClockRing(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft, size: many ? 230 : 250,
+                          tint: ready ? Palette.text : (now?.kind == "work" || !many ? Palette.volt : Palette.secondary),
+                          label: ready ? "STARTS IN" : nil, secondsOnly: ready,
+                          under: ready ? nil : now.map { (many ? "of " : "left of ") + Duration.seconds($0.seconds).formatted(.time(pattern: .minuteSecond)) })
                     .frame(maxWidth: .infinity)
-                IntervalStrip(intervals: list, current: ready ? -1 : n)
-                if !ready, let next = list[safe: n + 1] {
+                if many {
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        IntervalStrip(intervals: list, current: ready ? -1 : n,
+                                      toGo: toGo(list, current: ready ? 0 : n, left: g.pausedLeft ?? g.endsAt.map { max(0, $0.timeIntervalSince(ctx.date)) }, ready: ready))
+                    }
+                }
+                if many, !ready, let next = list[safe: n + 1] {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Eyebrow("Next")
@@ -751,52 +806,94 @@ struct IntervalStepView: View {
                         }
                         .buttonStyle(PrimaryButtonStyle(height: 60))
                     }
-                } else {
-                    HStack(spacing: 10) {
-                        Menu {
-                            Button(role: .destructive) { model.guide { w, now in w.endIntervals(now: now) } } label: {
-                                Label("End intervals now", systemImage: "stop.fill")
-                            }
-                        } label: {
-                            Text("End…").font(.body.weight(.semibold)).foregroundStyle(Palette.text)
-                                .frame(maxWidth: .infinity, minHeight: 56)
-                                .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.stroke) }
-                        }
-                        Button("Next interval") {
+                } else if many {
+                    HStack(spacing: 16) {
+                        endMenu(title: "End…", many: true).frame(maxWidth: .infinity)
+                        Button {
                             guard !model.guideGuarded else { return }
                             model.guide { w, now in w.skipClock(now: now) }
-                        }
-                        .buttonStyle(SecondaryButtonStyle(height: 56))
+                        } label: { Text("Next interval ›") }
+                        .buttonStyle(SecondaryButtonStyle(height: 56, emphasized: true))
                     }
+                } else {
+                    endMenu(title: "End \(modality.lowercased())…", many: false)
                 }
-                StepFooter()
+                StepFooter(options: .none)
             }
         }
     }
+
+    func eyebrow(_ w: WorkoutDraft, list: [CardioInterval], ready: Bool) -> String {
+        let round = w.roundName(of: .cardio(index)).map { $0.uppercased() + " · " } ?? ""
+        if list.count > 1 { return round + (ready ? "GET READY · \(list.count) INTERVALS" : "INTERVALS") }
+        let minutes = Int((Double(list[0].seconds) / 60).rounded())
+        return round + (ready ? "GET READY" : "CARDIO · \(minutes) MIN")
+    }
+
+    /// Seconds left in the whole block: what's left of this interval and all after it.
+    func toGo(_ list: [CardioInterval], current n: Int, left: Double?, ready: Bool) -> Int {
+        let later = list.dropFirst(n + 1).reduce(0) { $0 + $1.seconds }
+        return ready ? list.reduce(0) { $0 + $1.seconds } : later + Int((left ?? 0).rounded(.up))
+    }
+
+    /// End asks first. Skip (logs nothing) on top in its own section, End now next to the
+    /// button: it keeps the time done.
+    func endMenu(title: String, many: Bool) -> some View {
+        Menu {
+            Section {
+                Button(role: .destructive) { model.guide { w, now in w.skipStep(now: now) } } label: {
+                    Label("Skip this cardio", systemImage: "forward")
+                    Text("Logs nothing, moves on")
+                }
+            }
+            Button { model.guide { w, now in w.endIntervals(now: now) } } label: {
+                Label(many ? "End intervals now" : "End now", systemImage: "stop.fill")
+                Text("Keeps the time done")
+            }
+        } label: {
+            Label { Text(title) } icon: { Image(systemName: "stop.fill").font(.caption) }
+                .secondaryCapsule(height: 56, color: Palette.secondary)
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel(many ? "End intervals" : "End")
+        .accessibilityHint("Opens options")
+    }
 }
 
-/// Every interval as a block, width by time, bright for the hard ones.
+/// Every interval as a block, width by time: done ones solid volt, the current one outlined,
+/// hard ones taller. A caption says where you are and what's left (#7).
 struct IntervalStrip: View {
     let intervals: [CardioInterval]
     let current: Int
+    var toGo: Int = 0
 
     var body: some View {
-        GeometryReader { geo in
-            let total = Double(intervals.reduce(0) { $0 + $1.seconds })
-            let gaps = CGFloat(max(0, intervals.count - 1)) * 3
-            HStack(spacing: 3) {
-                ForEach(Array(intervals.enumerated()), id: \.offset) { k, it in
-                    let w = max(4, (geo.size.width - gaps) * CGFloat(Double(it.seconds) / max(total, 1)))
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(k < current ? Palette.volt.opacity(0.45) : it.kind == "work" ? Palette.volt : Palette.well)
-                        .overlay { if k == current { RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.text, lineWidth: 2) } }
-                        .frame(width: w, height: it.kind == "work" ? 28 : 18)
-                        .frame(height: 28, alignment: .bottom)
+        VStack(spacing: 8) {
+            GeometryReader { geo in
+                let total = Double(intervals.reduce(0) { $0 + $1.seconds })
+                let gaps = CGFloat(max(0, intervals.count - 1)) * 3
+                HStack(spacing: 3) {
+                    ForEach(Array(intervals.enumerated()), id: \.offset) { k, it in
+                        let w = max(4, (geo.size.width - gaps) * CGFloat(Double(it.seconds) / max(total, 1)))
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(k < current ? Palette.volt : Palette.chartMark)
+                            .overlay { if k == current { RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.text, lineWidth: 2) } }
+                            .frame(width: w, height: it.kind == "work" ? 28 : 18)
+                            .frame(height: 28, alignment: .bottom)
+                    }
                 }
             }
+            .frame(height: 28)
+            HStack {
+                Text(current < 0 ? "\(intervals.count) intervals" : "Interval \(current + 1) of \(intervals.count)")
+                Spacer()
+                Text(Duration.seconds(toGo).formatted(.time(pattern: .minuteSecond)) + (current < 0 ? " in all" : " to go"))
+                    .foregroundStyle(Palette.secondary).monospacedDigit()
+            }
+            .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
         }
-        .frame(height: 28)
-        .accessibilityElement()
-        .accessibilityLabel("Interval \(max(1, current + 1)) of \(intervals.count)")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(current < 0 ? "\(intervals.count) intervals" : "Interval \(current + 1) of \(intervals.count), \(intervals[safe: current]?.label ?? "")")
+        .accessibilityValue("\(toGo / 60) minutes \(toGo % 60) seconds to go")
     }
 }

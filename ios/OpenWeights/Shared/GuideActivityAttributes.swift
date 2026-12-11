@@ -23,6 +23,8 @@ struct GuideActivityAttributes: ActivityAttributes {
         var progress: String
         /// A cardio block with no countdown: the clock counts up from here (#2).
         var elapsedFrom: Date?
+        /// A cardio block with a single timed segment: no Next interval (#7).
+        var singleInterval: Bool?
         /// What to show once the clock runs out, in case the app is asleep then: the
         /// activity goes stale at `clockEnd` and the widget switches to this (#3).
         var then: Face?
@@ -37,18 +39,20 @@ struct GuideActivityAttributes: ActivityAttributes {
             var clockEnd: Date?
             var elapsedFrom: Date?
             var progress: String
+            var singleInterval: Bool?
         }
 
         var face: Face {
             Face(phase: phase, title: title, detail: detail, hero: hero, clockStart: clockStart, clockEnd: clockEnd,
-                 elapsedFrom: elapsedFrom, progress: progress)
+                 elapsedFrom: elapsedFrom, progress: progress, singleInterval: singleInterval)
         }
 
         /// The state to draw: once stale, what comes after the clock.
         func showing(stale: Bool) -> ContentState {
             guard stale, let f = then else { return self }
             return ContentState(phase: f.phase, title: f.title, detail: f.detail, hero: f.hero, clockStart: f.clockStart,
-                                clockEnd: f.clockEnd, pausedLeft: nil, progress: f.progress, elapsedFrom: f.elapsedFrom, then: nil)
+                                clockEnd: f.clockEnd, pausedLeft: nil, progress: f.progress, elapsedFrom: f.elapsedFrom,
+                                singleInterval: f.singleInterval, then: nil)
         }
     }
 

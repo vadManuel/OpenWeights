@@ -154,7 +154,7 @@ struct ActionButtons: View {
                 button("Stop early", .stopHold)
                 button("Pause", .pause)
             case .interval:
-                button("Next interval", .skipRest)
+                if state.singleInterval != true { button("Next interval", .skipRest) }
                 button("Pause", .pause)
             case .paused: button("Resume", .resume, primary: true)
             case .cardio, .done: EmptyView()

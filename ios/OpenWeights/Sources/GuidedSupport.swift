@@ -106,7 +106,8 @@ extension AppModel {
             player.play(push ? .go : .rest, say: text)
             flashCue(push ? Palette.volt : Palette.secondary)
         case .intervalsDone:
-            player.play(.rest, say: "Intervals done.")
+            let single = { if case let .cardio(k)? = w.guideStep { return w.cardio[k].intervals?.count == 1 }; return false }()
+            player.play(.rest, say: single ? "Time. Log it." : "Intervals done.")
         case .done:
             player.play(.done, say: "Workout done.")
             flashCue(Palette.volt)
@@ -158,6 +159,9 @@ extension AppModel {
             if let next = list[safe: n + 1] {
                 content.title = next.label
                 content.body = [next.targetText, Duration.seconds(next.seconds).formatted(.time(pattern: .minuteSecond))].compactMap { $0 }.joined(separator: " · ")
+            } else if list.count == 1 {
+                content.title = "Time's up"
+                content.body = "Log your \(CardioSection.label(w.cardio[k].modality).lowercased())."
             } else {
                 content.title = "Intervals done"
                 content.body = "Log your \(CardioSection.label(w.cardio[k].modality).lowercased())."
