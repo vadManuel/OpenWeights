@@ -3,10 +3,6 @@ import SwiftUI
 
 @main
 struct OpenWeightsApp: App {
-    init() {
-        // Badges are news, not errors: red is for errors and deleting only.
-        UITabBarItem.appearance().badgeColor = UIColor(Palette.accent)
-    }
 
     @State private var model: AppModel? = try? AppModel.live()
     @Environment(\.scenePhase) private var phase

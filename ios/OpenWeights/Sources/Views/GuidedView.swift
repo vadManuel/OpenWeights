@@ -358,12 +358,7 @@ struct StepFooter: View {
             }
             .disabled((model.activeWorkout?.guideIndex ?? 0) == 0)
             divider
-            // Warm-up and cool-down are optional: one tap skips the rest of the round.
-            if let w = model.activeWorkout, let round = w.roundName(of: w.guideStep) {
-                Button("Skip \(round.lowercased())") { model.guide { w, now in w.skipRound(now: now) } }
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                divider
-            } else if let adjusting {
+            if let adjusting {
                 Button(adjusting.wrappedValue ? "Done" : "Adjust") { adjusting.wrappedValue.toggle() }
                     .frame(maxWidth: .infinity, minHeight: 52)
                 divider
@@ -371,7 +366,8 @@ struct StepFooter: View {
             switch options {
             case .set: setMenu
             case .cardio: cardioMenu
-            case .none: Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+            case .none:
+                if round != nil { roundOnlyMenu } else { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
             }
         }
         .font(.subheadline.weight(.semibold))
@@ -388,6 +384,30 @@ struct StepFooter: View {
 
     var divider: some View { Rectangle().fill(Palette.hairline).frame(width: 1, height: 22) }
 
+    /// "Warm-up" or "Cool-down" while in one of the optional rounds.
+    var round: String? { model.activeWorkout.flatMap { $0.roundName(of: $0.guideStep) } }
+
+    /// Warm-up and cool-down are optional, but skipping the rest of one is never a single
+    /// tap: it sits in the skip menu, after skipping just this step.
+    @ViewBuilder var roundSection: some View {
+        if let round {
+            Section {
+                Button { model.guide { w, now in w.skipRound(now: now) } } label: {
+                    Label("Skip the rest of the \(round.lowercased())", systemImage: "forward.end")
+                    Text("Goes straight to the \(round == "Warm-up" ? "workout" : "end")")
+                }
+            }
+        }
+    }
+
+    var roundOnlyMenu: some View {
+        Menu { roundSection } label: { Text("Skip…").frame(maxWidth: .infinity, minHeight: 52) }
+            .menuOrder(.fixed)
+            .foregroundStyle(Palette.text)
+            .accessibilityLabel("Skip")
+            .accessibilityHint("Opens options")
+    }
+
     var setMenu: some View {
         let canSwap = swapIndex != nil || holdable != nil
         return Menu {
@@ -397,6 +417,7 @@ struct StepFooter: View {
                     Text("Not logged; counts as skipped")
                 }
             }
+            roundSection
             if let i = swapIndex {
                 Button { swapping = i } label: { Label("Swap exercise…", systemImage: "arrow.left.arrow.right") }
             }
@@ -418,9 +439,11 @@ struct StepFooter: View {
                 Label("Skip this cardio", systemImage: "forward")
                 Text("Logs nothing, moves on")
             }
+            roundSection
         } label: {
             Text("Skip…").frame(maxWidth: .infinity, minHeight: 52)
         }
+        .menuOrder(.fixed)
         .foregroundStyle(Palette.text)
         .accessibilityLabel("Skip")
         .accessibilityHint("Opens options")
