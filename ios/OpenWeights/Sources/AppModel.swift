@@ -14,7 +14,8 @@ final class AppModel {
     let workouts: Workouts
     let programs: Programs
     let sync: SyncEngine
-    let calendar = LocalCalendar(timeZone: .current)
+    /// Rebuilt when the time zone changes (TodaySupport.watchDayChanges).
+    private(set) var calendar = LocalCalendar(timeZone: .current)
     var serverURL: URL
 
     private(set) var account: AccountSettings?
@@ -27,6 +28,8 @@ final class AppModel {
     private(set) var activeProgram: PlanRecord?
     private(set) var schedule: ProgramSchedule?
     private(set) var programDone: Set<String> = []
+    /// Sessions of open plans already logged, as "plan:ref": they leave Today and Plan.
+    private(set) var planSessionsDone: Set<String> = []
     private(set) var incomingPrograms: [PlanRecord] = []
     /// Recently deleted workouts (and versions before an edit), newest first.
     private(set) var trash: [TrashEntry] = []
@@ -112,6 +115,12 @@ final class AppModel {
         return AppModel(db: try .onDisk(directory: dir.appending(path: "OpenWeights")), serverURL: server)
     }
 
+    /// Midnight passed or the time zone changed: "today" moved, so redraw what depends on it.
+    func dayChanged() {
+        calendar = LocalCalendar(timeZone: .current)
+        reload()
+    }
+
     func reload() {
         do {
             account = try db.setting(.account, as: AccountSettings.self)
@@ -133,6 +142,7 @@ final class AppModel {
             activeProgram = try programs.active()
             schedule = activeProgram?.programPlan.map { ProgramSchedule($0, calendar: calendar) }
             programDone = try activeProgram.map { try programs.completed($0.id) } ?? []
+            planSessionsDone = Set(try inbox.flatMap { p in try workouts.loggedSessions(plan: p.id).map { "\(p.id):\($0)" } })
             incomingPrograms = try programs.incoming()
         } catch {
             message = "Couldn't load data: \(error.localizedDescription)"

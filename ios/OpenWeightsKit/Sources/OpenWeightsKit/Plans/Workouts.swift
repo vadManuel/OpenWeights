@@ -478,12 +478,25 @@ public struct Workouts: Sendable {
                                    assisted: assisted ? true : nil))
             }
         }
-        return WorkoutDraft(planId: plan?.id, name: session.name, gymId: gym?.id, startedAt: now, intent: session.intent,
+        // Each session of a plan is tracked on its own ("plan:A"), like program sessions, so
+        // logging one leaves the others in the plan.
+        return WorkoutDraft(planId: plan.map { Self.sessionPlanId(plan: $0.id, ref: session.ref) }, name: session.name, gymId: gym?.id, startedAt: now, intent: session.intent,
                             items: items, cardio: cardio)
     }
 
     public func emptyDraft(gym: Gym?, now: Date = .now) -> WorkoutDraft {
         WorkoutDraft(planId: nil, name: "Workout", gymId: gym?.id, startedAt: now, intent: nil, items: [])
+    }
+
+    /// The id a workout carries for one session of a plan: "plan:A".
+    public static func sessionPlanId(plan: String, ref: String) -> String { "\(plan):\(ref)" }
+
+    /// The sessions of a plan already logged, by ref.
+    public func loggedSessions(plan id: String) throws -> Set<String> {
+        try db.writer.read { db in
+            Set(try String.fetchAll(db, sql: "SELECT plan_id FROM session WHERE plan_id LIKE ?", arguments: ["\(id):%"])
+                .map { String($0.dropFirst(id.count + 1)) })
+        }
     }
 
     /// A load resolver for a gym, with its saved sled weights.
@@ -547,10 +560,18 @@ public struct Workouts: Sendable {
                               durationS: Int(((c.minutes ?? 0) * 60).rounded()), distanceM: meters, avgHr: c.avgHr,
                               inclinePct: c.loggedIncline, rpe: c.rpe, intervals: c.plan).insert(db)
             }
-            if let planId = draft.planId, var plan = try PlanRecord.fetchOne(db, key: planId) {
+            let recordId = draft.planId.map { String($0.split(separator: ":", maxSplits: 1).first ?? "") }
+            if let recordId, var plan = try PlanRecord.fetchOne(db, key: recordId), plan.kind == "plan" {
                 // Warm-up and cool-down rounds are optional: they don't count toward completion.
                 let pct = draft.mainPlannedCount == 0 ? 100 : (Double(draft.mainDoneCount) / Double(draft.mainPlannedCount) * 100).rounded()
-                plan.status = pct >= 90 ? "completed" : "partial"
+                // The plan is done once every session in it is logged; until then it stays
+                // open with the rest. Older workouts logged against the whole plan count as one.
+                let refs = Set((plan.workoutPlan?.sessions ?? []).map(\.ref))
+                let logged = Set(try String.fetchAll(db, sql: "SELECT plan_id FROM session WHERE plan_id LIKE ?", arguments: ["\(recordId):%"])
+                    .map { String($0.dropFirst(recordId.count + 1)) })
+                if refs.isEmpty || refs.isSubset(of: logged) || draft.planId == recordId {
+                    plan.status = pct >= 90 ? "completed" : "partial"
+                }
                 plan.completedSessionId = session.id
                 plan.completionPct = pct
                 plan.substitutions = draft.items.filter { $0.substitutedFor != nil }.count

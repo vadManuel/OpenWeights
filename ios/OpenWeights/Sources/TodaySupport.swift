@@ -8,8 +8,15 @@ extension AppModel {
     var startables: [Startable] {
         let program = thisWeek.filter { !programDone.contains($0.id) }
             .map { Startable(plan: nil, entry: $0, session: $0.session) }
-        let plans = inbox.flatMap { p in (p.workoutPlan?.sessions ?? []).map { Startable(plan: p, entry: nil, session: $0) } }
-        return program + plans
+        return program + openPlanSessions
+    }
+
+    /// Sessions of plans from the assistant that aren't logged yet.
+    var openPlanSessions: [Startable] {
+        inbox.flatMap { p in
+            (p.workoutPlan?.sessions ?? []).filter { !planSessionsDone.contains("\(p.id):\($0.ref)") }
+                .map { Startable(plan: p, entry: nil, session: $0) }
+        }
     }
 
     /// The one session to put first: today's, else the next one coming up, else the newest plan.

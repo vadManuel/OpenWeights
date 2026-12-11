@@ -61,8 +61,10 @@ struct PlanView: View {
 
     /// Sessions from one-off plans, grouped by plan, that aren't dated in a later week.
     var newPlans: [(PlanRecord, [Startable])] {
-        model.inbox.compactMap { plan in
-            let rows = (plan.workoutPlan?.sessions ?? []).map { Startable(plan: plan, entry: nil, session: $0) }
+        let monday = model.calendar.weekStart(model.today), sunday = model.calendar.adding(days: 6, to: monday)
+        let open = model.openPlanSessions.filter { s in s.session.date.map { $0 < monday || $0 > sunday } ?? true }
+        return model.inbox.compactMap { plan in
+            let rows = open.filter { $0.plan?.id == plan.id }
             return rows.isEmpty ? nil : (plan, rows)
         }
     }
@@ -77,13 +79,17 @@ struct ProgramCard: View {
     @ScaledMetric(relativeTo: .title) private var titleSize: CGFloat = 24
 
     var body: some View {
-        let week = schedule.week(containing: model.today) ?? 1
-        let phase = schedule.entries.first { $0.week == week }?.phase ?? ""
+        let start = schedule.entries.first?.date ?? model.today
+        let started = model.today >= start
+        let week = started ? (schedule.week(containing: model.today) ?? 1) : 0
+        let phase = schedule.entries.first { $0.week == max(1, week) }?.phase ?? ""
         NavigationLink { ProgramDetail(program: program, schedule: schedule) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    TapeTag("Program")
-                    Text(["Week \(week) of \(schedule.weeks)", phase.isEmpty ? nil : phase.lowercased()].compactMap { $0 }.joined(separator: ", "))
+                    TapeTag("Program", .ink)
+                    Text((started ? ["Week \(week) of \(schedule.weeks)", phase.isEmpty ? nil : phase.lowercased()]
+                          : ["\(schedule.weeks) weeks, starts \(model.relativeDay(start) == "Tomorrow" ? "tomorrow" : model.relativeDay(start))"])
+                        .compactMap { $0 }.joined(separator: ", "))
                         .font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
                 }
                 HStack {
@@ -153,11 +159,12 @@ struct WeekList: View {
         let days = model.planDays(from: model.calendar.weekStart(model.today), newSince: newSince)
         let done = days.reduce(0) { $0 + $1.done.count }
         let toGo = days.filter { $0.day >= model.today }.reduce(0) { $0 + $1.open.count }
+        let missed = days.filter { $0.day < model.today }.reduce(0) { $0 + $1.open.count }
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text("This week").font(.title3.bold()).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text([done > 0 ? "\(done) done" : nil, toGo > 0 ? "\(toGo) to go" : nil].compactMap { $0 }.joined(separator: ", "))
+                Text([done > 0 ? "\(done) done" : nil, missed > 0 ? "\(missed) missed" : nil, toGo > 0 ? "\(toGo) to go" : nil].compactMap { $0 }.joined(separator: ", "))
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
             }
             DayDots(days: days)
@@ -171,6 +178,7 @@ struct WeekList: View {
 struct DayDots: View {
     @Environment(AppModel.self) private var model
     let days: [AppModel.PlanDay]
+    @ScaledMetric(relativeTo: .caption) private var size: CGFloat = 28
 
     var body: some View {
         HStack(spacing: 0) {
@@ -189,16 +197,20 @@ struct DayDots: View {
                             Circle().fill(Palette.tertiary).frame(width: 5, height: 5)
                         }
                     }
-                    .frame(width: 28, height: 28)
+                    .frame(width: size, height: size)
                     Text(model.calendar.date(d.day)?.formatted(.dateTime.weekday(.narrow)) ?? "")
                         .font(.caption.weight(today ? .heavy : .semibold))
                         .foregroundStyle(today ? Palette.accentText : Palette.secondary)
                 }
                 .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(model.calendar.date(d.day)?.formatted(.dateTime.weekday(.wide)) ?? d.day)\(today ? ", today" : ""): \(d.mark(today: model.today).spoken)")
             }
         }
+        // One stop for the week; the rows below say the rest.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("The week")
+        .accessibilityValue(days.map { d in
+            "\(model.calendar.date(d.day)?.formatted(.dateTime.weekday(.abbreviated)) ?? d.day)\(d.day == model.today ? ", today" : "") \(d.mark(today: model.today).spoken)"
+        }.joined(separator: "; "))
     }
 }
 
@@ -209,6 +221,7 @@ struct PlanDayRows: View {
     let days: [AppModel.PlanDay]
     let open: (Startable) -> Void
     @State private var stats: [String: String] = [:]
+    @ScaledMetric(relativeTo: .footnote) private var dayWidth: CGFloat = 40
 
     var body: some View {
         VStack(spacing: 0) {
@@ -224,7 +237,7 @@ struct PlanDayRows: View {
                 ForEach(d.open) { item in
                     let missed = d.day < model.today
                     Button { open(item.startable) } label: {
-                        row(day: d.day, today: today, name: item.startable.session.name + (item.isNew ? " (new)" : ""), sub: nil,
+                        row(day: d.day, today: today, name: item.startable.session.name, sub: nil,
                             status: Text(item.isNew ? "Review" : today ? "Today" : missed ? "Missed" : "\(item.startable.session.estimated_minutes) min")
                                 .foregroundStyle(item.isNew || today ? Palette.accentText : Palette.secondary), chevron: true)
                     }
@@ -246,7 +259,7 @@ struct PlanDayRows: View {
             Text(model.calendar.date(day)?.formatted(.dateTime.weekday(.abbreviated)) ?? "")
                 .font(.footnote.weight(today ? .heavy : .bold))
                 .foregroundStyle(today ? Palette.accentText : Palette.secondary)
-                .frame(width: 40, alignment: .leading)
+                .frame(width: dayWidth, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.body.weight(today ? .bold : .semibold))
                     .foregroundStyle(dim ? Palette.secondary : Palette.text).multilineTextAlignment(.leading)

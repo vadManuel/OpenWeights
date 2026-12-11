@@ -34,10 +34,15 @@ extension AppModel {
     /// dated that day that aren't done yet.
     func planDays(from monday: String, newSince: Date = .distantFuture) -> [PlanDay] {
         let entries = (schedule?.entries ?? []).filter { !programDone.contains($0.id) }
-        let plans = inbox.flatMap { p in (p.workoutPlan?.sessions ?? []).map { Startable(plan: p, entry: nil, session: $0) } }
+        let plans = openPlanSessions
+        let sunday = calendar.adding(days: 6, to: monday)
+        // From the database, not `history` (the newest 100): older weeks keep what was done.
+        let logged = (try? db.writer.read { db in
+            try WorkoutSession.filter(Column("local_date") >= monday && Column("local_date") <= sunday).order(Column("started_at")).fetchAll(db)
+        }) ?? []
         return (0..<7).map { i in
             let day = calendar.adding(days: i, to: monday)
-            let done = history.filter { $0.localDate == day }.sorted { $0.startedAt < $1.startedAt }
+            let done = logged.filter { $0.localDate == day }
             var open = entries.filter { $0.date == day }.map { PlanDay.Open(startable: Startable(plan: nil, entry: $0, session: $0.session), isNew: false) }
             open += plans.filter { $0.session.date == day }.map { s in
                 PlanDay.Open(startable: s, isNew: (s.plan?.receivedAt).map { $0 > newSince } ?? false)

@@ -29,6 +29,8 @@ extension AppModel {
         // -OpenWeightsDemoProgram YES: an 8-week program that starts today, with workouts
         // logged earlier this week (the Plan tab's done and remaining days).
         if defaults.bool(forKey: "OpenWeightsDemoProgram"), onboarded, activeProgram == nil { seedDemoProgram() }
+                // -OpenWeightsProgressHistory YES: Progress opens on History.
+        if defaults.bool(forKey: "OpenWeightsProgressHistory") { progressView = .history }
                 // -OpenWeightsTab plan|progress|you: open on a tab (screenshots).
         if let t = defaults.string(forKey: "OpenWeightsTab").flatMap(AppTab.init(rawValue:)) { tab = t }
         if let kind = defaults.string(forKey: "OpenWeightsDemoPlan"), onboarded, inbox.isEmpty { seedDemoPlan(kind: kind) }
@@ -103,10 +105,16 @@ extension AppModel {
             guard day < today, let date = calendar.date(day)?.addingTimeInterval(18 * 3600) else { continue }
             var w = workouts.emptyDraft(gym: todaysGym, now: date)
             w.name = name
-            if var item = try? workouts.item(for: i % 2 == 0 ? "barbell_bench_press" : "bodyweight_squat", group: 0, gym: todaysGym) {
-                item.sets[0].load = i % 2 == 0 ? 185 : nil
-                item.sets[0].reps = 8
-                item.sets[0].done = true
+            if i % 2 == 1 {
+                // Runs are cardio: time and distance.
+                var run = WorkoutDraft.CardioItem(modality: "run", indoor: true, plan: nil, minutes: 33)
+                run.distance = i == 1 ? 2.0 : 1.2
+                run.done = true
+                w.cardio = [run]
+            } else if var item = try? workouts.item(for: "barbell_bench_press", group: 0, gym: todaysGym) {
+                item.sets = (0..<(i == 0 ? 6 : 5)).map { _ in
+                    var s = item.sets[0]; s.id = UUID(); s.load = 185; s.reps = 8; s.done = true; return s
+                }
                 w.items = [item]
             }
             _ = try? workouts.finish(w, sessionRpe: 7, endedAt: date.addingTimeInterval(3000))

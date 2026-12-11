@@ -17,8 +17,8 @@ struct IncomingProgramCard: View {
                 }
                 Text(p.intent).font(.subheadline).foregroundStyle(Palette.secondary)
                 if model.activeProgram != nil {
-                    Label("Starting it replaces your current program.", systemImage: "exclamationmark.triangle")
-                        .font(.footnote).foregroundStyle(Palette.warning)
+                    Label("Starting it replaces your current program.", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Palette.text)
                 }
                 HStack(spacing: 10) {
                     Button("Not now") { model.declineProgram(record) }.buttonStyle(SecondaryButtonStyle(height: 52))
@@ -55,9 +55,9 @@ struct ProgramDetail: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(program.name).font(.stamped(titleSize)).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
                     Text(program.intent).font(.callout).foregroundStyle(Palette.secondary)
-                    HStack(spacing: 14) {
-                        Text("\(done) of \(schedule.entries.count) sessions done").font(.subheadline.weight(.bold)).foregroundStyle(Palette.text)
-                        if let end { Text("Ends \(end)").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary) }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 14) { doneLine(done); endLine(end) }
+                        VStack(alignment: .leading, spacing: 4) { doneLine(done); endLine(end) }
                     }
                     ForEach(mondays, id: \.self) { monday in
                         week(monday).id(monday).padding(.top, 18)
@@ -79,29 +79,39 @@ struct ProgramDetail: View {
     @ViewBuilder func week(_ monday: String) -> some View {
         let days = model.planDays(from: monday)
         let sunday = model.calendar.adding(days: 6, to: monday)
-        let inWeek = schedule.entries.filter { $0.date >= monday && $0.date <= sunday }
-        // Program weeks count from the start day, so one calendar week can hold two.
-        let numbers = Array(Set(inWeek.map(\.week))).sorted()
-        let label = numbers.isEmpty ? "Before" : numbers.count == 1 ? "Week \(numbers[0])" : "Weeks \(numbers.first!)–\(numbers.last!)"
-        let phase = inWeek.first?.phase ?? ""
+        // Program weeks count from the start day (yours may run Friday to Thursday), so a
+        // calendar week can hold the start of one: say where each begins, with its phase and note.
+        let starts = Dictionary(grouping: schedule.entries, by: \.week).compactMap { $0.value.min { $0.date < $1.date } }
+            .filter { $0.date >= monday && $0.date <= sunday }.sorted { $0.date < $1.date }
         let current = monday == model.calendar.weekStart(model.today)
-        let started = schedule.entries.first?.date
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                TapeTag(label, current ? .accent : .ink)
-                Text([phase.isEmpty ? nil : phase.capitalizedFirst, range(monday, sunday)].compactMap { $0 }.joined(separator: ", "))
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
+                if current { TapeTag("This week") }
+                Text(range(monday, sunday)).font(.headline).foregroundStyle(Palette.text)
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            if let note = inWeek.first?.note { Text(note).font(.footnote).foregroundStyle(Palette.secondary) }
-            if let started, started > monday, started <= sunday {
-                Text("The program started \(model.calendar.date(started)?.formatted(.dateTime.weekday(.wide)) ?? started). Days before are what you logged.")
-                    .font(.footnote).foregroundStyle(Palette.secondary)
+            ForEach(starts) { e in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Week \(e.week) starts \(model.calendar.date(e.date)?.formatted(.dateTime.weekday(.wide)) ?? e.date)" + (e.phase.isEmpty ? "" : ": \(e.phase.lowercased())"))
+                        .font(.subheadline.weight(.bold)).foregroundStyle(Palette.text)
+                    if let note = e.note { Text(note).font(.footnote).foregroundStyle(Palette.secondary) }
+                    if e.week == 1, e.date > monday {
+                        Text("Days before it are what you logged.").font(.footnote).foregroundStyle(Palette.secondary)
+                    }
+                }
             }
             DayDots(days: days)
             PlanDayRows(days: days) { preview = $0 }
         }
+    }
+
+    func doneLine(_ done: Int) -> some View {
+        Text("\(done) of \(schedule.entries.count) sessions done").font(.subheadline.weight(.bold)).foregroundStyle(Palette.text)
+    }
+
+    @ViewBuilder func endLine(_ end: String?) -> some View {
+        if let end { Text("Ends \(end)").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary) }
     }
 
     func range(_ a: String, _ b: String) -> String {

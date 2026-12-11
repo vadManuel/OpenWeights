@@ -151,4 +151,29 @@ struct SetupTests {
         #expect(ExerciseName.plain("A1 Bench Press") == "Bench Press")
         for n in ["T-Bar Row", "21s Curl", "3/4 Sit-up", "V-Up", "Z Press", "90/90 Hip Switch"] { #expect(ExerciseName.plain(n) == n) }
     }
+
+    @Test func aPlanStaysOpenUntilEverySessionIsLogged() throws {
+        let db = try db()
+        let w = Workouts(db: db, timeZone: TimeZone(identifier: "UTC")!)
+        let payload = try JSONDecoder().decode(JSONValue.self, from: Data("""
+            {"plan_id":"p1","plan":{"based_on_snapshot_id":"s","rationale":"Two days.","sessions":[
+              {"ref":"A","name":"Upper","estimated_minutes":40,"blocks":[{"type":"straight","exercises":[{"exercise_id":"barbell_bench_press","name":"Bench","sets":[{"count":1,"reps":5,"intensity":{"load":135}}]}]}]},
+              {"ref":"B","name":"Lower","estimated_minutes":40,"blocks":[{"type":"straight","exercises":[{"exercise_id":"barbell_back_squat","name":"Squat","sets":[{"count":1,"reps":5,"intensity":{"load":185}}]}]}]}]}}
+            """.utf8))
+        let record = PlanRecord(id: "p1", kind: "plan", source: "outbox", receivedAt: .now, status: "inbox", payload: payload)
+        try db.writer.write { try record.insert($0) }
+        func log(_ i: Int) throws {
+            var d = try w.draft(plan: record, session: try #require(record.workoutPlan?.sessions[i]), gym: nil)
+            d.items[0].sets[0].fillFromTarget()
+            d.items[0].sets[0].done = true
+            _ = try w.finish(d, sessionRpe: nil)
+        }
+        func status() throws -> String? { try db.writer.read { try PlanRecord.fetchOne($0, key: "p1")?.status } }
+        try log(0)
+        // Upper is logged; Lower is still waiting, so the plan stays open.
+        #expect(try w.loggedSessions(plan: "p1") == ["A"])
+        #expect(try status() == "inbox")
+        try log(1)
+        #expect(try status() == "completed")
+    }
 }
