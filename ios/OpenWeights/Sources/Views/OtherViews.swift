@@ -62,7 +62,10 @@ struct HistoryView: View {
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
-            .task(id: model.history.first?.id) { load() }
+            .task(id: model.history.first?.id) {
+                load()
+                if DebugFlags.bool("OpenWeightsOpenSession"), opened == nil { opened = model.history.first?.id } // simulator screenshots
+            }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search workouts and exercises")
             .navigationDestination(item: $opened) { id in
                 if let s = model.history.first(where: { $0.id == id }) { SessionDetail(session: s, gymName: gymNames[s.gymId ?? ""]) }
@@ -151,6 +154,9 @@ struct SessionDetail: View {
     var preview: Bool { stored != nil }
     @State private var rows: [(name: String, sets: [String])] = []
     @State private var cardio: [CardioLog] = []
+    @State private var calories: Calories.Estimate?
+    @State private var missing: [Calories.Need] = []
+    @State private var explaining = false
 
     var body: some View {
         ScrollView {
@@ -162,7 +168,9 @@ struct SessionDetail: View {
                     StatTile(value: session.minutes.map { "\($0)" } ?? "–", label: "Minutes")
                     StatTile(value: "\(rows.reduce(0) { $0 + $1.sets.count })", label: "Sets")
                     StatTile(value: session.sessionRpe.map { TrainingMath.number($0) } ?? "–", label: "RPE")
+                    if let calories { StatTile(value: "\(Int(calories.total.rounded()))", label: "Est. kcal") }
                 }
+                caloriesRow
                 ForEach(rows, id: \.name) { r in
                     VStack(alignment: .leading, spacing: 10) {
                         Text(r.name).font(.headline).foregroundStyle(Palette.text)
@@ -201,7 +209,12 @@ struct SessionDetail: View {
         }
         .screenBackground()
         .navigationTitle(session.displayName)
+        .sheet(isPresented: $explaining) { CaloriesExplainer() }
         .task {
+            if !preview {
+                calories = try? model.db.writer.read { try Calories.estimate(sessionId: session.id, $0) }
+                missing = calories == nil ? ((try? model.db.writer.read { try Calories.missing($0, on: session.localDate) }) ?? []) : []
+            }
             if let stored {
                 let units = model.units
                 let byEx = Dictionary(grouping: stored.sets, by: \.sessionExerciseId)
@@ -232,12 +245,50 @@ struct SessionDetail: View {
 }
 
 extension SessionDetail {
+    /// The breakdown, which explains itself on tap; or what's missing for calories (#12).
+    @ViewBuilder var caloriesRow: some View {
+        if let c = calories {
+            Button { explaining = true } label: {
+                HStack {
+                    Text((["Active calories, estimated"] + (c.strengthKcal > 0 ? ["strength \(Int(c.strengthKcal))"] : [])
+                          + c.cardio.map { "\(CardioSection.label($0.modality).lowercased()) \(Int($0.kcal))" }).joined(separator: " · "))
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 8)
+                    Image(systemName: "info.circle").foregroundStyle(Palette.text)
+                }
+                .font(.footnote).foregroundStyle(Palette.secondary)
+                .frame(minHeight: 44).padding(.horizontal, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Explains how it's estimated")
+        } else if !missing.isEmpty {
+            Button {
+                model.tab = .you
+                model.youPath = [.body]
+                dismiss()
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("See calories").font(.subheadline.weight(.bold)).foregroundStyle(Palette.text)
+                        Text("Add your \(model.missingWords(missing)) in You › Body").font(.footnote).foregroundStyle(Palette.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
+                }
+                .card()
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
     func cardioLine(_ c: CardioLog) -> String {
         var parts = ["\(max(1, c.durationS / 60)) min"]
         if let d = c.distanceM, d > 0, let u = CardioUnits.unit(c.modality, model.units) {
             parts.append("\(TrainingMath.number(d / u.meters, places: 2)) \(u.label)")
         }
         if c.indoor == true { parts.append("indoor") }
+        if let i = c.inclinePct { parts.append("\(TrainingMath.number(i))% incline") }
         if let r = c.rpe { parts.append("RPE \(TrainingMath.number(r))") }
         return parts.joined(separator: " · ")
     }
@@ -653,6 +704,7 @@ struct YouView: View {
                     }
                 }
                 Section("Training") {
+                    row(.body, "Body", "figure", model.caloriesMissing.isEmpty ? "Calories on" : "Add for calories")
                     row(.gyms, "Gyms", "house", model.gyms.count == 1 ? model.gyms[0].name : "\(model.gyms.count)")
                     row(.limits, "Injuries and limits", "shield", model.constraints.isEmpty ? "None" : "\(model.constraints.count)")
                 }
@@ -713,7 +765,7 @@ struct YouView: View {
 
 /// The screens behind You's rows.
 enum YouRoute: Hashable {
-    case profile, gyms, limits, guided, assistant, deleted, backup, export, sharing
+    case profile, body, gyms, limits, guided, assistant, deleted, backup, export, sharing
 }
 
 struct YouScreen: View {
@@ -725,6 +777,7 @@ struct YouScreen: View {
         switch route {
         case .gyms: GymsView()
         case .deleted: RecentlyDeletedView()
+        case .body: BodyView()
         default:
             Form { content }
                 .tint(Palette.voltText)
@@ -738,6 +791,7 @@ struct YouScreen: View {
     var title: String {
         switch route {
         case .profile: "Profile and goals"
+        case .body: "Body"
         case .limits: "Injuries and limits"
         case .guided: "Guided mode"
         case .assistant: "Assistant connection"
@@ -752,6 +806,7 @@ struct YouScreen: View {
     @ViewBuilder var content: some View {
         switch route {
         case .profile: ProfileSection()
+        case .body: EmptyView()
         case .limits: LimitsSection()
         case .guided: GuidedSettingsSection()
         case .backup: BackupSection()

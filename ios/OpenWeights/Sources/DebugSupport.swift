@@ -53,6 +53,13 @@ extension AppModel {
         }
         // -OpenWeightsNextInterval YES: tap Next interval once (the Undo toast).
         if defaults.bool(forKey: "OpenWeightsNextInterval") { nextInterval() }
+        // -OpenWeightsDemoBody YES: sex, birth year, height, weight and tape measurements (calories).
+        if defaults.bool(forKey: "OpenWeightsDemoBody"), profile.height_cm == nil {
+            setProfile { $0.sex = "male"; $0.birth_year = 1994; $0.height_cm = 178 }
+            try? db.saveWeight(kg: 82, on: calendar.adding(days: -2, to: today))
+            try? db.saveMeasurements(neckCm: 39, waistCm: 88, hipsCm: nil, on: calendar.adding(days: -9, to: today))
+            reload()
+        }
         if defaults.bool(forKey: "OpenWeightsList"), activeWorkout != nil { showingList = true }
         if defaults.bool(forKey: "OpenWeightsMinimize"), activeWorkout != nil { workoutOpen = false }
         if let url = connectorURL { print("OPENWEIGHTS_CONNECTOR_URL \(url.absoluteString)") }

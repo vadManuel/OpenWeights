@@ -21,6 +21,7 @@ extension AppModel {
         case "progress": tab = .progress; progressView = .trends
         case "history": tab = .progress; progressView = .history
         case "gyms": tab = .you; youPath = [.gyms]
+        case "body": tab = .you; youPath = [.body]
         case "you", "settings": tab = .you
         default: tab = .today
         }

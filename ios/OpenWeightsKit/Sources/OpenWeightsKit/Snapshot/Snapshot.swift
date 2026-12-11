@@ -108,6 +108,9 @@ public struct Snapshot: Codable, Sendable, Equatable {
         public struct Sleep: Codable, Sendable, Equatable { public var last_night: Double?; public var avg_7d: Double }
         public var weight: Weight?
         public var body_fat_pct: Latest?
+        public var neck_cm: Latest?
+        public var waist_cm: Latest?
+        public var hips_cm: Latest?
         public var resting_hr: Averages?
         public var hrv_ms: Averages?
         public var sleep_hours: Sleep?
@@ -145,6 +148,8 @@ public struct Snapshot: Codable, Sendable, Equatable {
         public var plan_id: String?
         public var session_rpe: Double?
         public var notes: String?
+        /// Estimated active calories, when the user gave sex, age, height and weight.
+        public var active_kcal: Int?
         public var cardio: [CardioBlockOut]?
         public var exercises: [Exercise]
     }

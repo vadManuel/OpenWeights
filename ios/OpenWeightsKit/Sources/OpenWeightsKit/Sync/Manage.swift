@@ -234,6 +234,10 @@ extension InboxApplier {
             try BodyMetric.filter(Column("type") == m.type && Column("date") == m.date).deleteAll(db)
             try BodyMetric(id: ULID.make(), type: m.type, date: m.date, value: m.value, source: "assistant").insert(db)
         }
+        // Measurements from the assistant give a body-fat estimate too (#12).
+        for day in Set(c.metrics.filter { ["neck_cm", "waist_cm", "hips_cm"].contains($0.type) }.map(\.date)) {
+            try Calories.updateTapeBodyFat(db, on: day)
+        }
     }
 
     func applyProgramResponse(_ programId: String, accept: Bool, _ db: Database) throws {

@@ -29,6 +29,8 @@ public struct SnapshotBuilder: Sendable {
         public var plans: [PlanRecord] = []
         public var notes: [Note] = []
         public var bodyMetrics: [BodyMetric] = []
+        /// Estimated active calories of recent sessions, by id, when the body data allows.
+        public var activeKcal: [String: Int] = [:]
         public init() {}
     }
 
@@ -57,6 +59,10 @@ public struct SnapshotBuilder: Sendable {
         input.notes = try Note.order(Column("date").desc).limit(15).fetchAll(db)
         let since = now.addingTimeInterval(-Double(historyDays) * 86_400)
         input.bodyMetrics = try BodyMetric.filter(Column("date") >= ISO8601DateFormatter().string(from: since).prefix(10).description).fetchAll(db)
+        let twoWeeks = ISO8601DateFormatter().string(from: now.addingTimeInterval(-15 * 86_400)).prefix(10).description
+        for id in try String.fetchAll(db, sql: "SELECT id FROM session WHERE local_date >= ?", arguments: [twoWeeks]) {
+            if let e = try Calories.estimate(sessionId: id, db) { input.activeKcal[id] = Int(e.total.rounded()) }
+        }
 
         let sessions = try WorkoutSession.filter(Column("started_at") >= since).fetchAll(db)
         let ids = sessions.map(\.id)
@@ -226,6 +232,7 @@ public struct SnapshotBuilder: Sendable {
                   kind: s.exercises.isEmpty ? "cardio" : s.cardio.isEmpty ? "strength" : "mixed",
                   source: s.session.source, plan_id: s.session.planId, session_rpe: s.session.sessionRpe,
                   notes: s.session.notes.map { String($0.prefix(280)) },
+                  active_kcal: input.activeKcal[s.session.id],
                   cardio: s.cardio.isEmpty ? nil : s.cardio.map { cardioOut($0, units) },
                   exercises: s.exercises.map { e in
                       let i = info(e.record.exerciseId)
@@ -491,6 +498,10 @@ public struct SnapshotBuilder: Sendable {
             out.weight = Snapshot.BodyOut.Weight(latest: oneDecimal(now), date: w.date, change_30d: change)
         }
         if let f = latest("body_fat_pct") { out.body_fat_pct = Snapshot.BodyOut.Latest(latest: f.value, date: f.date) }
+        // Tape measurements, in cm (#12).
+        if let v = latest("neck_cm") { out.neck_cm = Snapshot.BodyOut.Latest(latest: v.value, date: v.date) }
+        if let v = latest("waist_cm") { out.waist_cm = Snapshot.BodyOut.Latest(latest: v.value, date: v.date) }
+        if let v = latest("hips_cm") { out.hips_cm = Snapshot.BodyOut.Latest(latest: v.value, date: v.date) }
         out.resting_hr = averages("resting_hr")
         out.hrv_ms = averages("hrv_ms")
         if let s7 = average(m, "sleep_hours", lastDays: 7, today: today, cal: cal) {

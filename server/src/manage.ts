@@ -185,6 +185,9 @@ export type NoteInput = z.infer<typeof NoteInput>;
 const METRIC_RANGES = {
   weight_kg: [20, 400],
   body_fat_pct: [2, 75],
+  neck_cm: [20, 80],
+  waist_cm: [40, 250],
+  hips_cm: [50, 250],
   resting_hr: [25, 150],
   hrv_ms: [1, 300],
   sleep_hours: [0, 24],

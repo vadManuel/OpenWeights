@@ -3,7 +3,7 @@ import SwiftUI
 
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
-    @State private var step = 1
+    @State private var step = max(1, UserDefaults.standard.integer(forKey: "OpenWeightsOnboardingStep")) // simulator: a step
     @State private var metric = Locale.current.measurementSystem == .metric
     @State private var experience = "beginner"
     @State private var goal = "general_fitness"
@@ -11,6 +11,14 @@ struct OnboardingView: View {
     @State private var minutes = 60
     @State private var presetId = "commercial_gym"
     @State private var server = ""
+    // Optional body data, for calories (#12).
+    @State private var sex: String?
+    @State private var birthYear: Int?
+    @State private var heightCm: Double?
+    @State private var weight: Double?
+    @State private var neck: Double?
+    @State private var waist: Double?
+    @State private var hips: Double?
     @State private var ownServer = false
     /// Backups found in iCloud on a fresh install: offered once, before setup.
     @State private var found: [CloudBackup.Entry]?
@@ -27,16 +35,17 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                ForEach(1...3, id: \.self) { n in Capsule().fill(n <= step ? Palette.volt : Palette.well).frame(height: 4) }
+                ForEach(1...4, id: \.self) { n in Capsule().fill(n <= step ? Palette.volt : Palette.well).frame(height: 4) }
             }
             .padding(.horizontal, 20).padding(.top, 12)
-            .accessibilityElement().accessibilityLabel("Step \(step) of 3")
+            .accessibilityElement().accessibilityLabel("Step \(step) of 4")
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
                     switch step {
                     case 1: aboutYou
-                    case 2: yourWeek
+                    case 2: yourBody
+                    case 3: yourWeek
                     default: connect
                     }
                 }
@@ -49,11 +58,14 @@ struct OnboardingView: View {
                 if step > 1 {
                     Button("Back") { withAnimation { step -= 1 } }.buttonStyle(SecondaryButtonStyle(height: 56)).frame(width: 110)
                 }
-                Button(step == 3 ? "Get started" : "Continue") {
-                    if step < 3 { withAnimation { step += 1 } } else { finish() }
+                if step == 2 {
+                    Button("Skip") { clearBody(); withAnimation { step += 1 } }.buttonStyle(SecondaryButtonStyle(height: 56)).frame(width: 110)
+                }
+                Button(step == 4 ? "Get started" : "Continue") {
+                    if step < 4 { withAnimation { step += 1 } } else { finish() }
                 }
                 .buttonStyle(PrimaryButtonStyle())
-                .disabled(step == 3 && serverURL == nil)
+                .disabled(step == 4 && serverURL == nil)
             }
             .padding(.horizontal, 20).padding(.bottom, 12)
         }
@@ -102,6 +114,43 @@ struct OnboardingView: View {
             .pickerStyle(.segmented).controlSize(.large)
         }
     }
+
+    /// Optional: for calorie estimates. Nothing here is required.
+    @ViewBuilder var yourBody: some View {
+        let units: Units = metric ? .metric : .imperial
+        VStack(alignment: .leading, spacing: 6) {
+            Eyebrow("Optional")
+            Text("About your body").font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
+            Text("For calorie estimates. Without sex, birth year, height and weight, the app won't guess them.")
+                .font(.body).foregroundStyle(Palette.secondary)
+        }
+        VStack(spacing: 0) {
+            BodyBasicsRows(sex: $sex, birthYear: $birthYear, heightCm: $heightCm, units: units)
+                .padding(.horizontal, 16).frame(minHeight: 50)
+            HStack {
+                Text("Weight").foregroundStyle(Palette.text)
+                Spacer()
+                NumberWell(unit: units.body_weight.rawValue, value: $weight, height: 44).frame(width: 104)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 6)
+        }
+        .tint(Palette.text)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Have a tape measure? Neck and waist give a body-fat estimate, for closer numbers. Also optional.")
+                .font(.footnote).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
+            VStack(spacing: 4) {
+                MeasureRow(label: "Neck", how: TapeGuide.neck, unit: units.lengthUnit, value: $neck)
+                MeasureRow(label: "Waist", how: TapeGuide.waist(sex), unit: units.lengthUnit, value: $waist)
+                if sex == "female" { MeasureRow(label: "Hips", how: TapeGuide.hips, unit: units.lengthUnit, value: $hips) }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            Text(BodyView.privacy).font(.footnote).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
+        }
+    }
+
+    func clearBody() { sex = nil; birthYear = nil; heightCm = nil; weight = nil; neck = nil; waist = nil; hips = nil }
 
     @ViewBuilder var yourWeek: some View {
         Text("Your week").font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
@@ -184,8 +233,16 @@ struct OnboardingView: View {
 
     func finish() {
         let preset = Catalog.shared.presets.first { $0.id == presetId }!
-        model.completeOnboarding(units: metric ? .metric : .imperial, experience: experience, goal: goal,
+        let units: Units = metric ? .metric : .imperial
+        model.completeOnboarding(units: units, experience: experience, goal: goal,
                                  sessionsPerWeek: sessions, minutes: minutes, preset: preset,
                                  server: serverURL ?? model.serverURL)
+        // The optional body data, after the profile exists.
+        if sex != nil || birthYear != nil || heightCm != nil {
+            model.setProfile { $0.sex = sex; $0.birth_year = birthYear; $0.height_cm = heightCm }
+        }
+        if let weight { model.logWeight(weight) }
+        if neck != nil || waist != nil || hips != nil { model.saveMeasurements(neck: neck, waist: waist, hips: hips) }
+        model.message = nil
     }
 }

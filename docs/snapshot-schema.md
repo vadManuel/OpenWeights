@@ -208,7 +208,10 @@ interface TrainingLoad {              // session-RPE method: load = minutes × R
 
 interface BodyMetrics {               // each field independently optional
   weight?: { latest: number; date: string; change_30d?: number };
-  body_fat_pct?: { latest: number; date: string };
+  body_fat_pct?: { latest: number; date: string };   // a tape estimate (US Navy) when measured
+  neck_cm?: { latest: number; date: string };        // tape measurements
+  waist_cm?: { latest: number; date: string };
+  hips_cm?: { latest: number; date: string };
   resting_hr?: { avg_7d: number; baseline_30d: number };
   hrv_ms?: { avg_7d: number; baseline_30d: number };
   sleep_hours?: { last_night?: number; avg_7d: number };
@@ -242,6 +245,7 @@ interface SessionSummary {
   source: "app" | "healthkit" | "import"; // healthkit = Apple Health; import = import_history
   plan_id?: string;                   // set if started from an assistant plan
   session_rpe?: number;               // 1–10, user-rated
+  active_kcal?: number;               // estimated active calories; only with sex, age, height, weight
   notes?: string;                     // ≤ 280 chars
   cardio?: CardioBlock[];
   exercises: {

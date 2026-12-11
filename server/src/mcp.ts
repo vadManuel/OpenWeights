@@ -1041,7 +1041,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     {
       title: "Log body metrics",
       description:
-        "Records body weight (kg), body fat %, resting heart rate, HRV (ms), sleep (hours) or VO2 max, one entry per type and date. Convert pounds to kg first.",
+        "Records body weight (kg), body fat %, resting heart rate, HRV (ms), sleep (hours), VO2 max, or tape measurements in cm (neck_cm; waist_cm at the navel for men, at the narrowest point for women; hips_cm at the widest point, women), one entry per type and date. Convert pounds to kg and inches to cm (× 2.54) first. With sex and height set, the app turns neck, waist (and hips) into a body-fat estimate, and with sex, birth year, height and weight it estimates calories per workout (active_kcal in recent_sessions).",
       inputSchema: { metrics: BodyMetrics },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },

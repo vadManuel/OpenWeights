@@ -63,6 +63,16 @@ Where things stand and what's next. Update this as items land.
 - Two live passes with Claude (results in [server/README.md](../server/README.md#evals-deferred))
 - Licenses (AGPL server, MPL app, CC0 catalog), README with self-hosting guide
 
+- Calories (#12): optional sex, birth year, height and weight (onboarding step and You ›
+  Body), plus tape measurements (neck, waist; hips for women) for a US Navy body-fat
+  estimate. Active calories per workout (Katch-McArdle or Mifflin-St Jeor resting rate,
+  METs; ACSM speed and incline for walks, runs, hikes); none without the four details.
+  Snapshot: `active_kcal` per recent session and the measurements; `log_body_metrics` takes
+  them too
+- Widgets (#14): next workout, this week and streak, home and lock screen (needs the App Group)
+- Treadmill incline on cardio and plan segments; no manual heart rate; guided cardio shows
+  intervals only for 2+; Undo after Next interval
+
 ## Next (agreed, not started)
 
 1. **Sign the app with an explicit App ID** (Xcode → Settings → Accounts, then a Release
@@ -82,7 +92,9 @@ Where things stand and what's next. Update this as items land.
 - Layered app icon in Icon Composer (layers in docs/brand) so the home screen icon gets glass
 - Guided intervals for distance-only segments (needs live distance, e.g. from a watch)
 - Ask for notification permission during onboarding instead of at the first rest timer
-- Onboarding: birth year, sex, height (optional; used for heart-rate zones and norms)
+- Measurement reminders: once tape measurements and the body details are in, a reminder
+  every two weeks to update them (neck, waist, hips, weight), from You › Body
+- Skinfold calipers (3- or 7-site) as another body-fat source beside the tape
 - Undo for gym changes made by the assistant
 - Pace/zone guidance during cardio; Apple Watch app
 - Check the program screens on a device (built and tested, not yet looked at in use)
