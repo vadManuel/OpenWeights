@@ -52,6 +52,7 @@ struct LiveServerTests {
             "rationale": "Hotel upper day while traveling.",
             "sessions": [[
                 "ref": "A", "name": "Hotel Upper", "gym_id": hotelId, "estimated_minutes": 40,
+                "encouragement": "Hotel gym, same habits. Forty minutes is plenty to keep the streak alive.",
                 "blocks": [
                     ["type": "straight", "exercises": [[
                         "exercise_id": "incline_dumbbell_press", "name": "Incline DB Press",
