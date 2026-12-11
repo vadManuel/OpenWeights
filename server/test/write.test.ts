@@ -417,6 +417,26 @@ describe("programs and plan management", () => {
     expect((await callJson(client, "save_workout_plan", again)).text).toMatch(/repeats a recent line/);
   });
 
+  it("warns when a line of encouragement reads like instructions, and leaves wordplay alone (#20)", async () => {
+    const { client } = await setup();
+    const save = async (text: string) => {
+      const p = upperPlan();
+      p.sessions[0]!.encouragement = text;
+      const r = await callJson(client, "save_workout_plan", p);
+      expect(r.isError, r.text).toBe(false);
+      return ((r.body.warnings ?? []) as string[]).filter((w) => w.includes("encouragement")).join(" ");
+    };
+    expect(await save("Knee warm-up first, then twenty relaxed minutes after work.")).toMatch(/reads like an instruction \(a warm-up/);
+    expect(await save("Easy pace today: 20 min and the shins will thank you later.")).toMatch(/a load, time or distance/);
+    expect(await save("Same 40 lb as Monday, cleaner this time around.")).toMatch(/a load, time or distance/);
+    expect(await save("Three rounds, 3 x 10, nothing fancy, nothing missed.")).toMatch(/a set scheme/);
+    expect(await save("Keep the elbow under 3/10 and enjoy the wall tonight.")).toMatch(/a pain or effort score/);
+    // Reps, sets and a goal number are fair game.
+    expect(await save("Every rep today is a vote for the person you want to be in October.")).toBe("");
+    expect(await save("Sets the tone for the week. You want that 200 back, so go say hello.")).toBe("");
+    expect(await save("Minutes like these add up to the miles you used to run.")).toBe("");
+  });
+
   it("lists pending plans and cancels them", async () => {
     const { client, phoneOutbox } = await setup();
     const saved = await callJson(client, "save_workout_plan", upperPlan());

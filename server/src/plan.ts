@@ -221,10 +221,20 @@ export const SESSION_NAME_MAX = 24;
 export const PROGRAM_NAME_MAX = 32;
 export const ENCOURAGEMENT_MAX = 140;
 
-const ENCOURAGEMENT_HOW =
-  "One or two sentences of encouragement or support, shown as the workout starts. Specific to this user and this workout " +
-  "(their goal, a recent best, coming back after a break, a hard week); warm and plain, never a generic slogan or guilt. " +
-  `≤ ${ENCOURAGEMENT_MAX} characters. Each one must be new: not a repeat of the snapshot's recent_encouragement or of another line in this call.`;
+/** What the line is for and how to write it (#20). The assistant reads only this, so it carries examples. */
+export const ENCOURAGEMENT_HOW = [
+  "Words of support, shown full screen for a few seconds as the workout starts: the one line that makes this user glad they came.",
+  "Its job is feeling, not instructions. No loads, paces, times, warm-ups, injury cautions or form cues: those go in intent.",
+  "Draw on what matters to this user: their goals in their own words, their history, people and events they've mentioned, why today's work matters to them.",
+  "One idea, about 60–100 characters (140 at most), second person, plain and warm. Vary the kind of line: belief, a callback to something they said or did, " +
+    "the long game, light humour, gratitude, a nudge on a hard day. Wordplay is welcome, reps and sets included.",
+  "Lines for days or weeks ahead are read on that day: say only what will still be true then. No streak counts, assumed progress, or numbers that may change.",
+  "Never a generic slogan or guilt.",
+  'Like: "Every rep today is a vote for the person you said you want to be in October." / "Slow miles now, so the knee says yes to fast ones later." / ' +
+    '"You missed your old grip. It missed you too. Go get reacquainted."',
+  'Not like: "Knee warm-up first, then 20 easy minutes." (instructions: intent) / "Seven weeks in a row!" (written ahead, may not be true) / "No pain, no gain!" (a slogan).',
+  `Each line must be new: not a repeat of the snapshot's recent_encouragement or of another line in this call.`,
+].join(" ");
 export const Encouragement = z
   .string()
   .trim()

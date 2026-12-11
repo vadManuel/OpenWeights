@@ -90,10 +90,15 @@ interface SessionPlan {
 }
 ```
 
-**Encouragement (#20).** Every workout gets one or two sentences of support, written for
-this user and this workout (their goal, a recent best, coming back after a break, a hard
-week), never a generic slogan or guilt. The app shows it in the opening animation when the
-workout starts. It must be new: the server refuses a line that matches one in the
+**Encouragement (#20).** Every workout gets a line of support, shown full screen as it
+starts. Its job is feeling, not instructions: loads, paces, times, warm-ups and cautions go
+in `intent`. It draws on what matters to the user (their goals in their own words, their
+history, people and events they've mentioned), one idea in about 60–100 characters, varied
+in kind (belief, a callback, the long game, light humour, gratitude), wordplay welcome.
+Lines written for later weeks say only what will still be true on the day. Never a generic
+slogan or guilt. The server warns (doesn't refuse) when a line looks like an instruction: a
+number with a unit ("40 lb", "20 min", "3 x 10"), a pain score, RPE, or a warm-up; reps
+and sets are fine. It must be new: the server refuses a line that matches one in the
 snapshot's `recent_encouragement` (the last lines the phone received) or in a plan still
 waiting to sync, ignoring case and punctuation, or that only changes the ending of one
 (same first five words). Programs carry them per week (`weeks[].encouragement`, one per

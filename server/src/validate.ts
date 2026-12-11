@@ -290,6 +290,18 @@ function sameLine(a: string, b: string): boolean {
   return wa.length >= 6 && wb.length >= 6 && wa.slice(0, 5).join(" ") === wb.slice(0, 5).join(" ");
 }
 
+/**
+ * Signs a line is an instruction, not encouragement: a number with a unit ("40 lb", "20 min",
+ * "3 x 10"), a pain score, RPE, or a warm-up. Words like reps and sets stay: they make good wordplay.
+ */
+const INSTRUCTION_SIGNS: [RegExp, string][] = [
+  [/\b\d+(?:\.\d+)?\s*(?:lbs?|kg|kgs|min|mins|minutes?|secs?|seconds?|mi|miles?|km|%)(?![\p{L}])/iu, "a load, time or distance"],
+  [/\b\d+\s*[x×]\s*\d+\b/i, "a set scheme"],
+  [/\b\d+\s*\/\s*10\b/, "a pain or effort score"],
+  [/\brpe\b/i, "RPE"],
+  [/\b(?:warm|cool)[\s-]?(?:up|down)s?\b/i, "a warm-up or cool-down"],
+];
+
 /** Every workout gets a line of its own (#20): none repeats a recent one or another in the call. */
 function checkEncouragement(lines: { text: string; path: string }[], state: ValidationState, out: ValidationResult) {
   const recent = (state.recentEncouragement ?? []).map(normalizeLine);
@@ -300,6 +312,13 @@ function checkEncouragement(lines: { text: string; path: string }[], state: Vali
       out.errors.push({ path: l.path, message: `"${l.text}" repeats a recent line of encouragement; write a new one` });
     } else if (seen.some((r) => sameLine(r, n))) {
       out.errors.push({ path: l.path, message: "repeats another line in this call; each workout gets its own" });
+    }
+    const sign = INSTRUCTION_SIGNS.find(([re]) => re.test(l.text));
+    if (sign) {
+      out.warnings.push({
+        path: l.path,
+        message: `reads like an instruction (${sign[1]}). Loads, times and warm-ups belong in intent; keep this line about why the workout matters to them`,
+      });
     }
     seen.push(n);
   }
