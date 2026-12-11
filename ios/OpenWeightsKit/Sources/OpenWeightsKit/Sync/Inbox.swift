@@ -62,19 +62,23 @@ public struct InboxApplier: Sendable {
                 try AppliedItem(id: item.id, kind: "\(item.kind)".components(separatedBy: "(").first ?? "item", appliedAt: now).insert(db)
                 handled.append(item.id)
             }
+            // A replaced or cancelled plan can leave its custom exercises unused.
+            if !items.isEmpty { try CustomExercise.pruneUnused(db) }
             return handled
         }
     }
 
-    /// Saves the custom exercises of plans and programs received before the app kept them
-    /// (they showed as "custom:…" ids). Idempotent: existing ids are left alone.
+    /// Saves the custom exercises of live plans and programs received before the app kept them
+    /// (they showed as "custom:…" ids), then drops the ones nothing uses any more. Idempotent:
+    /// existing ids are left alone. Replaced, finished and cancelled plans don't bring theirs back.
     public static func backfillCustomExercises(_ writer: any DatabaseWriter, now: Date = .now) throws {
         try writer.write { db in
-            for plan in try PlanRecord.fetchAll(db) {
+            for plan in try PlanRecord.filter(CustomExercise.livePlanStatuses.contains(Column("status"))).fetchAll(db) {
                 let key = plan.kind == "program" ? "program" : "plan"
                 let list = plan.payload[key]?["new_exercises"].flatMap { try? $0.decoded([NewExercise].self) } ?? []
                 if !list.isEmpty { try NewExercise.save(list, db, now: now) }
             }
+            try CustomExercise.pruneUnused(db)
         }
     }
 
@@ -225,5 +229,34 @@ public enum ImportLink {
         }
         guard n > 0, n < limit else { return nil }
         return out.prefix(n)
+    }
+}
+
+extension CustomExercise {
+    /// Plan states that can still become a workout.
+    static let livePlanStatuses = ["inbox", "scheduled", "active"]
+
+    /// Deletes the custom exercises nothing uses any more: no live plan or program, no workout
+    /// in history or Recently deleted, no constraint and not the workout in progress. They'd
+    /// otherwise stay in the snapshot and come up in the assistant's exercise search.
+    @discardableResult
+    public static func pruneUnused(_ db: Database) throws -> [String] {
+        let ids = try String.fetchAll(db, sql: "SELECT id FROM custom_exercise")
+        guard !ids.isEmpty else { return [] }
+        let logged = Set(try String.fetchAll(db, sql: """
+            SELECT exercise_id FROM session_exercise WHERE exercise_id LIKE 'custom:%'
+            UNION SELECT substituted_for FROM session_exercise WHERE substituted_for LIKE 'custom:%'
+            """))
+        let live = livePlanStatuses.map { "'\($0)'" }.joined(separator: ", ")
+        // Ids are custom:[a-z0-9_]+, so a quoted match in the stored JSON is exact.
+        let documents = try String.fetchAll(db, sql: """
+            SELECT payload FROM plan WHERE status IN (\(live))
+            UNION ALL SELECT payload FROM session_trash
+            UNION ALL SELECT exercise_ids FROM constraint_item
+            UNION ALL SELECT value FROM setting WHERE key = ?
+            """, arguments: [SettingKey.activeWorkout.rawValue])
+        let unused = ids.filter { id in !logged.contains(id) && !documents.contains { $0.contains("\"\(id)\"") } }
+        for id in unused { try CustomExercise.deleteOne(db, key: id) }
+        return unused
     }
 }

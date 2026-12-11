@@ -47,6 +47,39 @@ struct HistoryTests {
         #expect(try db.writer.read { try CustomExercise.fetchOne($0, key: "custom:band_thing")?.name } == "Band Thing")
     }
 
+    @Test func customExercisesNothingUsesAreRemoved() throws {
+        let db = try AppDatabase.inMemory()
+        func ex(_ slug: String) -> String {
+            #"{"id":"custom:\#(slug)","name":"\#(slug)","pattern":"other","measure":"reps","primary_muscles":["chest"],"equipment":[],"instructions":"x"}"#
+        }
+        func plan(_ id: String, _ slugs: [String], supersedes: String? = nil) throws -> InboxItem {
+            let sup = supersedes.map { #","supersedes":["\#($0)"]"# } ?? ""
+            let payload = try JSONDecoder().decode(JSONValue.self, from: Data(
+                #"{"plan_id":"\#(id)","plan":{"new_exercises":[\#(slugs.map(ex).joined(separator: ","))]\#(sup)}}"#.utf8))
+            return .init(id: "i-\(id)", kind: .plan(id: id, payload: payload))
+        }
+        // History uses custom:wrist_curl; plan p1 defines leg_swing and tibialis_raise.
+        try InboxApplier().apply([try item(), try plan("p1", ["leg_swing", "tibialis_raise"])], source: "outbox", to: db)
+        // A deleted workout that used one, and a constraint naming another.
+        try db.writer.write { db in
+            try CustomExercise(id: "custom:in_trash", name: "T", pattern: "other", measure: .reps, primaryMuscles: [], secondaryMuscles: [],
+                               equipment: [], equipmentAlternatives: [], instructions: "", addedBy: "assistant", createdAt: .now).insert(db)
+            try CustomExercise(id: "custom:avoided", name: "A", pattern: "other", measure: .reps, primaryMuscles: [], secondaryMuscles: [],
+                               equipment: [], equipmentAlternatives: [], instructions: "", addedBy: "assistant", createdAt: .now).insert(db)
+            let s = WorkoutSession(id: "s-trash", startedAt: .now, localDate: "2026-12-01", source: "app")
+            try s.insert(db)
+            try SessionExercise(sessionId: s.id, position: 0, exerciseId: "custom:in_trash").insert(db)
+            try WorkoutTrash.delete(s.id, by: "user", db, now: .now)
+            try ConstraintRecord(id: "c1", kind: "avoid_exercise", description: "", muscles: [], exerciseIds: ["custom:avoided"]).insert(db)
+        }
+        // p2 replaces p1 and uses only the leg swing.
+        try InboxApplier().apply([try plan("p2", ["leg_swing"], supersedes: "p1")], source: "outbox", to: db)
+        // A launch must not bring the replaced plan's exercise back.
+        try InboxApplier.backfillCustomExercises(db.writer)
+        let ids = try db.writer.read { try String.fetchAll($0, sql: "SELECT id FROM custom_exercise ORDER BY id") }
+        #expect(ids == ["custom:avoided", "custom:in_trash", "custom:leg_swing", "custom:wrist_curl"])
+    }
+
     @Test func exportHasEverythingButTheSecretAndImportsBack() throws {
         let db = try AppDatabase.inMemory()
         try InboxApplier().apply([try item()], source: "outbox", to: db)

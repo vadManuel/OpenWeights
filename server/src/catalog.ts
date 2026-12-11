@@ -106,6 +106,20 @@ export interface SearchOptions {
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
+/** Catalog exercise ids by normalized name, alias and id, to spot custom copies of them. */
+const catalogByName = new Map<string, string>();
+for (const ex of catalog.exercises) {
+  for (const n of [ex.name, ...ex.aliases, ex.id]) {
+    const key = norm(n);
+    if (!catalogByName.has(key)) catalogByName.set(key, ex.id);
+  }
+}
+
+/** The catalog exercise a custom one copies, by its name or its id's slug. */
+export function catalogNamesake(ex: Pick<Exercise, "id" | "name">): string | undefined {
+  return catalogByName.get(norm(ex.name)) ?? catalogByName.get(norm(ex.id.replace(/^custom:/, "")));
+}
+
 export function searchExercises(opts: SearchOptions, custom: Exercise[] = []): Exercise[] {
   const limit = Math.min(Math.max(opts.limit ?? 20, 1), 50);
   const q = opts.query ? norm(opts.query) : "";
@@ -139,6 +153,14 @@ export function searchExercises(opts: SearchOptions, custom: Exercise[] = []): E
     if (ex.custom) score += 10;
     if (ex.category === "mobility" && opts.pattern !== "mobility") score -= 15;
     scored.push({ ex, score });
+  }
+  // A custom copy of a catalog exercise never ranks above the catalog one.
+  const catalogScore = new Map(scored.filter((s) => !s.ex.custom).map((s) => [s.ex.id, s.score]));
+  for (const s of scored) {
+    if (!s.ex.custom) continue;
+    const namesake = catalogNamesake(s.ex);
+    const best = namesake === undefined ? undefined : catalogScore.get(namesake);
+    if (best !== undefined) s.score = Math.min(s.score, best - 1);
   }
   scored.sort((a, b) => b.score - a.score || a.ex.name.localeCompare(b.ex.name));
   return scored.slice(0, limit).map((s) => s.ex);

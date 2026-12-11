@@ -32,6 +32,19 @@ describe("search", () => {
     expect(chest.map((e) => e.id)).not.toContain("barbell_bench_press");
   });
 
+  it("lists a catalog exercise ahead of a custom copy of it", () => {
+    const copy = (id: string, name: string) => ({
+      ...getExercise("tibialis_raise")!, id, name, aliases: [], staple: false, custom: true,
+    });
+    const custom = [copy("custom:tibialis_raise", "Tibialis Raise"), copy("custom:tib_thing", "Tib Raises")];
+    const ids = searchExercises({ query: "tibialis raise" }, custom).map((e) => e.id);
+    expect(ids[0]).toBe("tibialis_raise");
+    expect(ids.indexOf("custom:tibialis_raise")).toBeGreaterThan(0);
+    // A custom exercise with no catalog namesake still gets its boost.
+    const own = [{ ...copy("custom:my_tib_drill", "My Tib Drill") }];
+    expect(searchExercises({ query: "my tib drill" }, own)[0]!.id).toBe("custom:my_tib_drill");
+  });
+
   it("ranks staples first", () => {
     const rows = searchExercises({ pattern: "vertical_pull", limit: 5 });
     expect(rows.every((e) => e.staple)).toBe(true);
