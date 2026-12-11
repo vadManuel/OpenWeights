@@ -5,7 +5,10 @@ import WidgetKit
 
 @main
 struct OpenWeightsWidgets: WidgetBundle {
-    var body: some Widget { GuideLiveActivity() }
+    var body: some Widget {
+        GuideLiveActivity()
+        HomeWidget()
+    }
 }
 
 private let volt = Color(red: 0xC8 / 255, green: 0xF2 / 255, blue: 0x5A / 255)

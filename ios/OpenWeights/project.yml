@@ -49,6 +49,10 @@ targets:
         # iCloud backup (Settings › Backup): the user's private CloudKit database.
         com.apple.developer.icloud-container-identifiers: [iCloud.app.openweights.ios]
         com.apple.developer.icloud-services: [CloudKit]
+        # Shared with the widgets: the summary they show (#14). Needs the App Group registered for
+        # both App IDs (Xcode › Signing & Capabilities › App Groups). Links.entitlements leaves it
+        # out until then: the widgets show "Open OpenWeights" instead of the next workout.
+        com.apple.security.application-groups: [group.app.openweights.ios]
     info:
       path: Sources/Info.plist
       properties:
@@ -75,6 +79,10 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_STYLE: Automatic
         SKIP_INSTALL: YES
+    entitlements:
+      path: Widgets/Widgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.openweights.ios]
     info:
       path: Widgets/Info.plist
       properties:

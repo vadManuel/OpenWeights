@@ -41,11 +41,20 @@ struct OpenWeightsApp: App {
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    #if DEBUG
+    static let gallery = UserDefaults.standard.bool(forKey: "OpenWeightsWidgetGallery")
+    #else
+    static let gallery = false
+    #endif
 
     var body: some View {
         @Bindable var model = model
         Group {
-            if !model.onboarded {
+            if Self.gallery {
+                #if DEBUG
+                WidgetGallery()
+                #endif
+            } else if !model.onboarded {
                 OnboardingView()
             } else {
                 TabView(selection: $model.tab) {

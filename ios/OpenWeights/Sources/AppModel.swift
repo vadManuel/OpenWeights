@@ -135,6 +135,7 @@ final class AppModel {
         } catch {
             message = "Couldn't load data: \(error.localizedDescription)"
         }
+        publishWidgets()
     }
 
     // MARK: Onboarding
@@ -189,6 +190,12 @@ final class AppModel {
     }
 
     func handle(url: URL) {
+        // A widget: open at Today.
+        if url.scheme == "openweights", url.host == "today" {
+            tab = .today
+            if activeWorkout != nil { workoutOpen = true }
+            return
+        }
         do {
             let items = ImportLink.items(try ImportLink.decode(url))
             try InboxApplier().apply(items, source: "import", to: db)
@@ -348,6 +355,8 @@ final class AppModel {
     private func persistWorkout() {
         if let w = activeWorkout { try? db.setSetting(.activeWorkout, w) }
         else { try? db.writer.write { try $0.execute(sql: "DELETE FROM setting WHERE key = 'active_workout'") } }
+        // Starting or ending a workout changes what the widgets show.
+        if (activeWorkout?.name) != WidgetSummary.load()?.inProgress { publishWidgets() }
     }
 
     // MARK: Delete and restore

@@ -183,3 +183,46 @@ enum DebugFlags {
         #endif
     }
 }
+
+#if DEBUG
+import SwiftUI
+
+/// -OpenWeightsWidgetGallery YES: the home and lock screen widgets as the app saved them to
+/// the App Group, plus other states, for simulator screenshots (#14).
+struct WidgetGallery: View {
+    var body: some View {
+        let days = WidgetDays()
+        let now = Date.now
+        let today = days.day(now)
+        let tomorrow = days.day(now.addingTimeInterval(86_400))
+        let live = WidgetSummary.load()
+        var rest = live ?? .sample
+        rest.next = .init(name: "Upper Body Hypertrophy B", day: tomorrow, detail: nil, minutes: 45, exercises: 7, gym: "Work gym")
+        rest.lastWorkoutDay = nil
+        var running = rest
+        running.inProgress = "Lower A"; running.inProgressSince = now.addingTimeInterval(-1122)
+        var nothing = rest
+        nothing.next = nil; nothing.target = nil; nothing.streak = 1
+        _ = today
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(live == nil ? "No summary in the App Group" : "Live summary").font(.caption.bold()).foregroundStyle(.secondary)
+                HStack(spacing: 14) { tile(SmallHome(s: HomeState(live, now: now)), 170) ; tile(SmallHome(s: HomeState(running, now: now)), 170) }
+                tile(MediumHome(s: HomeState(live, now: now)), 364)
+                tile(MediumHome(s: HomeState(rest, now: now)), 364)
+                HStack(spacing: 14) { tile(SmallHome(s: HomeState(nothing, now: now)), 170); tile(SmallHome(s: HomeState(nil, now: now)), 170) }
+                RectangularHome(s: HomeState(live, now: now)).foregroundStyle(.white)
+                    .frame(width: 160, height: 72).padding(.horizontal, 8)
+                    .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+                Label(HomeState(live, now: now).inline, systemImage: "dumbbell.fill").foregroundStyle(.white)
+            }
+            .padding(20).padding(.top, 40)
+        }
+        .background(Color.black)
+    }
+
+    func tile<V: View>(_ v: V, _ w: CGFloat) -> some View {
+        v.padding(16).frame(width: w, height: 170).background(homeCard, in: RoundedRectangle(cornerRadius: 26))
+    }
+}
+#endif
