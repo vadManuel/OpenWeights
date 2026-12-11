@@ -257,7 +257,11 @@ export const WorkoutPlan = z
     supersedes: z.array(z.string()).max(10).optional().describe("plan_ids this replaces."),
     rationale: z.string().min(1).max(3000).describe("Why this plan, ≤ 600 chars. Shown to the user."),
     sessions: z.array(SessionPlan).min(1).max(7),
-    new_exercises: z.array(NewExercise).max(10).optional(),
+    new_exercises: z
+      .array(NewExercise)
+      .max(10)
+      .optional()
+      .describe("Only for moves search_exercises doesn't have. Never a copy of a catalog exercise (the plan is refused); one exercise per move, not two directions in one."),
   })
   .superRefine((v, ctx) => uniqueRefs(v.sessions, ctx, "sessions"));
 export type WorkoutPlan = z.infer<typeof WorkoutPlan>;
@@ -286,7 +290,11 @@ export const ProgramPlan = z
       )
       .min(1)
       .max(16),
-    new_exercises: z.array(NewExercise).max(10).optional(),
+    new_exercises: z
+      .array(NewExercise)
+      .max(10)
+      .optional()
+      .describe("Only for moves search_exercises doesn't have. Never a copy of a catalog exercise (the plan is refused); one exercise per move, not two directions in one."),
   })
   .superRefine((v, ctx) => {
     uniqueRefs(v.templates, ctx, "templates");

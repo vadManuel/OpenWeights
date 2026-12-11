@@ -106,18 +106,28 @@ export interface SearchOptions {
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
-/** Catalog exercise ids by normalized name, alias and id, to spot custom copies of them. */
+/** A name as a key for spotting copies: no brackets, no plural s. "Leg Swings (front)" → "leg swing". */
+const nameKey = (s: string) => norm(s.replace(/\([^)]*\)/g, " ")).replace(/(\w{3,})s\b/g, "$1");
+
+/** Catalog exercise ids by name and alias, and by id, to spot custom copies of them. */
 const catalogByName = new Map<string, string>();
+const catalogBySlug = new Map<string, string>();
 for (const ex of catalog.exercises) {
-  for (const n of [ex.name, ...ex.aliases, ex.id]) {
-    const key = norm(n);
-    if (!catalogByName.has(key)) catalogByName.set(key, ex.id);
+  for (const n of [ex.name, ...ex.aliases]) {
+    const key = nameKey(n);
+    if (key && !catalogByName.has(key)) catalogByName.set(key, ex.id);
   }
+  catalogBySlug.set(nameKey(ex.id.replace(/_/g, " ")), ex.id);
+}
+
+/** The catalog exercise with the same name (or alias) as a custom one. */
+export function catalogByNameOf(name: string): string | undefined {
+  return catalogByName.get(nameKey(name));
 }
 
 /** The catalog exercise a custom one copies, by its name or its id's slug. */
 export function catalogNamesake(ex: Pick<Exercise, "id" | "name">): string | undefined {
-  return catalogByName.get(norm(ex.name)) ?? catalogByName.get(norm(ex.id.replace(/^custom:/, "")));
+  return catalogByNameOf(ex.name) ?? catalogBySlug.get(nameKey(ex.id.replace(/^custom:/, "").replace(/_/g, " ")));
 }
 
 export function searchExercises(opts: SearchOptions, custom: Exercise[] = []): Exercise[] {

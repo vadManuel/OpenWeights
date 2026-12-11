@@ -334,6 +334,9 @@ pct_e1rm, pct_of_top, load; got rpe and load"), so any model can correct and res
 | Check | Result |
 |---|---|
 | Unknown `exercise_id` (not catalog, not user custom, not in `new_exercises`) | error |
+| A `new_exercises` entry named like a catalog exercise or alias (plurals and brackets ignored) | error, naming the catalog id |
+| A `new_exercises` id whose slug matches a catalog id (name differs) | warning |
+| A session with `leg_swing` but not `lateral_leg_swing`, or the other way round | warning |
 | Exercise or muscle hits an active `constraint` (`avoid_exercise`, or `injury` with severity `severe`) | error |
 | Required equipment missing from the session's gym (checking `equipment`, then each `equipment_alternatives` set, with `satisfies` applied) | error, unless an alternate exercise fits |
 | Numbers out of range (RPE, reps, set count, offsets) | error |

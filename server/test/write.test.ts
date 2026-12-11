@@ -91,6 +91,45 @@ describe("tool schemas", () => {
   });
 });
 
+describe("custom copies and warm-up pairs (#6)", () => {
+  const custom = (id: string, name: string) => ({
+    id, name, pattern: "mobility", measure: "reps", primary_muscles: ["glutes"], equipment: [], instructions: "Swing.",
+  });
+  const warmup = (ids: string[]) => ids.map((id) => ({
+    type: "straight",
+    phase: "warmup",
+    exercises: [{ exercise_id: id, name: id, sets: [{ count: 1, kind: "working", reps: 10, intensity: { rpe: 5 } }] }],
+  }));
+
+  it("refuses a custom exercise with a catalog exercise's name, and names the catalog id", async () => {
+    const { client } = await setup();
+    const plan = withBlocks(warmup(["custom:leg_swing_both", "lateral_leg_swing"]));
+    (plan as any).new_exercises = [custom("custom:leg_swing_both", "Leg Swings (front and side)")];
+    const res = await callJson(client, "save_workout_plan", plan);
+    expect(res.isError).toBe(true);
+    expect(res.text).toContain("already in the catalog as leg_swing");
+  });
+
+  it("warns when only the id looks like a catalog exercise", async () => {
+    const { client } = await setup();
+    const plan = withBlocks(warmup(["custom:tibialis_raise"]));
+    (plan as any).new_exercises = [{ ...custom("custom:tibialis_raise", "Toe-Up Wall Lean"), pattern: "other", primary_muscles: ["calves"] }];
+    const res = await callJson(client, "save_workout_plan", plan);
+    expect(res.isError, res.text).toBe(false);
+    expect(JSON.stringify(res.body.warnings)).toContain("looks like the catalog's tibialis_raise");
+    expect(JSON.stringify(res.body.warnings)).toContain("timed hold");
+  });
+
+  it("warns about one leg-swing direction without the other", async () => {
+    const { client } = await setup();
+    const one = await callJson(client, "save_workout_plan", withBlocks(warmup(["leg_swing"])));
+    expect(one.isError, one.text).toBe(false);
+    expect(JSON.stringify(one.body.warnings)).toContain("leg_swing without lateral_leg_swing");
+    const both = await callJson(client, "save_workout_plan", withBlocks(warmup(["leg_swing", "lateral_leg_swing"])));
+    expect(JSON.stringify(both.body.warnings ?? [])).not.toContain("lateral_leg_swing");
+  });
+});
+
 describe("save_workout_plan", () => {
   it("takes a treadmill incline per cardio segment, beside the target", async () => {
     const { client, phoneOutbox } = await setup();

@@ -1,4 +1,4 @@
-import { type Exercise, canDo, getExercise } from "./catalog";
+import { type Exercise, canDo, catalogByNameOf, catalogNamesake, getExercise } from "./catalog";
 import type { Constraint } from "./manage";
 import { type Block, type HistoryImport, MAX_HISTORY_SETS, type NewExercise, type ProgramPlan, type SessionPlan, type WorkoutPlan } from "./plan";
 import { type Gym, type Gyms, type Snapshot, gymEquipment, resolveGym } from "./snapshot";
@@ -55,6 +55,19 @@ function* prescriptions(blocks: Block[], base: string) {
   }
 }
 
+/** Moves done both ways in a warm-up: one without the other is usually an oversight (#6). */
+const PAIRED_MOVES: [string, string, string][] = [
+  ["leg_swing", "lateral_leg_swing", "leg swings go front-to-back and side-to-side"],
+];
+
+function checkPairs(s: { blocks: Block[] }, sp: string, out: ValidationResult) {
+  const ids = new Set([...prescriptions(s.blocks, `${sp}.blocks`)].map(({ p }) => p.exercise_id));
+  for (const [a, b, why] of PAIRED_MOVES) {
+    const [has, missing] = ids.has(a) && !ids.has(b) ? [a, b] : ids.has(b) && !ids.has(a) ? [b, a] : [];
+    if (has && missing) out.warnings.push({ path: sp, message: `${has} without ${missing}: ${why}. Add ${missing} unless that's on purpose.` });
+  }
+}
+
 function activeConstraints(list: Constraint[], date: string): Constraint[] {
   return list.filter((c) => (!c.since || c.since <= date) && (!c.until || c.until >= date));
 }
@@ -86,6 +99,7 @@ function checkSession(
   const setsByMuscle = new Map<string, number>();
 
   truncate(s as Record<string, unknown>, "intent", LIMITS.intent, `${sp}.intent`, out.warnings);
+  checkPairs(s, sp, out);
 
   for (const [i, b] of s.blocks.entries()) {
     if (b.type !== "superset" || b.rounds === undefined) continue;
@@ -218,6 +232,26 @@ function checkCommon(
   for (const [i, n] of (newExercises ?? []).entries()) {
     if (getExercise(n.id, state.custom)) {
       out.errors.push({ path: `new_exercises[${i}].id`, message: `"${n.id}" already exists; use it directly` });
+      continue;
+    }
+    // A custom copy of a catalog exercise splits the user's history and hides its hold and
+    // swap options: use the catalog one (#6).
+    const same = catalogByNameOf(n.name);
+    const near = same ?? catalogNamesake(n);
+    if (near) {
+      const ex = getExercise(near)!;
+      const hold = ex.hold ? " It can be a timed hold too: set time_s instead of reps." : "";
+      if (same) {
+        out.errors.push({
+          path: `new_exercises[${i}]`,
+          message: `"${n.name}" is already in the catalog as ${ex.id} (${ex.name}). Use that id and drop this entry.${hold}`,
+        });
+      } else {
+        out.warnings.push({
+          path: `new_exercises[${i}].id`,
+          message: `"${n.id}" looks like the catalog's ${ex.id} (${ex.name}). If it's the same move, use that id instead.${hold}`,
+        });
+      }
     }
     truncate(n as Record<string, unknown>, "instructions", LIMITS.newExerciseInstructions, `new_exercises[${i}].instructions`, out.warnings);
   }
