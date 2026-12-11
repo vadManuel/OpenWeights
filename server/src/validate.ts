@@ -258,9 +258,28 @@ function checkCommon(
   return newExercisesToCatalog(newExercises);
 }
 
+/**
+ * An exercise name without the numbering some plans put in front ("1a. Bench Press",
+ * "A1: Row", "B2) Curl", "A1 Bench Press"): blocks already set the order and supersets.
+ * Leaves names like "T-Bar Row" or "21s" alone.
+ */
+export function plainExerciseName(name: string): string {
+  const cleaned = name
+    .replace(/^\s*[A-Za-z]?\d{1,2}[A-Za-z]?\s*[.):\u2013\u2014-]\s+/, "")
+    .replace(/^\s*[A-Za-z]\d{1,2}[a-z]?\s+(?=[A-Z])/, "");
+  return cleaned.trim() || name.trim();
+}
+
+/** Drops numbering from every exercise name in a plan's sessions and new exercises. */
+function plainNames(sessions: { blocks: { exercises?: { name: string }[] }[] }[], newExercises?: { name: string }[]) {
+  for (const s of sessions) for (const b of s.blocks) for (const e of b.exercises ?? []) e.name = plainExerciseName(e.name);
+  for (const n of newExercises ?? []) n.name = plainExerciseName(n.name);
+}
+
 /** Validates (and lightly normalizes, in place) a workout plan. */
 export function validatePlan(plan: WorkoutPlan, state: ValidationState): ValidationResult {
   const out: ValidationResult = { errors: [], warnings: [] };
+  plainNames(plan.sessions, plan.new_exercises);
   truncate(plan as Record<string, unknown>, "rationale", LIMITS.rationale, "rationale", out.warnings);
   const extra = checkCommon(plan.based_on_snapshot_id, plan.new_exercises, state, out);
   const order = plan.sessions
@@ -275,6 +294,7 @@ export function validatePlan(plan: WorkoutPlan, state: ValidationState): Validat
 /** Validates (and lightly normalizes, in place) a multi-week program. */
 export function validateProgram(program: ProgramPlan, state: ValidationState): ValidationResult {
   const out: ValidationResult = { errors: [], warnings: [] };
+  plainNames(program.templates, program.new_exercises);
   truncate(program as Record<string, unknown>, "intent", LIMITS.rationale, "intent", out.warnings);
   const extra = checkCommon(program.based_on_snapshot_id, program.new_exercises, state, out);
   program.templates.forEach((t, i) => checkSession(t, `templates[${i}]`, state, extra, out, false));

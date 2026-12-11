@@ -26,7 +26,10 @@ extension AppModel {
     func applyDebugLaunchArguments() {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "OpenWeightsDemo"), !onboarded { seedDemo() }
-        // -OpenWeightsTab plan|progress|you: open on a tab (screenshots).
+        // -OpenWeightsDemoProgram YES: an 8-week program that starts today, with workouts
+        // logged earlier this week (the Plan tab's done and remaining days).
+        if defaults.bool(forKey: "OpenWeightsDemoProgram"), onboarded, activeProgram == nil { seedDemoProgram() }
+                // -OpenWeightsTab plan|progress|you: open on a tab (screenshots).
         if let t = defaults.string(forKey: "OpenWeightsTab").flatMap(AppTab.init(rawValue:)) { tab = t }
         if let kind = defaults.string(forKey: "OpenWeightsDemoPlan"), onboarded, inbox.isEmpty { seedDemoPlan(kind: kind) }
         if defaults.bool(forKey: "OpenWeightsStartFirstPlan"), activeWorkout == nil,
@@ -71,6 +74,44 @@ extension AppModel {
         if defaults.bool(forKey: "OpenWeightsList"), activeWorkout != nil { showingList = true }
         if defaults.bool(forKey: "OpenWeightsMinimize"), activeWorkout != nil { workoutOpen = false }
         if let url = connectorURL { print("OPENWEIGHTS_CONNECTOR_URL \(url.absoluteString)") }
+    }
+
+    private func seedDemoProgram() {
+        let json = #"""
+        {"program_id":"demo-program","program":{"based_on_snapshot_id":"demo","name":"Wedding Shape Plan","intent":"Get lean and athletic.","start_date":"TODAY",
+         "split":"Full body A/B/C + 2 runs + climb","days":["mon","tue","wed","thu","fri","sat"],
+         "templates":[
+           {"ref":"A","name":"Strength A","estimated_minutes":55,"blocks":[{"type":"straight","exercises":[{"exercise_id":"barbell_back_squat","name":"Back Squat","sets":[{"count":3,"reps":8,"intensity":{"rpe":7}}]}]}]},
+           {"ref":"R1","name":"Endurance run","estimated_minutes":40,"blocks":[{"type":"cardio","modality":"run","indoor":true,"segments":[{"kind":"steady","duration_s":1800,"target":{"zone":2}}]}]},
+           {"ref":"B","name":"Strength B","estimated_minutes":55,"blocks":[{"type":"straight","exercises":[{"exercise_id":"barbell_bench_press","name":"Bench Press","sets":[{"count":3,"reps":8,"intensity":{"rpe":7}}]}]}]},
+           {"ref":"R2","name":"Easy run","estimated_minutes":30,"blocks":[{"type":"cardio","modality":"run","indoor":true,"segments":[{"kind":"steady","duration_s":1200,"target":{"zone":2}}]}]},
+           {"ref":"C","name":"Strength C","estimated_minutes":55,"blocks":[{"type":"straight","exercises":[{"exercise_id":"romanian_deadlift","name":"Romanian Deadlift","sets":[{"count":3,"reps":8,"intensity":{"rpe":7}}]}]}]},
+           {"ref":"CL","name":"Bouldering","estimated_minutes":60,"blocks":[{"type":"cardio","modality":"climb","segments":[{"kind":"steady","duration_s":3600}]}]}],
+         "rotation":["A","R1","B","R2","C","CL"],
+         "weeks":[{"week":1,"phase":"accumulation"},{"week":2,"phase":"accumulation"},{"week":3,"phase":"accumulation"},{"week":4,"phase":"deload","volume_scale":0.6},
+                  {"week":5,"phase":"intensification"},{"week":6,"phase":"intensification"},{"week":7,"phase":"intensification"},{"week":8,"phase":"deload","volume_scale":0.6}]}}
+        """#.replacingOccurrences(of: "TODAY", with: today)
+        guard let payload = try? JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)) else { return }
+        try? db.writer.write { db in
+            try PlanRecord(id: "demo-program", kind: "program", source: "import", receivedAt: .now, status: "inbox", payload: payload).save(db)
+        }
+        try? programs.accept("demo-program")
+        // Monday to Thursday this week, logged before the program began.
+        let monday = calendar.weekStart(today)
+        for (i, name) in ["Upper", "Run: easy", "Pull", "Run: easy (Thursday)"].enumerated() {
+            let day = calendar.adding(days: i, to: monday)
+            guard day < today, let date = calendar.date(day)?.addingTimeInterval(18 * 3600) else { continue }
+            var w = workouts.emptyDraft(gym: todaysGym, now: date)
+            w.name = name
+            if var item = try? workouts.item(for: i % 2 == 0 ? "barbell_bench_press" : "bodyweight_squat", group: 0, gym: todaysGym) {
+                item.sets[0].load = i % 2 == 0 ? 185 : nil
+                item.sets[0].reps = 8
+                item.sets[0].done = true
+                w.items = [item]
+            }
+            _ = try? workouts.finish(w, sessionRpe: 7, endedAt: date.addingTimeInterval(3000))
+        }
+        reload()
     }
 
     private func seedDemoPlan(kind: String) {

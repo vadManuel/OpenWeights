@@ -390,7 +390,7 @@ public struct Workouts: Sendable {
     }
 
     func info(_ id: String, custom: [String: CustomExercise]) -> (name: String, measure: Measure, ex: Catalog.Exercise?) {
-        if let c = custom[id] { return (c.name, c.measure, nil) }
+        if let c = custom[id] { return (ExerciseName.plain(c.name), c.measure, nil) }
         if let e = catalog.exercise(id) { return (e.name, e.measure, e) }
         return (id, .loadReps, nil)
     }
@@ -463,7 +463,7 @@ public struct Workouts: Sendable {
                 let roundRest = block.type == "circuit"
                     ? (block.rest_between_rounds_s ?? 60)
                     : (block.exercises ?? []).compactMap(\.rest_s).max() ?? restS
-                items.append(.init(exerciseId: chosen, name: substitutedFor == nil ? p.name : i.name, measure: i.measure,
+                items.append(.init(exerciseId: chosen, name: substitutedFor == nil ? ExerciseName.plain(p.name) : i.name, measure: i.measure,
                                    substitutedFor: substitutedFor, cue: p.cue, restS: restS, group: g,
                                    groupKind: grouped ? block.type : nil,
                                    restBetweenS: grouped ? (block.rest_between_s ?? 0) : nil,

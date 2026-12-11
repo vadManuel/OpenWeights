@@ -102,7 +102,7 @@ extension SessionPlan {
             .flatMap { block -> [(name: String, dose: String)] in
                 if let exercises = block.exercises {
                     let rounds = block.type == "circuit" ? max(1, block.rounds ?? 1) : 1
-                    return exercises.map { ($0.name, (rounds > 1 ? "\(rounds) rounds · " : "") + Self.dose($0.sets)) }
+                    return exercises.map { (ExerciseName.plain($0.name), (rounds > 1 ? "\(rounds) rounds · " : "") + Self.dose($0.sets)) }
                 }
                 guard let m = block.modality else { return [] }
                 let minutes = block.segments.flatMap { CardioPlanText.seconds($0) }.map { "\($0 / 60) min" } ?? ""

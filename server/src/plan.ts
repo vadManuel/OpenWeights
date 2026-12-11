@@ -78,7 +78,7 @@ export const SetGroup = z
 
 export const Prescription = z.strictObject({
   exercise_id: z.string().min(1).describe("Exact id from search_exercises, or a custom:<slug> from new_exercises."),
-  name: z.string().min(1).max(80),
+  name: z.string().min(1).max(80).describe("The exercise's plain name. No numbering like \"1a.\" or \"A1:\": blocks set the order and supersets."),
   sets: z.array(SetGroup).min(1).max(6),
   rest_s: int(0, 600).optional(),
   alternates: z

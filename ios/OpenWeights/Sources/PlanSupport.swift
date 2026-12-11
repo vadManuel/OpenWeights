@@ -1,0 +1,75 @@
+import Foundation
+import GRDB
+import OpenWeightsKit
+
+/// What the Plan tab and the program's weeks show for each day: what was logged, and
+/// what's planned that isn't done.
+extension AppModel {
+    struct PlanDay: Identifiable {
+        struct Open: Identifiable {
+            var startable: Startable
+            var isNew: Bool
+            var id: String { startable.id }
+        }
+        enum Mark {
+            case done, planned, missed, rest
+            var spoken: String {
+                switch self { case .done: "done"; case .planned: "planned"; case .missed: "missed"; case .rest: "rest" }
+            }
+        }
+
+        var day: String
+        var done: [WorkoutSession]
+        var open: [Open]
+        var id: String { day }
+
+        func mark(today: String) -> Mark {
+            if !done.isEmpty { return .done }
+            if open.isEmpty { return .rest }
+            return day < today ? .missed : .planned
+        }
+    }
+
+    /// Seven days from a Monday: sessions logged on each, and program and plan sessions
+    /// dated that day that aren't done yet.
+    func planDays(from monday: String, newSince: Date = .distantFuture) -> [PlanDay] {
+        let entries = (schedule?.entries ?? []).filter { !programDone.contains($0.id) }
+        let plans = inbox.flatMap { p in (p.workoutPlan?.sessions ?? []).map { Startable(plan: p, entry: nil, session: $0) } }
+        return (0..<7).map { i in
+            let day = calendar.adding(days: i, to: monday)
+            let done = history.filter { $0.localDate == day }.sorted { $0.startedAt < $1.startedAt }
+            var open = entries.filter { $0.date == day }.map { PlanDay.Open(startable: Startable(plan: nil, entry: $0, session: $0.session), isNew: false) }
+            open += plans.filter { $0.session.date == day }.map { s in
+                PlanDay.Open(startable: s, isNew: (s.plan?.receivedAt).map { $0 > newSince } ?? false)
+            }
+            return PlanDay(day: day, done: done, open: open)
+        }
+    }
+
+    /// "52 min · 18 sets" or "33 min · 2.0 mi" for logged sessions, by id.
+    func sessionStatLines(_ sessions: [WorkoutSession]) -> [String: String] {
+        guard !sessions.isEmpty else { return [:] }
+        let ids = sessions.map(\.id)
+        let marks = databaseQuestionMarks(count: ids.count)
+        var sets: [String: Int] = [:], meters: [String: Double] = [:]
+        try? db.writer.read { db in
+            for r in try Row.fetchAll(db, sql: """
+                SELECT e.session_id AS id, COUNT(l.id) AS n FROM set_log l JOIN session_exercise e ON e.id = l.session_exercise_id
+                WHERE e.session_id IN (\(marks)) GROUP BY e.session_id
+                """, arguments: StatementArguments(ids)) { sets[r["id"]] = r["n"] }
+            for r in try Row.fetchAll(db, sql: "SELECT session_id AS id, SUM(distance_m) AS d FROM cardio_log WHERE session_id IN (\(marks)) GROUP BY session_id",
+                                      arguments: StatementArguments(ids)) { meters[r["id"]] = r["d"] ?? 0 }
+        }
+        let km = units.distance == .km
+        return Dictionary(uniqueKeysWithValues: sessions.map { s in
+            var parts: [String] = []
+            if let end = s.endedAt {
+                let m = max(1, Int((end.timeIntervalSince(s.startedAt) - Double(s.pausedS ?? 0)) / 60))
+                parts.append("\(m) min")
+            }
+            if let n = sets[s.id], n > 0 { parts.append("\(n) \(n == 1 ? "set" : "sets")") }
+            if let d = meters[s.id], d > 0 { parts.append("\(TrainingMath.number(d / (km ? 1000 : 1609.344), places: 1)) \(km ? "km" : "mi")") }
+            return (s.id, parts.joined(separator: " · "))
+        })
+    }
+}

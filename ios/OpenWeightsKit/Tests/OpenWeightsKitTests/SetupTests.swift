@@ -143,4 +143,12 @@ struct SetupTests {
         try db.saveSetup(ExerciseSetup(gymId: "g", exerciseId: "leg_press"))
         #expect(abs(try logged() - plates) < 0.0001)
     }
+
+    @Test func exerciseNamesDropNumbering() {
+        #expect(ExerciseName.plain("1a. Dumbbell Shoulder Press, palms in") == "Dumbbell Shoulder Press, palms in")
+        #expect(ExerciseName.plain("A1: Bench Press") == "Bench Press")
+        #expect(ExerciseName.plain("B2) Cable Row") == "Cable Row")
+        #expect(ExerciseName.plain("A1 Bench Press") == "Bench Press")
+        for n in ["T-Bar Row", "21s Curl", "3/4 Sit-up", "V-Up", "Z Press", "90/90 Hip Switch"] { #expect(ExerciseName.plain(n) == n) }
+    }
 }
