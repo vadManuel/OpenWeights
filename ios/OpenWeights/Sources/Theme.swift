@@ -50,7 +50,7 @@ enum Palette {
     static let plateYellow = dynamic(light: 0xE3B21C, dark: 0xEBC03A)
     static let plateGreen = dynamic(light: 0x4CB97A, dark: 0x7FD9A3)
     static let plateWhite = dynamic(light: 0xFFFFFF, dark: 0xF2F2EE)
-    static let steel = dynamic(light: 0x8E949A, dark: 0x9AA0A6)
+    static let steel = dynamic(light: 0x7A8086, dark: 0x9AA0A6)
     static let iron = dynamic(light: 0x2E3136, dark: 0xC9CDD2)
     static let onIron = dynamic(light: 0xF3F4F1, dark: 0x1A1B1D)
     /// The edge around light plates and the bar, so they hold their shape on any ground.
@@ -265,7 +265,7 @@ extension Font {
 
 /// A square-ended tag ("Today", "Set 2 of 4"), like a strip of gym tape.
 struct TapeTag: View {
-    enum Kind { case accent, ink, best, outline }
+    enum Kind { case accent, ink, best, done, outline }
     let text: String
     var kind: Kind = .accent
     init(_ text: String, _ kind: Kind = .accent) { self.text = text; self.kind = kind }
@@ -277,6 +277,6 @@ struct TapeTag: View {
             .background(bg, in: RoundedRectangle(cornerRadius: 2))
             .overlay { if kind == .outline { RoundedRectangle(cornerRadius: 2).strokeBorder(Palette.text, lineWidth: 1.5) } }
     }
-    var fg: Color { switch kind { case .accent: Palette.onAccent; case .ink: Palette.ground; case .best: Palette.onBest; case .outline: Palette.text } }
-    var bg: Color { switch kind { case .accent: Palette.accent; case .ink: Palette.text; case .best: Palette.best; case .outline: .clear } }
+    var fg: Color { switch kind { case .accent: Palette.onAccent; case .ink: Palette.ground; case .best: Palette.onBest; case .done: Palette.onDone; case .outline: Palette.text } }
+    var bg: Color { switch kind { case .accent: Palette.accent; case .ink: Palette.text; case .best: Palette.best; case .done: Palette.done; case .outline: .clear } }
 }

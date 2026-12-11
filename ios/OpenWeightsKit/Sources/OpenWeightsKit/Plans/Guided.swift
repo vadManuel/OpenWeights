@@ -44,6 +44,9 @@ public struct GuideState: Codable, Sendable, Equatable {
     /// the rest actually taken before the next set ("Rested 2:42").
     public var lastLogged: UUID?
     public var lastLoggedAt: Date?
+    /// A set done one side at a time: the first side (right) is done, the second is on.
+    /// The set is logged after both, from the app or the Lock Screen.
+    public var firstSideDone: Bool?
     /// Exercises (item ids) to ask "how many more could you have done?" about in this rest.
     public var rate: [UUID]?
     /// The last whole second a countdown cue was sent for.
@@ -194,6 +197,11 @@ extension WorkoutDraft {
     public mutating func completeStep(now: Date) -> [GuideEvent] {
         guard let g = guide, !g.isPaused, let step = guideStep else { return [] }
         switch (g.phase, step) {
+        case let (.set, .set(i, j)) where items[i].twoSides(items[i].sets[j]) && g.firstSideDone != true:
+            // First side done: stay on the set for the other side.
+            guide?.firstSideDone = true
+            guide?.since = now
+            return []
         case let (.set, .set(i, j)), let (.ready, .set(i, j)):
             items[i].sets[j].fillFromTarget()
             items[i].sets[j].done = true
@@ -208,6 +216,7 @@ extension WorkoutDraft {
             return []
         }
         let lastLoggedId = id(of: step)
+        guide?.firstSideDone = nil
         guide?.lastLogged = lastLoggedId
         guide?.lastLoggedAt = now
         return advance(from: step, at: now)
@@ -216,6 +225,7 @@ extension WorkoutDraft {
     /// Passes over the current set without logging it.
     public mutating func skipStep(now: Date) -> [GuideEvent] {
         guard let g = guide, !g.isPaused, let step = guideStep, g.phase != .rest, g.phase != .done else { return [] }
+        guide?.firstSideDone = nil
         switch step {
         case let .set(i, j): items[i].sets[j].skipped = true
         case let .cardio(k): cardio[k].skipped = true
@@ -226,7 +236,10 @@ extension WorkoutDraft {
 
     /// Back one step, to look at or redo it. Nothing is unticked.
     public mutating func previousStep(now: Date) -> [GuideEvent] {
-        guard guide?.isPaused == false, let k = guideIndex, k > 0 else { return [] }
+        guard guide?.isPaused == false else { return [] }
+        // Back from the second side to the first, before leaving the set.
+        if guide?.firstSideDone == true { guide?.firstSideDone = nil; return [] }
+        guard let k = guideIndex, k > 0 else { return [] }
         let prev = guideSteps[k - 1]
         let currentId = id(of: prev)
         guide?.current = currentId
@@ -555,6 +568,8 @@ extension LoadResolver {
             return Swift.max(step, max.map { Swift.min($0, v) } ?? v)
         case let .free(step)?:
             return Swift.max(0, up ? load + step : load - step)
+        case let .plateLoaded(sled, pairs)?:
+            options = subsetSums(pairs).map { (sled ?? 0) + 2 * $0 }.sorted()
         case nil:
             return Swift.max(0, up ? load + 5 : load - 5)
         }

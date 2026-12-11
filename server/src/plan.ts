@@ -322,6 +322,9 @@ export const AvailableWeights = z.strictObject({
   plates: z.array(z.number().positive()).max(30).optional().describe("One per pair."),
   machine_step: z.number().positive().optional(),
   machine_max: z.number().positive().optional(),
+  ez_bar: z.number().positive().optional().describe("EZ bar weight, when not the standard 25 lb / 10 kg."),
+  trap_bar: z.number().positive().optional().describe("Trap bar weight, when not the standard 55 lb / 25 kg."),
+  smith_bar: z.number().positive().optional().describe("Smith machine bar, as counted; defaults to the barbell weight."),
 });
 
 export const GymChange = z

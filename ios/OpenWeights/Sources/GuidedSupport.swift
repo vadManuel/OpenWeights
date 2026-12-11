@@ -309,9 +309,21 @@ extension WorkoutDraft {
         let run = displayGroups.first { $0.contains(i) } ?? [i]
         let lastInRound = run.last { j < items[$0].sets.count } == i
         let rest = run.count > 1 ? (lastInRound ? items[i].roundRestS ?? items[i].restS : items[i].restBetweenS) : items[i].restS
-        guard let rest, rest > 0 else { return run.count > 1 ? "Then straight to the next exercise" : nil }
+        // In a superset: who's next, so you know where to walk.
+        let letter = run.count > 1 ? WorkoutView.letter(for: run, in: displayGroups) : ""
+        let nextInRound = run.firstIndex(of: i).flatMap { n in run[(n + 1)...].first { j < items[$0].sets.count } }
+        let roundsLeft = run.contains { j + 1 < items[$0].sets.count }
+        let firstName = run.first.map { "\(letter)1 \(items[$0].name)" } ?? ""
+        guard let rest, rest > 0 else {
+            guard run.count > 1 else { return nil }
+            if let k = nextInRound, let n = run.firstIndex(of: k) { return "Then straight to \(letter)\(n + 1) \(items[k].name)" }
+            return roundsLeft ? "Then straight into round \(j + 2), starting with \(firstName)" : nil
+        }
         let clock = Duration.seconds(rest).formatted(.time(pattern: .minuteSecond))
-        return run.count > 1 && lastInRound ? "Then \(clock) rest: end of round \(j + 1)" : "Then \(clock) rest"
+        if run.count > 1 && lastInRound {
+            return roundsLeft ? "Then \(clock) rest, and round \(j + 2) starts with \(firstName)" : "Then \(clock) rest: last round done"
+        }
+        return "Then \(clock) rest"
     }
 }
 

@@ -77,6 +77,16 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         public var canHold: Bool? = nil
         /// The most recent hold sets of this exercise, "Dec 7 · 10x45s, 10x45s" (holdable exercises).
         public var lastHold: String? = nil
+        /// Which bar: "barbell", "ez_bar", "trap_bar" or "smith_machine" (drawn differently).
+        public var barKind: String? = nil
+        /// Bodyweight with assistance: loads are the help, stored negative (−40 = 40 lb of help).
+        public var assisted: Bool? = nil
+
+        /// Done one side at a time, right then left, logged as one set: rep sets of a
+        /// one-side exercise. Alternating lifts (both sides in turn, rep by rep) aren't.
+        public func twoSides(_ set: PlannedSet) -> Bool {
+            perSide == true && !measure(of: set).isTimed && !exerciseId.contains("alternat")
+        }
 
         /// How one set is measured: a hold set of a rep exercise is measured in seconds.
         public func measure(of set: PlannedSet) -> Measure { set.hold == true ? measure.asHold : measure }
@@ -388,7 +398,7 @@ public struct Workouts: Sendable {
     /// Builds the workout for one planned session at a gym (the plan's, or another the user switched to).
     public func draft(plan: PlanRecord?, session: SessionPlan, gym: Gym?, now: Date = .now) throws -> WorkoutDraft {
         let units = try units()
-        let resolver = LoadResolver(units: units, catalog: catalog)
+        let resolver = try resolver(units, gym: gym)
         let owned = catalog.owned(gym?.items ?? [])
         let custom = try db.writer.read { db in Dictionary(uniqueKeysWithValues: try CustomExercise.fetchAll(db).map { ($0.id, $0) }) }
         var items: [WorkoutDraft.Item] = []
@@ -428,9 +438,13 @@ public struct Workouts: Sendable {
                 var sets: [WorkoutDraft.PlannedSet] = []
                 // A circuit of N rounds is each exercise's sets, N times.
                 let rounds = block.type == "circuit" && (block.format ?? "rounds") == "rounds" ? max(1, block.rounds ?? 1) : 1
+                let assisted = i.measure == .bodyweight && p.sets.contains { $0.intensity.assisted == true }
+                // Assistance: start from the help used last time; the set screen adjusts it.
+                let lastHelp = assisted ? try lastAssistance(chosen, gymId: gym?.id, units: units) : nil
                 for group in Array(repeating: p.sets, count: rounds).flatMap({ $0 }) {
                     let target = resolver.target(group.intensity, reps: group.reps, measure: i.measure, e1rmKg: e1rm, topSet: topSet)
-                    let load = target.map { t in implement.map { resolver.round(t, with: $0) } ?? TrainingMath.roundedLoad(t) }
+                    let load = group.intensity.assisted == true ? (group.intensity.load.map { -abs($0) } ?? lastHelp)
+                        : target.map { t in implement.map { resolver.round(t, with: $0) } ?? TrainingMath.roundedLoad(t) }
                     if group.kind == "top", topSet == nil { topSet = load }
                     for _ in 0..<group.count {
                         var set = WorkoutDraft.PlannedSet(kind: group.kind, targetReps: group.reps, targetTimeS: group.time_s,
@@ -459,7 +473,9 @@ public struct Workouts: Sendable {
                                    perSide: (p.per_side ?? i.ex?.unilateral) == true ? true : nil, phase: phase,
                                    alternates: ([p.exercise_id] + (p.alternates ?? [])).filter { $0 != chosen }.nilIfEmpty,
                                    canHold: i.ex?.hold,
-                                   lastHold: i.ex?.hold == true ? try lastTime(chosen, measure: i.measure, units: units, holds: true) : nil))
+                                   lastHold: i.ex?.hold == true ? try lastTime(chosen, measure: i.measure, units: units, holds: true) : nil,
+                                   barKind: i.ex.flatMap { resolver.barKind(for: $0, gym: gym) },
+                                   assisted: assisted ? true : nil))
             }
         }
         return WorkoutDraft(planId: plan?.id, name: session.name, gymId: gym?.id, startedAt: now, intent: session.intent,
@@ -470,6 +486,25 @@ public struct Workouts: Sendable {
         WorkoutDraft(planId: nil, name: "Workout", gymId: gym?.id, startedAt: now, intent: nil, items: [])
     }
 
+    /// A load resolver for a gym, with its saved sled weights.
+    public func resolver(_ units: Units, gym: Gym?) throws -> LoadResolver {
+        var r = LoadResolver(units: units, catalog: catalog)
+        r.sleds = try db.setups(gymId: gym?.id).compactMapValues { $0.sledKg.map { units.load(fromKg: $0) } }
+        return r
+    }
+
+    /// The assistance last used for an exercise at a gym (machines differ), as a negative
+    /// load in the user's units.
+    public func lastAssistance(_ exerciseId: String, gymId: String?, units: Units) throws -> Double? {
+        try db.writer.read { db in
+            try Double.fetchOne(db, sql: """
+                SELECT l.load_kg FROM set_log l JOIN session_exercise e ON e.id = l.session_exercise_id
+                JOIN session s ON s.id = e.session_id
+                WHERE e.exercise_id = ? AND s.gym_id IS ? AND l.load_kg < 0 ORDER BY s.started_at DESC, l.position DESC LIMIT 1
+                """, arguments: [exerciseId, gymId])
+        }.map { units.load(fromKg: $0) }
+    }
+
     public func item(for exerciseId: String, group: Int, gym: Gym?) throws -> WorkoutDraft.Item {
         let units = try units()
         let custom = try db.writer.read { db in Dictionary(uniqueKeysWithValues: try CustomExercise.fetchAll(db).map { ($0.id, $0) }) }
@@ -478,7 +513,7 @@ public struct Workouts: Sendable {
                      restS: Self.defaultRestS(measure: i.measure, mechanic: i.ex?.mechanic), group: group,
                      sets: [.init(targetReps: i.measure.isTimed ? nil : .exact(8), targetTimeS: i.measure.isTimed ? 30 : nil)],
                      calibrate: false, lastTime: try lastTime(exerciseId, measure: i.measure, units: units, holds: i.ex?.hold == true ? false : nil),
-                     implement: i.ex.map { LoadResolver(units: units, catalog: catalog).implement(for: $0, gym: gym) },
+                     implement: try i.ex.map { try resolver(units, gym: gym).implement(for: $0, gym: gym) },
                      canHold: i.ex?.hold,
                      lastHold: i.ex?.hold == true ? try lastTime(exerciseId, measure: i.measure, units: units, holds: true) : nil)
     }

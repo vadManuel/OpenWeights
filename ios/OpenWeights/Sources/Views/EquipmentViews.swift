@@ -61,7 +61,8 @@ struct PlateView: View {
         let light = hue == .white || hue == .steel
         RoundedRectangle(cornerRadius: 3 * scale)
             .fill(PlateStyle.color(hue))
-            .overlay { RoundedRectangle(cornerRadius: 3 * scale).strokeBorder(light ? Palette.edge : Color.black.opacity(0.55), lineWidth: 1.5) }
+            // Dark mode: a grey edge, so deep plates (the blue) hold their shape on rubber.
+            .overlay { RoundedRectangle(cornerRadius: 3 * scale).strokeBorder(light ? Palette.edge : scheme == .dark ? Palette.stroke : Color.black.opacity(0.55), lineWidth: 1.5) }
             .frame(width: w * scale, height: 130 * h * scale)
             .overlay {
                 if h >= 0.8 && scale >= 0.6 {
@@ -76,17 +77,19 @@ struct PlateView: View {
     }
 }
 
-/// One end of a barbell: the sleeve with its plates, inside out.
+/// One end of a bar: the shaft (its shape says which bar), the sleeve with its plates, inside
+/// out. A plate-loaded machine draws its horn instead of a shaft.
 struct BarbellView: View {
     let plates: [Double]
     let kg: Bool
     var scale: CGFloat = 1
     var marked: Set<Int> = []
+    /// "barbell", "ez_bar", "trap_bar", "smith_machine" or "horn".
+    var kind = "barbell"
 
     var body: some View {
         HStack(spacing: 2 * scale) {
-            Capsule().fill(Palette.steel).overlay { Capsule().strokeBorder(Palette.edge, lineWidth: 1) }
-                .frame(width: 70 * scale, height: 12 * scale)
+            shaft
             RoundedRectangle(cornerRadius: 2).fill(Palette.steel).overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(Palette.edge, lineWidth: 1) }
                 .frame(width: 8 * scale, height: 28 * scale)
             ForEach(Array(plates.enumerated()), id: \.offset) { i, p in
@@ -96,7 +99,95 @@ struct BarbellView: View {
                 .frame(width: 18 * scale, height: 16 * scale)
         }
         .accessibilityElement()
-        .accessibilityLabel(plates.isEmpty ? "Empty bar" : "Each side: " + plates.map { TrainingMath.number($0) }.joined(separator: ", ") + (kg ? " kilograms" : " pounds"))
+        .accessibilityLabel(plates.isEmpty ? "Nothing loaded" : "Each side: " + plates.map { TrainingMath.number($0) }.joined(separator: ", ") + (kg ? " kilograms" : " pounds"))
+    }
+
+    @ViewBuilder var shaft: some View {
+        switch kind {
+        case "ez_bar":
+            BarShape.ez.stroke(Palette.steel, style: StrokeStyle(lineWidth: 5 * scale, lineCap: .round, lineJoin: .round))
+                .frame(width: 70 * scale, height: 24 * scale)
+        case "trap_bar":
+            BarShape.trap.stroke(Palette.steel, style: StrokeStyle(lineWidth: 5 * scale, lineCap: .round, lineJoin: .round))
+                .frame(width: 70 * scale, height: 44 * scale)
+        case "smith_machine":
+            ZStack(alignment: .leading) {
+                Capsule().fill(Palette.steel).overlay { Capsule().strokeBorder(Palette.edge, lineWidth: 1) }
+                    .frame(width: 70 * scale, height: 12 * scale)
+                // The machine's rail and the hook that locks the bar.
+                RoundedRectangle(cornerRadius: 3).fill(Palette.iron).frame(width: 8 * scale, height: 120 * scale).offset(x: 22 * scale)
+                RoundedRectangle(cornerRadius: 2).fill(Palette.iron).frame(width: 18 * scale, height: 8 * scale).offset(x: 17 * scale, y: -14 * scale)
+            }
+            .frame(width: 70 * scale, height: 120 * scale)
+        case "horn":
+            RoundedRectangle(cornerRadius: 6 * scale).fill(Palette.iron).frame(width: 40 * scale, height: 60 * scale)
+        default:
+            Capsule().fill(Palette.steel).overlay { Capsule().strokeBorder(Palette.edge, lineWidth: 1) }
+                .frame(width: 70 * scale, height: 12 * scale)
+        }
+    }
+}
+
+/// Bar shapes drawn as lines: the EZ bar's bends, the trap bar's hexagon end.
+enum BarShape: Shape {
+    case ez, trap
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let w = r.width, h = r.height
+        switch self {
+        case .ez:
+            p.move(to: CGPoint(x: 0, y: h / 2))
+            for (x, y) in [(0.23, 0.5), (0.34, 0.15), (0.49, 0.85), (0.63, 0.15), (0.74, 0.5), (1.0, 0.5)] {
+                p.addLine(to: CGPoint(x: w * x, y: h * y))
+            }
+        case .trap:
+            p.move(to: CGPoint(x: w, y: h * 0.1))
+            p.addLine(to: CGPoint(x: w * 0.3, y: h * 0.1))
+            p.addLine(to: CGPoint(x: w * 0.08, y: h * 0.5))
+            p.addLine(to: CGPoint(x: w * 0.3, y: h * 0.9))
+            p.addLine(to: CGPoint(x: w, y: h * 0.9))
+            p.move(to: CGPoint(x: w * 0.57, y: h * 0.1))
+            p.addLine(to: CGPoint(x: w * 0.57, y: h * 0.9))
+        }
+        return p
+    }
+}
+
+/// A dip belt with a plate hanging from its chain, for weighted bodyweight sets.
+struct BeltView: View {
+    let weight: Double
+    let kg: Bool
+    var scale: CGFloat = 1
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let hue = PlateStyle.hue(weight, kg: kg)
+        VStack(spacing: 0) {
+            BeltStrap().stroke(Palette.iron, style: StrokeStyle(lineWidth: 10 * scale, lineCap: .round))
+                .frame(width: 180 * scale, height: 46 * scale)
+            Rectangle().fill(Palette.steel).frame(width: 5 * scale, height: 40 * scale)
+            ZStack {
+                Circle().fill(PlateStyle.color(hue)).overlay { Circle().strokeBorder(Palette.edge, lineWidth: 2) }
+                Circle().strokeBorder(Color.black.opacity(0.25), lineWidth: 3).padding(14 * scale)
+                Circle().fill(Palette.ground).overlay { Circle().strokeBorder(Palette.edge, lineWidth: 2) }.frame(width: 24 * scale, height: 24 * scale)
+                Text(TrainingMath.number(weight)).font(.stamped(20 * scale, weight: .black))
+                    .foregroundStyle(PlateStyle.numeral(hue, scheme: scheme)).offset(y: 30 * scale)
+            }
+            .frame(width: 110 * scale, height: 110 * scale)
+            .offset(y: -40 * scale) // the chain runs through the hole
+            .padding(.bottom, -40 * scale)
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Dip belt with \(TrainingMath.number(weight)) \(kg ? "kilograms" : "pounds")")
+    }
+}
+
+struct BeltStrap: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + 5, y: r.minY + 5))
+        p.addQuadCurve(to: CGPoint(x: r.maxX - 5, y: r.minY + 5), control: CGPoint(x: r.midX, y: r.maxY + 20))
+        return p
     }
 }
 
@@ -236,20 +327,38 @@ struct InclineView: View {
 
 /// What a set's load is, physically: the drawing and the words that go with it.
 struct LoadPicture {
-    enum Kind { case barbell([Double]), dumbbells(Double), kettlebell(Double), stack(Double, step: Double), none }
+    enum Kind { case barbell([Double], bar: String), dumbbells(Double, pair: Bool), kettlebell(Double), stack(Double, step: Double),
+                plateLoaded([Double], sled: Double?), belt(Double), none }
     var kind: Kind
     /// "Each side: 45, 45, 25, 2.5", "Pair of 40s", "Pin at 130".
     var words: String?
 
-    init(implement: LoadResolver.Implement?, load: Double?, unit: String) {
+    init(implement: LoadResolver.Implement?, load: Double?, unit: String, barKind: String? = nil, bodyweight: Bool = false,
+         oneDumbbell: Bool = false) {
+        // Bodyweight plus a plate on a belt: draw the belt.
+        if bodyweight {
+            if let load, load > 0 { kind = .belt(load); words = nil } else { kind = .none; words = nil }
+            return
+        }
         guard let imp = implement, let load else { kind = .none; words = nil; return }
         switch imp {
-        case .barbell:
+        case let .barbell(bar, _):
             if let plates = LoadResolver.platesPerSide(load: load, implement: imp) {
-                kind = .barbell(plates)
-                words = plates.isEmpty ? "Empty bar" : "Each side: " + plates.map { TrainingMath.number($0) }.joined(separator: ", ")
+                kind = .barbell(plates, bar: barKind ?? "barbell")
+                // Say which bar is counted when it isn't the main one: trap and EZ bars and
+                // Smith machines weigh differently.
+                let name = ["ez_bar": "EZ bar", "trap_bar": "trap bar", "smith_machine": "Smith bar"][barKind ?? ""]
+                let on = name.map { " (\(TrainingMath.number(bar))\u{00A0}\(unit) \($0))" } ?? ""
+                words = (plates.isEmpty ? "Empty bar" : "Each side: " + plates.map { TrainingMath.number($0) }.joined(separator: ", ")) + on
             } else { kind = .none; words = nil }
-        case .dumbbells: kind = .dumbbells(load); words = "Pair of \(TrainingMath.number(load))s"
+        case let .plateLoaded(sled, _):
+            if let plates = LoadResolver.platesPerSide(load: load, implement: imp) {
+                kind = .plateLoaded(plates, sled: sled)
+                words = plates.isEmpty ? "No plates" : "Each horn: " + plates.map { TrainingMath.number($0) }.joined(separator: ", ")
+            } else { kind = .none; words = nil }
+        case .dumbbells:
+            kind = .dumbbells(load, pair: !oneDumbbell)
+            words = oneDumbbell ? "One \(TrainingMath.number(load))" : "Pair of \(TrainingMath.number(load))s"
         case .kettlebells: kind = .kettlebell(load); words = "\(TrainingMath.number(load)) \(unit) kettlebell"
         case let .stack(step, _): kind = .stack(load, step: step); words = "Pin at \(TrainingMath.number(load))"
         case .free: kind = .none; words = nil
@@ -263,8 +372,10 @@ struct EquipmentThumb: View {
     let kg: Bool
     var body: some View {
         switch picture.kind {
-        case let .barbell(plates): BarbellView(plates: plates, kg: kg, scale: 0.34)
-        case let .dumbbells(w): DumbbellPairView(weight: w, unit: kg ? "kg" : "lb", scale: 0.32)
+        case let .barbell(plates, bar): BarbellView(plates: plates, kg: kg, scale: 0.34, kind: bar == "smith_machine" ? "barbell" : bar)
+        case let .plateLoaded(plates, _): BarbellView(plates: plates, kg: kg, scale: 0.34, kind: "horn")
+        case let .belt(w): BeltView(weight: w, kg: kg, scale: 0.28)
+        case let .dumbbells(w, pair): DumbbellPairView(weight: w, unit: kg ? "kg" : "lb", scale: 0.32, pair: pair)
         case let .kettlebell(w): KettlebellView(label: TrainingMath.number(w) + (kg ? " kg" : " lb"), scale: 0.28)
         case .stack: MiniStackView()
         case .none: EmptyView()
@@ -280,8 +391,10 @@ struct EquipmentHero: View {
     var marked: Set<Int> = []
     var body: some View {
         switch picture.kind {
-        case let .barbell(plates): BarbellView(plates: plates, kg: kg, scale: 1.1, marked: marked).accessibilityHidden(true) // "Each side" is in words below
-        case let .dumbbells(w): DumbbellPairView(weight: w, unit: unit, scale: 1.1)
+        case let .barbell(plates, bar): BarbellView(plates: plates, kg: kg, scale: 1.1, marked: marked, kind: bar).accessibilityHidden(true) // "Each side" is in words below
+        case let .plateLoaded(plates, _): BarbellView(plates: plates, kg: kg, scale: 1.1, kind: "horn").accessibilityHidden(true)
+        case let .belt(w): BeltView(weight: w, kg: kg, scale: 1.1)
+        case let .dumbbells(w, pair): DumbbellPairView(weight: w, unit: unit, scale: 1.1, pair: pair)
         case let .kettlebell(w): KettlebellView(label: "\(TrainingMath.number(w)) \(unit)", scale: 1.1)
         case let .stack(pin, step): WeightStackView(pin: pin, step: step, rows: 9, scale: 0.9).frame(width: 190)
         case .none: EmptyView()

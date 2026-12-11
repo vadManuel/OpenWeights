@@ -171,6 +171,19 @@ public final class AppDatabase: Sendable {
         m.registerMigration("v5: treadmill incline") { db in
             try db.alter(table: "cardio_log") { t in t.add(column: "incline_pct", .double) }
         }
+        m.registerMigration("v6: exercise setup") { db in
+            // Sled weight, pulley notch, attachment and seat note, per gym and exercise.
+            try db.create(table: "exercise_setup") { t in
+                t.column("gym_id", .text).notNull()
+                t.column("exercise_id", .text).notNull()
+                t.column("sled_kg", .double)
+                t.column("pulley", .integer)
+                t.column("attachment", .text)
+                t.column("note", .text)
+                t.column("updated_at", .datetime).notNull()
+                t.primaryKey(["gym_id", "exercise_id"])
+            }
+        }
         return m
     }
 }

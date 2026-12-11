@@ -14,21 +14,35 @@ struct TodayView: View {
     @State private var preview: Startable?
     @State private var startingEmpty = false
 
+    var restDay: Bool {
+        guard let next = model.upNext, let day = next.entry?.date ?? next.session.date else { return false }
+        return day > model.today
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     if let next = model.upNext {
-                        UpNextCard(item: next) { preview = next }
+                        // Planned for a later day: today is for recovering, and here's what's next.
+                        if let day = next.entry?.date ?? next.session.date, day > model.today {
+                            RestDayCard(next: next) { preview = next }
+                        } else {
+                            UpNextCard(item: next) { preview = next }
+                        }
                     } else {
+                        // Not connected yet: connecting comes first, the prompt is no use before.
+                        if model.account?.lastSyncAt == nil { ConnectCard() }
                         EmptyPlanCard()
                     }
                     // Below the session, so Start stays above the fold.
-                    if model.account?.lastSyncAt == nil { ConnectCard() }
+                    if model.upNext != nil, model.account?.lastSyncAt == nil { ConnectCard() }
                     // The rest of the week, programs and new plans live on the Plan tab.
                     WeekStrip()
-                    Button { startingEmpty = true } label: { Label("Empty workout", systemImage: "plus") }
-                        .buttonStyle(SecondaryButtonStyle())
+                    Button { startingEmpty = true } label: {
+                        Label(restDay ? "Train anyway: empty workout" : "Empty workout", systemImage: "plus")
+                    }
+                    .buttonStyle(SecondaryButtonStyle(emphasized: true))
                 }
                 .padding(.horizontal, 20).padding(.bottom, 24)
             }
@@ -112,7 +126,7 @@ struct UpNextCard: View {
     var when: some View {
         HStack(spacing: 8) {
             TapeTag((item.entry?.date ?? item.session.date).map { model.relativeDay($0) == "Today" ? "Today" : "Next" } ?? "Up next")
-            Text(detail).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary).lineLimit(1)
+            Text(detail).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary).lineLimit(2)
         }
     }
 
@@ -154,13 +168,14 @@ struct UpNextCard: View {
 /// "Assistant" over its note: ink, with a glyph, never a colour (blue is a plate).
 struct AssistantNote: View {
     let text: String
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "text.bubble").font(.body.weight(.semibold)).foregroundStyle(Palette.text).padding(.top, 2)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Assistant").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary)
-                Text(text).font(.callout.weight(.medium)).foregroundStyle(Palette.text).lineLimit(3)
+                Text(text).font(.callout.weight(.medium)).foregroundStyle(Palette.text).lineLimit(type.isAccessibilitySize ? 10 : 3)
             }
         }
         .accessibilityElement(children: .combine)
@@ -257,23 +272,89 @@ struct ExerciseLines: View {
     }
 }
 
+/// Nothing planned: ask the assistant, with the words ready to copy.
 struct EmptyPlanCard: View {
     @Environment(AppModel.self) private var model
+    @State private var copied = false
+    static let prompt = "Plan this week's workouts with OpenWeights."
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Image(systemName: "sparkles").font(.title2).foregroundStyle(Palette.accentText)
             if model.incomingPrograms.isEmpty {
-                Text("Nothing planned yet").font(.title3.bold()).foregroundStyle(Palette.text)
-                Text("Ask your assistant: \u{201C}Plan tomorrow's workout with OpenWeights.\u{201D} It shows up here after the next sync.")
-                    .font(.subheadline).foregroundStyle(Palette.secondary)
+                TapeTag("Nothing planned", .ink)
+                Text("Ask your assistant").font(.stamped(titleSize)).foregroundStyle(Palette.text)
+                    .lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+                Text(model.account?.lastSyncAt == nil ? "Connect it above, then ask it to plan your week."
+                     : "It plans your week; new plans arrive when you sync or reopen the app.")
+                    .font(.callout.weight(.medium)).foregroundStyle(Palette.secondary)
+                if model.account?.lastSyncAt != nil { promptBox }
             } else {
-                Text("A new program is waiting").font(.title3.bold()).foregroundStyle(Palette.text)
-                Text("Review it on the Plan tab.").font(.subheadline).foregroundStyle(Palette.secondary)
+                TapeTag("New program")
+                Text("A program is waiting").font(.stamped(titleSize)).foregroundStyle(Palette.text)
+                    .lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+                Text("Your assistant sent a program. Review it on the Plan tab.").font(.callout.weight(.medium)).foregroundStyle(Palette.secondary)
+                Button { model.tab = .plan } label: { Text("Review the program") }
+                    .buttonStyle(PrimaryButtonStyle(height: 56))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card(padding: 20, radius: 28)
+    }
+
+    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 32
+
+    var promptBox: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(Self.prompt).font(.body.weight(.semibold)).foregroundStyle(Palette.text)
+            Button {
+                UIPasteboard.general.string = Self.prompt
+                copied = true
+            } label: { Label(copied ? "Copied" : "Copy prompt", systemImage: copied ? "checkmark" : "doc.on.doc") }
+                .buttonStyle(SecondaryButtonStyle(height: 44, emphasized: true))
+        }
+        .padding(14)
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.stroke, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])) }
+        .padding(.top, 4)
+    }
+}
+
+/// A rest day: today is for recovering; the next session, and what it holds.
+struct RestDayCard: View {
+    @Environment(AppModel.self) private var model
+    let next: Startable
+    let open: () -> Void
+    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 34
+
+    var trainedToday: Bool { model.weekDays.first { $0.isToday }?.state == .done }
+
+    var body: some View {
+        let day = next.entry?.date ?? next.session.date ?? model.today
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                TapeTag(trainedToday ? "Done today" : "Rest day", trainedToday ? .done : .ink)
+                if let e = next.entry, let schedule = model.schedule {
+                    Text("Week \(e.week) of \(schedule.weeks)").font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
+                }
+            }
+            Text(trainedToday ? "Recover" : "Rest").font(.stamped(titleSize)).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
+            Text(trainedToday ? "Today's training is in. Sleep and food do the rest." : "Nothing planned today. Sleep and food do the work.")
+                .font(.callout.weight(.medium)).foregroundStyle(Palette.secondary)
+            Button(action: open) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Next: \(next.session.name), \(model.relativeDay(day) == "Tomorrow" ? "tomorrow" : model.relativeDay(day))").font(.headline).foregroundStyle(Palette.text)
+                    Text(next.session.summary).font(.subheadline).foregroundStyle(Palette.secondary)
+                    ExerciseLines(session: next.session, limit: 3).padding(.top, 6)
+                }
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows the whole session")
+            .padding(.top, 8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

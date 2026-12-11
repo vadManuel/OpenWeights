@@ -10,6 +10,11 @@ import GRDB
 ///   -OpenWeightsDemoPlan YES        put a sample plan (barbell, superset, rowing) in the inbox
 ///   -OpenWeightsDemoPlan cardio     …or a cardio-only one (rowing intervals + an easy run)
 ///   -OpenWeightsDemoPlan superset   …or one that starts with a superset
+///   -OpenWeightsDemoPlan lower      …or one of each kind of equipment (Today's thumbnails)
+///   -OpenWeightsDemoPlan cases      …or every kind of set: superset, weighted and assisted
+///                                   bodyweight, leg press, cable each arm, trap/EZ/Smith bars, hold, intervals
+///   -OpenWeightsDemoPlan tomorrow   …or a session tomorrow (Today on a rest day)
+///   -OpenWeightsTab plan            open on a tab (plan, progress, you)
 ///   -OpenWeightsDemoPlan rounds     …or one with an optional warm-up and cool-down round
 ///   -OpenWeightsDemoPlan hold       …or one with reps-or-hold sets (tibialis raise, wrist curl) and a grip hold
 ///   -OpenWeightsDemoPlan treadmill  …or a 30-minute incline walk and a run by distance
@@ -113,7 +118,43 @@ extension AppModel {
            {"type":"straight","exercises":[{"exercise_id":"kettlebell_swing","name":"Kettlebell Swing","sets":[{"count":3,"reps":15,"intensity":{"load":53}}]}]},
            {"type":"cardio","modality":"walk","indoor":true,"segments":[{"kind":"steady","duration_s":1800,"target":{"zone":2},"incline_pct":12}]}]}]}}
         """#
+        // -OpenWeightsDemoPlan cases: every kind of set (the next design pass).
+        let cases = #"""
+        {"plan_id":"demo-plan","plan":{"based_on_snapshot_id":"demo","rationale":"Every kind of set.",
+         "sessions":[{"ref":"A","name":"Every set","estimated_minutes":90,"blocks":[
+           {"type":"superset","rest_between_s":0,"exercises":[
+             {"exercise_id":"barbell_bench_press","name":"Bench Press","rest_s":120,"sets":[{"count":3,"reps":8,"intensity":{"load":185}}]},
+             {"exercise_id":"chest_supported_row","name":"Chest-Supported Row","rest_s":120,"sets":[{"count":3,"reps":10,"intensity":{"load":60}}]}]},
+           {"type":"straight","exercises":[{"exercise_id":"pull_up","name":"Pull-up","rest_s":120,"sets":[{"count":1,"reps":6,"intensity":{"load":25}}]}]},
+           {"type":"straight","exercises":[{"exercise_id":"assisted_pull_up_machine","name":"Assisted Pull-up","rest_s":90,"sets":[{"count":1,"reps":8,"intensity":{"rpe":8,"assisted":true,"load":40}}]}]},
+           {"type":"straight","exercises":[{"exercise_id":"leg_press","name":"Leg Press","rest_s":120,"sets":[{"count":1,"reps":10,"intensity":{"load":270}}]}]},
+           {"type":"straight","exercises":[{"exercise_id":"seated_cable_row","name":"Single-Arm Cable Row","per_side":true,"rest_s":60,"sets":[{"count":1,"reps":12,"intensity":{"load":35}}]}]},
+           {"type":"straight","exercises":[{"exercise_id":"bulgarian_split_squat","name":"Bulgarian Split Squat","rest_s":60,"sets":[{"count":1,"reps":8,"intensity":{"load":35}}]}]},
+           {"type":"straight","exercises":[{"exercise_id":"trap_bar_deadlift","name":"Trap Bar Deadlift","rest_s":60,"sets":[{"count":1,"reps":5,"intensity":{"load":325}}]}]},
+           {"type":"straight","exercises":[{"exercise_id":"ez_bar_curl","name":"EZ Bar Curl","rest_s":60,"sets":[{"count":1,"reps":10,"intensity":{"load":85}}]}]},
+           {"type":"straight","exercises":[{"exercise_id":"smith_machine_squat","name":"Smith Machine Squat","rest_s":60,"sets":[{"count":1,"reps":8,"intensity":{"load":145}}]}]},
+           {"type":"straight","exercises":[{"exercise_id":"dumbbell_grip_hold","name":"Dumbbell Grip Hold","rest_s":60,"sets":[{"count":1,"time_s":45,"intensity":{"load":50}}]}]},
+           {"type":"cardio","modality":"row","indoor":true,"segments":[
+             {"kind":"warmup","duration_s":300,"target":{"zone":1}},
+             {"kind":"repeat","times":4,"segments":[{"kind":"work","duration_s":60,"target":{"zone":4}},{"kind":"recover","duration_s":90,"target":{"zone":2}}]},
+             {"kind":"cooldown","duration_s":300}]}]}]}}
+        """#
+        // -OpenWeightsDemoPlan tomorrow: the next session is tomorrow (Today on a rest day).
+        let tomorrow = #"""
+        {"plan_id":"demo-plan","plan":{"based_on_snapshot_id":"demo","rationale":"Tomorrow.",
+         "sessions":[{"ref":"A","name":"Upper A","date":"DATE","estimated_minutes":55,"blocks":[
+           {"type":"straight","exercises":[{"exercise_id":"barbell_bench_press","name":"Bench Press","sets":[{"count":4,"reps":5,"intensity":{"load":185}}]},
+             {"exercise_id":"pull_up","name":"Pull-up","sets":[{"count":3,"reps":8,"intensity":{"rpe":8}}]}]}]}]}}
+        """#.replacingOccurrences(of: "DATE", with: calendar.adding(days: 1, to: today))
         let cardioOnly = kind == "cardio"
+        if kind == "cases" || kind == "tomorrow",
+           let payload = try? JSONDecoder().decode(JSONValue.self, from: Data((kind == "cases" ? cases : tomorrow).utf8)) {
+            try? db.writer.write { db in
+                try PlanRecord(id: "demo-plan", kind: "plan", source: "import", receivedAt: .now, status: "inbox", payload: payload).save(db)
+            }
+            reload()
+            return
+        }
         if kind == "superset" || kind == "rounds" || kind == "hold" || kind == "treadmill" || kind == "lower",
            let payload = try? JSONDecoder().decode(JSONValue.self, from: Data(
                (kind == "rounds" ? rounds : kind == "hold" ? hold : kind == "treadmill" ? treadmill : kind == "lower" ? lower : superset).utf8)) {
@@ -162,7 +203,8 @@ extension AppModel {
             try db.setSetting(.profile, profile)
             try db.setSetting(.goals, Goals(primary: "strength"))
             try db.setSetting(.schedule, SchedulePrefs(target_sessions_per_week: 4, session_minutes: 60))
-            let home = Gym(name: "Home garage", items: ["barbell", "squat_rack", "incline_bench", "adjustable_dumbbells", "pull_up_bar", "resistance_bands", "kettlebells"],
+            let home = Gym(name: "Home garage", items: ["barbell", "squat_rack", "incline_bench", "adjustable_dumbbells", "pull_up_bar", "resistance_bands", "kettlebells",
+                                                 "leg_press", "cable_machine", "machines", "trap_bar", "ez_bar", "smith_machine"],
                            weights: AvailableWeights(dumbbells: .range(min: 5, max: 52.5, step: 2.5), barbell: 45, plates: [45, 45, 25, 10, 5, 2.5]))
             let cal = LocalCalendar(timeZone: .current)
             try db.writer.write { db in

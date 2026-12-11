@@ -463,7 +463,7 @@ struct GymsView: View {
                             .swipeActions {
                                 if g.id != model.gymSettings?.default_gym_id {
                                     Button("Archive", role: .destructive) { model.archive(g) }
-                                    Button("Default") { model.makeDefault(g) }.tint(.blue)
+                                    Button("Default") { model.makeDefault(g) }.tint(Palette.accent)
                                 }
                             }
                             .contextMenu {
@@ -634,6 +634,7 @@ struct GymEditor: View {
                         }
                     }
                 }
+                BarWeights(gym: $gym)
             }
             .padding(16)
         }
@@ -641,6 +642,50 @@ struct GymEditor: View {
         .navigationTitle(gym.name)
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear { model.save(gym: gym) }
+    }
+}
+
+/// What each bar at this gym weighs. Loads and "Each side" count the bar, so a light
+/// Smith bar or a heavy trap bar changes what goes on.
+struct BarWeights: View {
+    @Environment(AppModel.self) private var model
+    @Binding var gym: Gym
+
+    var body: some View {
+        let lb = model.units.load == .lb
+        let rows: [(String, String, WritableKeyPath<AvailableWeights, Double?>, Double)] = [
+            ("barbell", "Barbell", \.barbell, lb ? 45 : 20),
+            ("ez_bar", "EZ bar", \.ez_bar, lb ? 25 : 10),
+            ("trap_bar", "Trap bar", \.trap_bar, lb ? 55 : 25),
+            ("smith_machine", "Smith bar", \.smith_bar, gym.weights?.barbell ?? (lb ? 45 : 20)),
+        ].filter { gym.items.contains($0.0) }
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Bars").font(.title3.bold()).foregroundStyle(Palette.text).padding(.horizontal, 4)
+                VStack(spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { n, row in
+                        if n > 0 { Divider().overlay(Palette.hairline).padding(.leading, 16) }
+                        HStack {
+                            Text(row.1).foregroundStyle(Palette.text)
+                            Spacer()
+                            NumberWell(unit: model.units.load.rawValue, value: Binding(
+                                get: { gym.weights?[keyPath: row.2] ?? row.3 },
+                                set: { v in
+                                    var w = gym.weights ?? AvailableWeights()
+                                    w[keyPath: row.2] = v.flatMap { $0 > 0 && $0 != row.3 ? $0 : nil } ?? (row.0 == "barbell" ? v : nil)
+                                    gym.weights = w
+                                }), height: 44)
+                                .frame(width: 130)
+                        }
+                        .padding(.horizontal, 16).frame(minHeight: 56)
+                    }
+                }
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                Text(model.units.load == .kg ? "Smith bars vary: many weigh 7–11 kg, some are counterbalanced. Use what yours counts as."
+                     : "Smith bars vary: many weigh 15–25 lb, some are counterbalanced. Use what yours counts as.")
+                    .font(.footnote).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
+            }
+        }
     }
 }
 

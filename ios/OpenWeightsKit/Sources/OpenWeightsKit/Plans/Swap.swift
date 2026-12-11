@@ -78,7 +78,7 @@ extension Workouts {
     /// user's history with it. Nil when there's no history (start light) or it isn't loaded.
     func suggestedLoad(for ex: Catalog.Exercise, set: WorkoutDraft.PlannedSet, units: Units, gym: Gym?) throws -> Double? {
         guard ex.measure == .loadReps, let reps = set.targetReps, let e1rm = try currentE1rmKg(ex.id) else { return nil }
-        let resolver = LoadResolver(units: units, catalog: catalog)
+        let resolver = try resolver(units, gym: gym)
         let raw = TrainingMath.load(forE1rm: units.load(fromKg: e1rm), reps: reps.low, rpe: set.targetRpe ?? 8)
         return resolver.round(raw, with: resolver.implement(for: ex, gym: gym))
     }
@@ -96,7 +96,7 @@ extension Workouts {
         let units = try units()
         let custom = try db.writer.read { db in Dictionary(uniqueKeysWithValues: try CustomExercise.fetchAll(db).map { ($0.id, $0) }) }
         let info = info(exerciseId, custom: custom)
-        let resolver = LoadResolver(units: units, catalog: catalog)
+        let resolver = try resolver(units, gym: gym)
 
         var item = old
         item.exerciseId = exerciseId
@@ -106,6 +106,8 @@ extension Workouts {
         item.cue = nil
         item.lastTime = try lastTime(exerciseId, measure: info.measure, units: units)
         item.implement = info.ex.map { resolver.implement(for: $0, gym: gym) }
+        item.barKind = info.ex.flatMap { resolver.barKind(for: $0, gym: gym) }
+        item.assisted = nil
         item.perSide = info.ex?.unilateral == true ? true : nil
         item.alternates = ([old.substitutedFor ?? old.exerciseId] + (old.alternates ?? [])).filter { $0 != exerciseId }.nilIfEmpty
         let e1rm = info.measure == .loadReps ? try currentE1rmKg(exerciseId) : nil

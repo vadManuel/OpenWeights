@@ -34,6 +34,8 @@ final class AppModel {
     private(set) var profile = Profile()
     private(set) var goals = Goals()
     private(set) var schedulePrefs = SchedulePrefs()
+    /// Saved machine setups (sled, pulley, attachment, seat) at the running workout's gym.
+    var setups: [String: ExerciseSetup] = [:]
     var today: String { calendar.day(.now) }
     var activeWorkout: WorkoutDraft? { didSet { persistWorkout() } }
     var syncing = false

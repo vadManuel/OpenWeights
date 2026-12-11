@@ -157,6 +157,9 @@ interface AvailableWeights {
   barbell?: number;                   // bar weight: 45 lb / 20 kg
   plates?: number[];                  // one per pair: [45, 35, 25, 10, 5, 2.5]
   machine_step?: number;              // stack increment for machines and cables
+  ez_bar?: number;                    // EZ bar, when not the standard 25 lb / 10 kg
+  trap_bar?: number;                  // trap bar, when not the standard 55 lb / 25 kg
+  smith_bar?: number;                 // Smith bar as counted; defaults to barbell
   machine_max?: number;               // heaviest stack, if it limits anything
 }
 

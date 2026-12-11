@@ -38,10 +38,17 @@ public struct AvailableWeights: Codable, Sendable, Equatable, Hashable {
     public var plates: [Double]?
     public var machine_step: Double?
     public var machine_max: Double?
+    /// Bars other than the main one, when they differ from the standard weights
+    /// (EZ 25 lb / 10 kg, trap 55 lb / 25 kg; a Smith bar is counted like the main bar).
+    public var ez_bar: Double?
+    public var trap_bar: Double?
+    public var smith_bar: Double?
 
     public init(dumbbells: Dumbbells? = nil, kettlebells: [Double]? = nil, barbell: Double? = nil,
-                plates: [Double]? = nil, machine_step: Double? = nil, machine_max: Double? = nil) {
+                plates: [Double]? = nil, machine_step: Double? = nil, machine_max: Double? = nil,
+                ez_bar: Double? = nil, trap_bar: Double? = nil, smith_bar: Double? = nil) {
         self.dumbbells = dumbbells; self.kettlebells = kettlebells; self.barbell = barbell
         self.plates = plates; self.machine_step = machine_step; self.machine_max = machine_max
+        self.ez_bar = ez_bar; self.trap_bar = trap_bar; self.smith_bar = smith_bar
     }
 }

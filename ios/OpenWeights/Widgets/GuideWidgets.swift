@@ -146,7 +146,7 @@ struct ActionButtons: View {
     var body: some View {
         HStack(spacing: 8) {
             switch state.phase {
-            case .set: button("Set done", .setDone, primary: true)
+            case .set: button(state.doneLabel ?? "Set done", .setDone, primary: true)
             case .rest:
                 button("+15 s", .plus15)
                 button("Pause", .pause)
@@ -154,11 +154,8 @@ struct ActionButtons: View {
             case .ready:
                 button("Start now", .startNow, primary: true)
                 button("Pause", .pause)
-            case .hold:
-                button("Stop early", .stopHold)
-                button("Pause", .pause)
-            case .interval:
-                if state.singleInterval != true { button("Next interval", .skipRest) }
+            // Ending a hold or an interval early is never one tap: only in the app.
+            case .hold, .interval:
                 button("Pause", .pause)
             case .paused: button("Resume", .resume, primary: true)
             case .cardio, .done: EmptyView()

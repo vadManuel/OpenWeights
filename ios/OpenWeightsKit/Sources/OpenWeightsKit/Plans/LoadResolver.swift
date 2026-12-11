@@ -18,7 +18,13 @@ public struct LoadResolver: Sendable {
         case kettlebells([Double])
         case stack(step: Double, max: Double?)
         case free(step: Double)
+        /// A plate-loaded machine (leg press): plates go on each horn; the sled counts toward
+        /// the load once its weight is known (saved per machine), and isn't counted until then.
+        case plateLoaded(sled: Double?, platePairs: [Double])
     }
+
+    /// Sled weights for this gym's plate-loaded machines, by exercise id, in the user's units.
+    public var sleds: [String: Double] = [:]
 
     /// Target load in the user's units, before rounding. Nil when it can't be known yet
     /// (no history for an RPE target: the app runs calibration sets instead).
@@ -39,9 +45,18 @@ public struct LoadResolver: Sendable {
         let usable = options.first { $0.allSatisfy(owned.contains) } ?? exercise.equipment
         let w = gym?.weights
         let lb = units.load == .lb
-        if usable.contains(where: { ["barbell", "trap_bar", "ez_bar", "smith_machine"].contains($0) }) {
-            let bar = usable.contains("ez_bar") ? (lb ? 25 : 10) : usable.contains("trap_bar") ? (lb ? 55 : 25) : (w?.barbell ?? (lb ? 45 : 20))
-            let plates = w?.plates ?? (lb ? [45, 45, 45, 45, 25, 10, 5, 5, 2.5] : [20, 20, 20, 20, 10, 5, 2.5, 2.5, 1.25])
+        let plates = w?.plates ?? (lb ? [45, 45, 45, 45, 25, 10, 5, 5, 2.5] : [20, 20, 20, 20, 10, 5, 2.5, 2.5, 1.25])
+        if usable.contains("leg_press") {
+            return .plateLoaded(sled: sleds[exercise.id], platePairs: plates)
+        }
+        if let kind = Self.barKind(usable) {
+            let main = w?.barbell ?? (lb ? 45 : 20)
+            let bar: Double = switch kind {
+            case "ez_bar": w?.ez_bar ?? (lb ? 25 : 10)
+            case "trap_bar": w?.trap_bar ?? (lb ? 55 : 25)
+            case "smith_machine": w?.smith_bar ?? main
+            default: main
+            }
             return .barbell(bar: bar, platePairs: plates)
         }
         if usable.contains(where: { $0 == "dumbbells" || $0 == "adjustable_dumbbells" }) {
@@ -55,6 +70,19 @@ public struct LoadResolver: Sendable {
             return .stack(step: w?.machine_step ?? (lb ? 10 : 5), max: w?.machine_max)
         }
         return .free(step: lb ? 5 : 2.5)
+    }
+
+    /// Which bar an exercise uses at this gym: "barbell", "ez_bar", "trap_bar" or
+    /// "smith_machine"; nil when it isn't a bar exercise.
+    public func barKind(for exercise: Catalog.Exercise, gym: Gym?) -> String? {
+        let owned = catalog.owned(gym?.items ?? [])
+        let options = [exercise.equipment] + exercise.equipment_alternatives
+        let usable = options.first { $0.allSatisfy(owned.contains) } ?? exercise.equipment
+        return usable.contains("leg_press") ? nil : Self.barKind(usable)
+    }
+
+    static func barKind(_ equipment: [String]) -> String? {
+        ["smith_machine", "trap_bar", "ez_bar", "barbell"].first { equipment.contains($0) }
     }
 
     /// Largest makeable load ≤ target (or the lightest available if the target is lighter).
@@ -71,13 +99,22 @@ public struct LoadResolver: Sendable {
             return max.map { Swift.min($0, v) } ?? v
         case .free(let step):
             return Swift.max(0, (target / step).rounded(.down) * step)
+        case let .plateLoaded(sled, pairs):
+            let base = sled ?? 0
+            let perSide = Self.subsetSums(pairs).filter { base + 2 * $0 <= target + 1e-6 }.max() ?? 0
+            return base + 2 * perSide
         }
     }
 
     /// The plates on each side for a barbell load, heaviest first, using the fewest plates
     /// the gym has. Nil when the load can't be made exactly (or isn't a barbell).
     public static func platesPerSide(load: Double, implement: Implement) -> [Double]? {
-        guard case let .barbell(bar, pairs) = implement else { return nil }
+        let bar: Double, pairs: [Double]
+        switch implement {
+        case let .barbell(b, p): bar = b; pairs = p
+        case let .plateLoaded(sled, p): bar = sled ?? 0; pairs = p
+        default: return nil
+        }
         let perSide = ((load - bar) / 2 * 1000).rounded() / 1000
         if abs(perSide) < 0.001 { return [] }
         guard perSide > 0, pairs.count <= 16 else { return nil }

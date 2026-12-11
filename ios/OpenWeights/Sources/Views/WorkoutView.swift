@@ -182,8 +182,11 @@ struct ExerciseCard: View {
                     ExerciseHeader(item: item, index: index, collapse: allDone ? { expanded = false } : nil)
                     VStack(spacing: 6) {
                         ForEach(item.sets.indices, id: \.self) { j in
-                            SetRow(set: model.binding(item: index, set: j), label: "\(j + 1)", measure: item.measure(of: item.sets[j]),
-                                   unit: item.measure == .bodyweight ? "+\(model.units.load.rawValue)" : model.units.load.rawValue,
+                            // Assisted: the help is entered as a positive number and stored negative.
+                            SetRow(set: item.assisted == true ? model.assistedBinding(item: index, set: j) : model.binding(item: index, set: j),
+                                   label: "\(j + 1)", measure: item.measure(of: item.sets[j]),
+                                   unit: item.assisted == true ? "\(model.units.load.rawValue) help"
+                                       : item.measure == .bodyweight ? "+\(model.units.load.rawValue)" : model.units.load.rawValue,
                                    implement: item.implement,
                                    isCurrent: current == .init(item: index, set: j),
                                    canHold: item.canHold == true,
