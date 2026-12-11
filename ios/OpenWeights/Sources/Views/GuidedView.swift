@@ -18,11 +18,11 @@ struct GuidedView: View {
                 stepScroller {
                     switch (g.phase, w.guideStep) {
                     case let (.set, .set(i, j)?): SetStepView(item: i, set: j)
-                    case (.rest, _): RestStepView()
+                    case (.rest, _): ScrollAtLargeText { RestStepView() }
                     case let (.ready, .set(i, j)?), let (.hold, .set(i, j)?): ClockStepView(item: i, set: j)
                     case let (.ready, .cardio(k)?), let (.interval, .cardio(k)?): IntervalStepView(index: k)
                     case let (.cardio, .cardio(k)?): CardioStepView(index: k)
-                    default: GuideDoneView(finish: finish)
+                    default: ScrollAtLargeText { GuideDoneView(finish: finish) }
                     }
                 }
                 .disabled(g.isPaused)
@@ -56,14 +56,10 @@ struct GuidedView: View {
 
     @Environment(\.dynamicTypeSize) private var type
 
-    /// The step fills the screen; at the largest text sizes it scrolls instead of clipping.
-    @ViewBuilder func stepScroller<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        if type.isAccessibilitySize {
-            ScrollView { content().padding(.horizontal, 20).padding(.bottom, 20) }
-                .frame(maxHeight: .infinity, alignment: .top)
-        } else {
-            content().padding(.horizontal, 20).frame(maxHeight: .infinity, alignment: .top)
-        }
+    /// The step fills the screen. At the largest text sizes each step scrolls its content
+    /// and keeps its buttons pinned (StepLayout); rest and the finish screen scroll whole.
+    func stepScroller<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content().padding(.horizontal, 20).frame(maxHeight: .infinity, alignment: .top)
     }
 
     // MARK: Header
@@ -164,7 +160,7 @@ struct SetStepView: View {
                                       barKind: it.barKind, bodyweight: it.measure == .bodyweight && it.assisted != true, oneDumbbell: it.oneDumbbell)
             let sides = it.twoSides(s)
             let firstSideDone = w.guide?.firstSideDone == true
-            VStack(alignment: .leading, spacing: 12) {
+            StepLayout(spacing: 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     TapeTag(w.setLabel(item: item, set: set))
                     Text(it.name).font(.headline).foregroundStyle(Palette.text).lineLimit(2)
@@ -214,7 +210,7 @@ struct SetStepView: View {
                     if it.calibrate { Text("New exercise: start light and work up to the target effort.").foregroundStyle(Palette.secondary) }
                 }
                 .font(.subheadline)
-                Spacer(minLength: 4)
+            } bottom: {
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     let rested: String? = w.guide?.lastLoggedAt.flatMap { since in
                         w.guide?.lastLogged != w.guide?.current
@@ -244,6 +240,52 @@ struct SetStepView: View {
             .task(id: w.gymId ?? "") { model.loadSetups() }
             .sheet(isPresented: $editingSetup) { SetupSheet(item: it) }
         }
+    }
+}
+
+/// A step's layout: content, then its buttons at the bottom. At the largest text sizes the
+/// content scrolls and the buttons stay pinned, so "Set done" is never scrolled away.
+struct StepLayout<Content: View, Bottom: View>: View {
+    var spacing: CGFloat = 12
+    @ViewBuilder let content: Content
+    @ViewBuilder let bottom: Bottom
+    @Environment(\.dynamicTypeSize) private var type
+
+    init(spacing: CGFloat = 12, @ViewBuilder content: () -> Content, @ViewBuilder bottom: () -> Bottom) {
+        self.spacing = spacing
+        self.content = content()
+        self.bottom = bottom()
+    }
+
+    var body: some View {
+        if type.isAccessibilitySize {
+            ScrollView {
+                VStack(alignment: .leading, spacing: spacing) { content }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 12)
+            }
+            .scrollIndicators(.visible)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 10) { bottom }
+                    .padding(.top, 10)
+                    .background(Palette.ground)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: spacing) {
+                content
+                Spacer(minLength: 4)
+                bottom
+            }
+        }
+    }
+}
+
+/// Scrolls only at the largest text sizes, where the step can't fit.
+struct ScrollAtLargeText<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        if type.isAccessibilitySize { ScrollView { content } } else { content }
     }
 }
 
@@ -556,6 +598,7 @@ struct StepFooter: View {
                         right.padding(.horizontal, 8).glassEffect(.regular.interactive(), in: .capsule)
                     }
                 }
+                .lineLimit(1).minimumScaleFactor(0.6)
             } else {
                 HStack(spacing: 0) {
                     previous
@@ -876,6 +919,7 @@ struct RatingView: View {
                         model.guide { w, _ in w.rate(on ? nil : r); return [] }
                     } label: {
                         Text(["None", "1–2", "3+"][r.rawValue]).font(.headline)
+                            .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 6)
                             .frame(maxWidth: .infinity, minHeight: 50)
                             .foregroundStyle(on ? Palette.onAccent : Palette.text)
                             .background(on ? Palette.accent : .clear, in: Capsule())
@@ -958,7 +1002,7 @@ struct ClockStepView: View {
             let total = Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
             let holding = s.load.flatMap { $0 > 0 ? "holding \(TrainingMath.number($0))\u{00A0}\(unit)\(isPair(it) ? "\u{00A0}each" : "")" : nil }
             let switchAt = Duration.seconds((seconds + 1) / 2).formatted(.time(pattern: .minuteSecond))
-            VStack(alignment: .leading, spacing: 12) {
+            StepLayout(spacing: 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     TapeTag((ready ? "Get ready: " : "Hold: ") + w.setLabel(item: item, set: set).lowercasedFirst)
                     Text(it.name).font(.headline).foregroundStyle(Palette.text).lineLimit(2)
@@ -981,6 +1025,7 @@ struct ClockStepView: View {
                         .buttonStyle(CaptionButtonStyle())
                         .frame(maxWidth: .infinity)
                 }
+            } bottom: {
                 if ready {
                     HStack(spacing: 8) {
                         Button("+10 s") { model.guide { w, now in w.extendClock(by: 10, now: now); return [] } }
@@ -1050,7 +1095,8 @@ struct HoldToStop: View {
                     .frame(width: pressing ? geo.size.width : 0)
                     .animation(pressing ? .linear(duration: 0.7) : .easeOut(duration: 0.15), value: pressing)
             }
-            Text("Press and hold to end the set").font(.headline).foregroundStyle(Palette.text).frame(maxWidth: .infinity)
+            Text("Press and hold to end the set").font(.headline).foregroundStyle(Palette.text)
+                .lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 16).frame(maxWidth: .infinity)
         }
         .frame(height: 72)
         .overlay { Capsule().strokeBorder(Palette.text, lineWidth: 2) }
@@ -1117,7 +1163,7 @@ struct CardioStepView: View {
         if let c = model.activeWorkout?.cardio[safe: index] {
             let binding = Binding(get: { model.activeWorkout?.cardio[safe: index] ?? c }, set: { model.activeWorkout?.cardio[index] = $0 })
             let unit = CardioUnits.unit(c.modality, model.units)
-            VStack(alignment: .leading, spacing: 16) {
+            StepLayout(spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     TapeTag("Cardio")
                     Label(CardioSection.label(c.modality), systemImage: CardioSection.symbol(c.modality))
@@ -1136,7 +1182,7 @@ struct CardioStepView: View {
                                    caption: c.inclineVaries == true ? "Avg incline" : "Incline")
                     }
                 }
-                Spacer(minLength: 8)
+            } bottom: {
                 Button { model.guide { w, now in w.completeStep(now: now) } } label: { Label("Done", systemImage: "checkmark").font(.title3.weight(.heavy)) }
                     .buttonStyle(PrimaryButtonStyle(height: 72))
                 StepFooter(options: .cardio)
@@ -1189,7 +1235,7 @@ struct IntervalStepView: View {
             let n = g.interval ?? 0
             let now = list[safe: n]
             let modality = CardioSection.label(c.modality)
-            VStack(alignment: .leading, spacing: 12) {
+            StepLayout(spacing: 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     TapeTag(ready || !many ? eyebrow(w, list: list, ready: ready) : "Interval \(n + 1) of \(list.count)")
                     Text(modality).font(.headline).foregroundStyle(Palette.text)
@@ -1214,7 +1260,7 @@ struct IntervalStepView: View {
                         .font(.headline).foregroundStyle(Palette.text)
                         .padding(.top, 6)
                 }
-                Spacer(minLength: 8)
+            } bottom: {
                 if ready {
                     HStack(spacing: 8) {
                         Button("+10 s") { model.guide { w, now in w.extendClock(by: 10, now: now); return [] } }
