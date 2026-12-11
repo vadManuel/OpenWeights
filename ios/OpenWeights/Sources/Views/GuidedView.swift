@@ -59,7 +59,15 @@ struct GuidedView: View {
     /// The step fills the screen. At the largest text sizes each step scrolls its content
     /// and keeps its buttons pinned (StepLayout).
     func stepScroller<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        content().padding(.horizontal, 20).frame(maxHeight: .infinity, alignment: .top)
+        // Held to the screen's width: anything too wide is cut at the right edge instead of
+        // pushing the whole step sideways off both edges.
+        let built = content()
+        return GeometryReader { geo in
+            built.padding(.horizontal, 20)
+                .frame(width: geo.size.width, alignment: .leading)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .clipped()
+        }
     }
 
     // MARK: Header
@@ -445,6 +453,7 @@ struct SupersetChain: View {
             ViewThatFits(in: .horizontal) {
                 chain(w, letter, names: true)
                 chain(w, letter, names: false)
+                compact(w, letter) // always fits: never widens the screen
             }
         }
     }
@@ -466,6 +475,16 @@ struct SupersetChain: View {
             }
         }
         .fixedSize()
+    }
+
+    /// "A2 now, 1 of 3 done": for supersets too long to draw as a chain.
+    func compact(_ w: WorkoutDraft, _ letter: String) -> some View {
+        let n = (run.firstIndex(of: current) ?? 0) + 1
+        let done = run.filter { w.items[$0].sets[safe: round]?.done == true }.count
+        return Text("\(letter)\(n) now, \(done) of \(run.count) done")
+            .font(.footnote.weight(.bold)).foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.7)
+            .padding(.horizontal, 10).frame(height: 28)
+            .overlay { Capsule().strokeBorder(Palette.accent, lineWidth: 2) }
     }
 }
 
