@@ -1,22 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-/// Home and lock screen widgets (#14): the next workout, this week and the streak, from the
-/// summary the app keeps in the App Group. Tapping opens the app at Today.
-struct HomeWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "OpenWeightsHome", provider: HomeProvider()) { entry in
-            HomeWidgetView(entry: entry)
-                .containerBackground(for: .widget) { homeCard }
-                .widgetURL(URL(string: "openweights://today"))
-        }
-        .configurationDisplayName("Next workout")
-        .description("Your next workout, this week, and your streak.")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular, .accessoryInline])
-    }
-}
-
-
 /// The program as a grid of days (#14): the block at a glance on the Home Screen.
 struct ProgramWidget: Widget {
     var body: some WidgetConfiguration {
@@ -46,23 +30,6 @@ struct HomeProvider: TimelineProvider {
         let now = Date.now
         completion(Timeline(entries: [HomeEntry(date: now, summary: WidgetSummary.load())],
                             policy: .after(WidgetDays().nextMidnight(after: now))))
-    }
-}
-
-struct HomeWidgetView: View {
-    @Environment(\.widgetFamily) private var family
-    let entry: HomeEntry
-
-    var body: some View {
-        let s = HomeState(entry.summary, now: entry.date)
-        switch family {
-        case .systemMedium: MediumHome(s: s)
-        case .accessoryRectangular: RectangularHome(s: s)
-        case .accessoryCircular: CircularHome(s: s)
-        case .accessoryInline:
-            Label(s.inline, systemImage: s.kind == .doneToday ? "checkmark" : "dumbbell.fill")
-        default: SmallHome(s: s)
-        }
     }
 }
 

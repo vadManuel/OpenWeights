@@ -107,3 +107,15 @@ struct WidgetDays {
         calendar.nextDate(after: now, matching: DateComponents(hour: 0, minute: 0, second: 5), matchingPolicy: .nextTime) ?? now.addingTimeInterval(3600)
     }
 }
+
+extension WidgetSummary {
+    /// For the widget gallery.
+    static let sample = WidgetSummary(
+        next: .init(name: "Lower A", day: WidgetDays().day(.now), detail: "Week 2 of 6", minutes: 50, exercises: 6, gym: "Home garage"),
+        inProgress: nil, inProgressSince: nil, lastWorkoutDay: nil, weekStart: WidgetDays().weekStart(.now),
+        week: [.done, .done, .rest, .planned, .rest, .planned, .rest], target: 4, streak: 5, asOf: .now,
+        grid: .init(program: "Strength Block", subtitle: "Week 3 of 8, accumulation", week: 3, weeks: 8,
+                    firstMonday: WidgetDays().day(WidgetDays().calendar.date(byAdding: .day, value: -14, to: WidgetDays().date(WidgetDays().weekStart(.now)) ?? .now) ?? .now),
+                    days: "ddrdrdr" + "drddmdr" + "ddp" + "prpr" + String(repeating: "pprprpr", count: 5),
+                    done: 9, total: 32, missed: 1, next: "Upper B"))
+}
