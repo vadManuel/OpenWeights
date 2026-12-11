@@ -122,7 +122,7 @@ struct GymMenu: View {
             }
             .font(.subheadline.weight(.medium))
             .padding(.horizontal, 14).frame(minHeight: 44)
-            .overlay { Capsule().strokeBorder(Palette.hairline) }
+            .overlay { Capsule().strokeBorder(Palette.stroke) } // 3:1 (#16)
             .contentShape(Capsule())
         }
         .accessibilityLabel("Gym: \(selected?.name ?? "none")")

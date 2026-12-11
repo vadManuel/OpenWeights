@@ -16,6 +16,7 @@ import GRDB
 ///   -OpenWeightsDemoRest YES        start a 75 s rest period in the open workout
 ///   -OpenWeightsGuideSteps N        start guided mode and complete N steps
 ///   -OpenWeightsList YES            show the open workout as the list of all sets
+///   -OpenWeightsNextInterval YES    tap Next interval once after the guide steps (Undo toast)
 extension AppModel {
     func applyDebugLaunchArguments() {
         let defaults = UserDefaults.standard
@@ -50,6 +51,8 @@ extension AppModel {
             activeWorkout = w
             GuideActivity.update(w, units: units) // the Live Activity, for Dynamic Island checks
         }
+        // -OpenWeightsNextInterval YES: tap Next interval once (the Undo toast).
+        if defaults.bool(forKey: "OpenWeightsNextInterval") { nextInterval() }
         if defaults.bool(forKey: "OpenWeightsList"), activeWorkout != nil { showingList = true }
         if defaults.bool(forKey: "OpenWeightsMinimize"), activeWorkout != nil { workoutOpen = false }
         if let url = connectorURL { print("OPENWEIGHTS_CONNECTOR_URL \(url.absoluteString)") }

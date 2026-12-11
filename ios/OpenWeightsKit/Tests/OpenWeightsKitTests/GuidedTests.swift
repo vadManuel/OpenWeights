@@ -211,6 +211,34 @@ extension GuidedTests {
         #expect(w.cardio[0].done)
     }
 
+    /// Undo after Next interval puts the interval back with the time it has left (#17).
+    @Test func nextIntervalCanBeUndone() {
+        var w = WorkoutDraft(planId: nil, name: "Row", gymId: nil, startedAt: t0, intent: nil, items: [], cardio: [rowIntervals()])
+        _ = w.startGuide(now: at(0))
+        _ = w.skipClock(now: at(1)) // get-ready → interval 1 (60 s, ends at 61)
+        let before = w
+        _ = w.skipClock(now: at(20)) // Next interval
+        #expect(w.guide?.interval == 1)
+        let undone = w.restoreInterval(before, now: at(23))
+        #expect(undone)
+        #expect(w.guide?.interval == 0 && w.guide?.endsAt == at(61))
+        // Too late: the interval's time ran out.
+        var late = before
+        _ = late.skipClock(now: at(20))
+        let tooLate = late.restoreInterval(before, now: at(62))
+        #expect(!tooLate)
+        // Next on the last interval moves to the log; undo takes the filled-in minutes back too.
+        var last = WorkoutDraft(planId: nil, name: "Run", gymId: nil, startedAt: t0, intent: nil, items: [],
+                                cardio: [{ var c = WorkoutDraft.CardioItem(modality: "run"); c.segments = [Segment(kind: "steady", duration_s: 600)]; return c }()])
+        _ = last.startGuide(now: at(0)); _ = last.skipClock(now: at(1))
+        let single = last
+        _ = last.skipClock(now: at(30))
+        #expect(last.guide?.phase == .cardio && last.cardio[0].minutes != nil)
+        let back = last.restoreInterval(single, now: at(31))
+        #expect(back)
+        #expect(last.guide?.phase == .interval && last.cardio[0] == single.cardio[0])
+    }
+
     @Test func intervalsFinishOnTheirOwnAndFillTheTime() {
         var c = rowIntervals()
         c.minutes = nil

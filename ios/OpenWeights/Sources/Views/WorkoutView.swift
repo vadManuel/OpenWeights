@@ -23,7 +23,8 @@ struct WorkoutView: View {
                 }
             }
         }
-        .toast(bottom: 110)
+        // On an interval, above End… and Next interval so Undo doesn't cover them (#17).
+        .toast(bottom: model.activeWorkout?.guide?.phase == .interval && !model.showingList ? 160 : 110)
     }
 
     @ViewBuilder func list(_ workout: WorkoutDraft) -> some View {
@@ -59,10 +60,7 @@ struct WorkoutView: View {
                                     Button(CardioSection.label(m)) { model.addCardio(m) }
                                 }
                             } label: {
-                                Label("Cardio", systemImage: "figure.run")
-                                    .font(.body.weight(.semibold)).foregroundStyle(Palette.text)
-                                    .frame(maxWidth: .infinity, minHeight: 50)
-                                    .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.hairline) }
+                                Label("Cardio", systemImage: "figure.run").secondaryCapsule() // like + Exercise (#16)
                             }
                         }
                         .padding(.top, 4)
@@ -402,13 +400,14 @@ struct NumberWell: View {
     /// A small label in the top corner, for a field whose unit alone doesn't say what it is ("Incline").
     var caption: String? = nil
     @State private var text = ""
+    @State private var selection: TextSelection?
     @FocusState private var focused: Bool
 
     var entry: NumberEntry { NumberEntry(decimals: decimals) }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
-            TextField("–", text: $text)
+            TextField("–", text: $text, selection: $selection)
                 .focused($focused)
                 .keyboardType(decimals ? .decimalPad : .numberPad)
                 .onAppear { text = entry.format(value) }
@@ -419,7 +418,14 @@ struct NumberWell: View {
                 }
                 // Changes from elsewhere (a swap, a suggested load) show when not typing.
                 .onChange(of: value) { _, new in if !focused { text = entry.format(new) } }
-                .onChange(of: focused) { _, isFocused in if !isFocused { text = entry.format(value) } }
+                .onChange(of: focused) { _, isFocused in
+                    if isFocused {
+                        // Select it all, so typing replaces a pre-filled value (#18).
+                        Task { @MainActor in if focused, !text.isEmpty { selection = TextSelection(range: text.startIndex..<text.endIndex) } }
+                    } else {
+                        text = entry.format(value)
+                    }
+                }
                 .multilineTextAlignment(.trailing)
                 .font(.title3.weight(.bold)).monospacedDigit()
                 .foregroundStyle(Palette.text)
@@ -459,7 +465,7 @@ struct RPEMenu: View {
                     .foregroundStyle(Palette.text)
             }
             .frame(width: 48, height: height)
-            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.hairline) }
+            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.stroke) } // 3:1 (#16)
             .contentShape(Rectangle())
         }
         .accessibilityLabel("RPE \(rpe.map { TrainingMath.number($0) } ?? "not set")")

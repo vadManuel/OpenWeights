@@ -84,7 +84,7 @@ struct GuidedView: View {
                     HStack(spacing: 4) {
                         ForEach(1...max(total, 1), id: \.self) { k in
                             Capsule()
-                                .fill(k < n || finished ? Palette.volt : k == n ? Color.clear : Palette.well)
+                                .fill(k < n || finished ? Palette.volt : k == n ? Color.clear : Palette.chartMark) // 3:1 (#16)
                                 .overlay { if k == n && !finished { Capsule().strokeBorder(Palette.volt, lineWidth: 2) } }
                                 .frame(height: 6)
                         }
@@ -816,7 +816,7 @@ struct IntervalStepView: View {
                         endMenu(title: "End…", many: true).frame(maxWidth: .infinity)
                         Button {
                             guard !model.guideGuarded else { return }
-                            model.guide { w, now in w.skipClock(now: now) }
+                            model.nextInterval()
                         } label: { Text("Next interval ›") }
                         .buttonStyle(SecondaryButtonStyle(height: 56, emphasized: true))
                     }

@@ -243,6 +243,20 @@ extension WorkoutDraft {
         return expire(at: now)
     }
 
+    /// Undo for Next interval (#17): puts back the interval that was cut short, with the time
+    /// it has left now (the clock kept running), and the block as it was. Only while that
+    /// interval still has time left and the guide hasn't moved on to another block or paused.
+    @discardableResult
+    public mutating func restoreInterval(_ before: WorkoutDraft, now: Date) -> Bool {
+        guard let old = before.guide, old.phase == .interval, let end = old.endsAt, end > now,
+              let g = guide, !g.isPaused, g.current == old.current,
+              case let .cardio(k)? = before.guideStep, cardio.indices.contains(k), before.cardio.indices.contains(k) else { return false }
+        guide = old
+        guide?.cued = nil
+        cardio[k] = before.cardio[k]
+        return true
+    }
+
     /// Stop a running hold now and log what was held.
     public mutating func stopHold(now: Date) -> [GuideEvent] {
         guard guide?.phase == .hold else { return [] }

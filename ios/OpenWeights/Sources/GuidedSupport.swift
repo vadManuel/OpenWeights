@@ -33,6 +33,36 @@ extension AppModel {
 
     func guideTick() { guide(automatic: true) { w, now in w.tick(now: now) } }
 
+    /// Next interval, with Undo for a few seconds: one tap cuts an interval short, so a
+    /// mis-tap mid-sprint can be taken back with the time that interval has left (#17).
+    /// No Undo when there's too little left to be worth it; the toast goes before Undo would.
+    func nextInterval() {
+        guard let before = activeWorkout, let g = before.guide, g.phase == .interval, let n = g.interval,
+              case let .cardio(k)? = before.guideStep, let it = before.cardio[k].intervals?[safe: n] else { return }
+        let left = max(0, (g.endsAt ?? .now).timeIntervalSinceNow)
+        guide { w, now in w.skipClock(now: now) }
+        guard left >= 4 else { return }
+        let text = "\(it.label) skipped"
+        message = text
+        AccessibilityNotification.Announcement(text).post()
+        undo = { [weak self] in
+            guard let self else { return }
+            var restored = false
+            self.guide { w, now in restored = w.restoreInterval(before, now: now); return [] }
+            self.message = nil
+            guard restored, let end = self.activeWorkout?.guide?.endsAt else { return }
+            let secs = Int(end.timeIntervalSinceNow.rounded())
+            CuePlayer.shared.play(.go, say: "Back to \(it.label.lowercased()), \(Self.spoken(seconds: secs)).")
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        }
+        // Gone 3 s before the interval would run out, at most the usual 6 s.
+        let shown = min(6, left - 3)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(shown))
+            if self?.message == text { self?.message = nil }
+        }
+    }
+
 
     /// Ticks the guided clock four times a second for as long as guided mode runs. In the
     /// background it keeps going only while the cue player holds audio open.
