@@ -10,7 +10,7 @@ extension AppModel {
             WidgetSummary.Next(name: s.session.name, day: s.entry?.date ?? s.session.date,
                                detail: s.entry.flatMap { e in schedule.map { "Week \(e.week) of \($0.weeks)" } },
                                minutes: s.session.estimated_minutes, exercises: s.session.lines.count,
-                               gym: gymFor(session: s.session)?.name)
+                               gym: gymFor(session: s.session)?.name, lifts: widgetLifts(s))
         }
         let week = weekDays.map { d -> WidgetSummary.DayState in
             switch d.state { case .done: .done; case .planned: .planned; case .rest: .rest }
@@ -21,6 +21,36 @@ extension AppModel {
                              inProgressSince: activeWorkout?.startedAt, lastWorkoutDay: history.first?.localDate,
                              weekStart: calendar.weekStart(today), week: week, target: target, streak: streak, asOf: .now,
                              grid: widgetGrid(next: upNext?.session.name))
+    }
+
+    /// The first three lifts of a session as the gym will load them (the same draft Today uses).
+    func widgetLifts(_ s: Startable) -> [WidgetSummary.Lift]? {
+        guard let draft = try? workouts.draft(plan: s.plan, session: s.session, gym: gymFor(session: s.session)) else { return nil }
+        let unit = units.load.rawValue, kg = units.load == .kg
+        let lifts = draft.items.filter { $0.phase == nil }.prefix(3).map { it -> WidgetSummary.Lift in
+            let set = it.sets.first { $0.kind == nil || $0.kind == "working" || $0.kind == "top" } ?? it.sets.first
+            let reps = set?.targetReps?.label ?? set?.targetTimeS.map { "\($0)s" }
+            let dose = "\(it.sets.count) × " + (reps ?? "1")
+            let load = set?.suggestedLoad
+            var lift = WidgetSummary.Lift(name: ExerciseName.plain(it.name), dose: dose, load: load.map { TrainingMath.number(abs($0)) },
+                                          reps: reps, unit: unit, kind: "none", kg: kg)
+            switch it.implement {
+            case let .barbell(_, _)? where load != nil:
+                lift.kind = "bar"; lift.plates = LoadResolver.platesPerSide(load: load!, implement: it.implement!)
+            case .plateLoaded? where load != nil:
+                lift.kind = "horn"; lift.plates = LoadResolver.platesPerSide(load: load!, implement: it.implement!)
+            case .dumbbells?: lift.kind = "dumbbells"
+            case .kettlebells?: lift.kind = "kettlebell"
+            case .stack?: lift.kind = "stack"; lift.load = load.map { "pin " + TrainingMath.number($0) }
+            default: break
+            }
+            if it.measure == .bodyweight { lift.kind = "none"; lift.load = load.flatMap { $0 > 0 ? "+" + TrainingMath.number($0) : nil } }
+            return lift
+        }
+        let cardio = draft.cardio.filter { $0.phase == nil }.prefix(max(0, 3 - lifts.count)).map { c in
+            WidgetSummary.Lift(name: CardioSection.label(c.modality), dose: c.plan ?? "", load: nil, reps: nil, unit: unit, kind: "cardio", kg: kg)
+        }
+        return Array(lifts) + cardio
     }
 
     /// The Program widget's grid: the program's calendar weeks (or the last 8 weeks without

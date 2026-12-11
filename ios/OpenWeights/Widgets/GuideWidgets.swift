@@ -8,6 +8,9 @@ struct OpenWeightsWidgets: WidgetBundle {
     var body: some Widget {
         GuideLiveActivity()
         ProgramWidget()
+        NextUpWidget()
+        LockWeekWidget()
+        LockNextWidget()
     }
 }
 

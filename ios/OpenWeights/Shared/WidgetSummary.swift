@@ -16,6 +16,23 @@ struct WidgetSummary: Codable, Equatable {
         var minutes: Int
         var exercises: Int
         var gym: String?
+        /// The first lifts, with what to load: the Next up and Lock Screen widgets.
+        var lifts: [Lift]? = nil
+    }
+
+    struct Lift: Codable, Equatable {
+        var name: String
+        /// "4 × 5"
+        var dose: String
+        /// "280", "40", "pin 130"; nil when there's no load.
+        var load: String?
+        var reps: String?
+        var unit: String
+        /// bar, horn, dumbbells, kettlebell, stack, cardio, none
+        var kind: String
+        /// Plates on each side, for a bar or a horn.
+        var plates: [Double]? = nil
+        var kg: Bool = false
     }
 
     enum DayState: String, Codable { case done, planned, rest }
@@ -111,7 +128,10 @@ struct WidgetDays {
 extension WidgetSummary {
     /// For the widget gallery.
     static let sample = WidgetSummary(
-        next: .init(name: "Lower A", day: WidgetDays().day(.now), detail: "Week 2 of 6", minutes: 50, exercises: 6, gym: "Home garage"),
+        next: .init(name: "Lower A", day: WidgetDays().day(.now), detail: "Week 2 of 6", minutes: 50, exercises: 6, gym: "Home garage",
+                    lifts: [.init(name: "Back squat", dose: "4 × 5", load: "280", reps: "5", unit: "lb", kind: "bar", plates: [45, 45, 25, 2.5]),
+                            .init(name: "Romanian deadlift", dose: "3 × 8", load: "185", reps: "8", unit: "lb", kind: "bar", plates: [45, 25]),
+                            .init(name: "Lat pulldown", dose: "3 × 10", load: "pin 130", reps: "10", unit: "lb", kind: "stack")]),
         inProgress: nil, inProgressSince: nil, lastWorkoutDay: nil, weekStart: WidgetDays().weekStart(.now),
         week: [.done, .done, .rest, .planned, .rest, .planned, .rest], target: 4, streak: 5, asOf: .now,
         grid: .init(program: "Strength Block", subtitle: "Week 3 of 8, accumulation", week: 3, weeks: 8,

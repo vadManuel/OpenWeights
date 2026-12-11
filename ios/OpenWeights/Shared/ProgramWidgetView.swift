@@ -153,6 +153,16 @@ enum WColor {
     static let stroke = dynamic(0x7A8086, 0x737980)
     static let accent = dynamic(0x6E36D9, 0xA68AF5)
     static let done = dynamic(0x1B7A47, 0x4CC082)
+    static let onAccent = dynamic(0xFFFFFF, 0x17191C)
+    static let hairline = dynamic(0xC3C7C2, 0x3A3D42)
+    static let iron = dynamic(0x2E3136, 0xC9CDD2)
+    static let steel = dynamic(0x7A8086, 0x9AA0A6)
+    static let edge = dynamic(0x5A6067, 0x737980)
+    static let red = dynamic(0xC8323A, 0xE5525A)
+    static let blue = dynamic(0x142B70, 0x2B4FB0)
+    static let yellow = dynamic(0xE3B21C, 0xEBC03A)
+    static let green = dynamic(0x4CB97A, 0x7FD9A3)
+    static let white = dynamic(0xFFFFFF, 0xF2F2EE)
 }
 
 extension UIColor {

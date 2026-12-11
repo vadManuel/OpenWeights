@@ -15,6 +15,47 @@ struct ProgramWidget: Widget {
     }
 }
 
+/// Next up (#14): today's session and what you'll load first.
+struct NextUpWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "OpenWeightsNextUp", provider: HomeProvider()) { entry in
+            NextUpWidgetView(summary: entry.summary, date: entry.date)
+                .containerBackground(for: .widget) { WColor.ground }
+                .widgetURL(URL(string: "openweights://today"))
+        }
+        .configurationDisplayName("Next up")
+        .description("Your next workout and what you'll load first.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+/// The Lock Screen pair: the week as a ring, and the next lift.
+struct LockWeekWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "OpenWeightsLockWeek", provider: HomeProvider()) { entry in
+            LockWeekView(summary: entry.summary)
+                .containerBackground(for: .widget) { Color.clear }
+                .widgetURL(URL(string: "openweights://plan"))
+        }
+        .configurationDisplayName("This week")
+        .description("Workouts done of this week's plan.")
+        .supportedFamilies([.accessoryCircular])
+    }
+}
+
+struct LockNextWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "OpenWeightsLockNext", provider: HomeProvider()) { entry in
+            LockNextView(summary: entry.summary, date: entry.date)
+                .containerBackground(for: .widget) { Color.clear }
+                .widgetURL(URL(string: "openweights://today"))
+        }
+        .configurationDisplayName("Next lift")
+        .description("What to load for your next workout's first lift.")
+        .supportedFamilies([.accessoryRectangular])
+    }
+}
+
 struct HomeEntry: TimelineEntry {
     var date: Date
     var summary: WidgetSummary?

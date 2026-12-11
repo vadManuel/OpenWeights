@@ -23,6 +23,11 @@ extension AppModel {
         case "gyms": tab = .you; youPath = [.gyms]
         case "body": tab = .you; youPath = [.body]
         case "you", "settings": tab = .you
+        case "start":
+            // The Next up widget's Start: the running workout if there is one, else the next session.
+            tab = .today
+            if activeWorkout != nil { workoutOpen = true }
+            else if let s = upNext { start(s, gym: gymFor(session: s.session)) }
         default: tab = .today
         }
     }

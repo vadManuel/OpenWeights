@@ -315,9 +315,23 @@ struct WidgetGallery: View {
                 }
                 ptile(ProgramWidgetView(summary: live, date: now, size: .systemMedium), 364)
                 ptile(ProgramWidgetView(summary: .sample, date: now, size: .systemMedium), 364)
+                Text("Next up: live, then the sample").font(.caption.bold()).foregroundStyle(.secondary)
+                HStack(spacing: 14) {
+                    ptile(NextUpWidgetView(summary: live, date: now, size: .systemSmall), 170)
+                    ptile(NextUpWidgetView(summary: .sample, date: now, size: .systemSmall), 170)
+                }
+                ptile(NextUpWidgetView(summary: live, date: now, size: .systemMedium), 364)
+                Text("Lock Screen").font(.caption.bold()).foregroundStyle(.secondary)
+                HStack(spacing: 12) {
+                    LockWeekView(summary: live).frame(width: 72, height: 72)
+                    LockNextView(summary: live, date: now).frame(width: 160, height: 72).padding(.horizontal, 6)
+                        .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 14))
+                }
+                .foregroundStyle(.white).environment(\.colorScheme, .dark)
             }
             .padding(20).padding(.top, 40)
         }
+        .defaultScrollAnchor(DebugFlags.bool("OpenWeightsScrollEnd") ? .bottom : .top)
         .background(LinearGradient(colors: [Color(white: 0.55), Color(white: 0.3)], startPoint: .top, endPoint: .bottom))
     }
 
