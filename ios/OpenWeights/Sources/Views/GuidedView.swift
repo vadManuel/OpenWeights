@@ -261,18 +261,19 @@ struct Steppers: View {
     var body: some View {
         if let it = model.activeWorkout?.items[safe: item], let s = it.sets[safe: set] {
             let binding = model.binding(item: item, set: set)
+            let measure = it.measure(of: s)
             VStack(spacing: 8) {
-                if [.loadReps, .bodyweight, .loadDistance].contains(it.measure) {
+                if measure.hasLoad {
                     row("weight", value: "\(TrainingMath.number(s.load ?? 0)) \(model.units.load.rawValue)") { up in
                         let next = LoadResolver.nextLoad(after: s.load ?? 0, up: up, implement: it.measure == .bodyweight ? .free(step: model.units.load == .kg ? 2.5 : 5) : it.implement)
                         binding.wrappedValue.load = next
                     }
                 }
-                if it.measure == .loadDistance {
+                if measure == .loadDistance {
                     row("distance", value: "\(TrainingMath.number(s.distanceM ?? 0)) m") { up in
                         binding.wrappedValue.distanceM = max(0, (s.distanceM ?? 0) + (up ? 5 : -5))
                     }
-                } else if it.measure != .time {
+                } else if !measure.isTimed {
                     row("reps", value: "\(s.reps ?? 0) reps") { up in binding.wrappedValue.reps = max(0, (s.reps ?? 0) + (up ? 1 : -1)) }
                 }
             }
@@ -371,6 +372,10 @@ struct StepFooter: View {
                 Button { model.guide { w, now in w.skipStep(now: now) } } label: { Label("Skip this set", systemImage: "forward") }
                 if let i = swapIndex {
                     Button { swapping = i } label: { Label("Swap exercise…", systemImage: "arrow.left.arrow.right") }
+                }
+                if let w = model.activeWorkout, case let .set(i, j)? = w.guideStep, w.guide?.phase == .set,
+                   w.items[safe: i]?.canHold == true, w.items[i].sets[safe: j]?.hold != true {
+                    Button { model.setHold(true, item: i, set: j) } label: { Label("Do a hold instead", systemImage: "timer") }
                 }
                 Button { model.showingList = true } label: { Label("All sets", systemImage: "list.bullet") }
             } label: {
@@ -486,8 +491,10 @@ struct RatingView: View {
 
     var body: some View {
         let current = model.activeWorkout?.currentRating
+        let names = (model.activeWorkout?.guide?.rate ?? []).compactMap { id in model.activeWorkout?.items.first { $0.id == id }?.name }
         VStack(alignment: .leading, spacing: 8) {
-            Text("How many more could you have done?").font(.headline).foregroundStyle(Palette.text)
+            Text((names.isEmpty ? "" : ListFormatter.localizedString(byJoining: names) + " done. ") + "How many more could you have done?")
+                .font(.headline).foregroundStyle(Palette.text)
             Text("Optional. Tells your assistant whether to add weight.").font(.footnote).foregroundStyle(Palette.secondary)
             HStack(spacing: 8) {
                 ForEach(RepsLeft.allCases, id: \.self) { r in
@@ -530,7 +537,7 @@ struct ClockStepView: View {
                     Text((ready ? "GET READY · " : "HOLD · ") + w.setLabel(item: item, set: set))
                         .font(.footnote.weight(.bold)).tracking(0.8).foregroundStyle(Palette.voltText)
                     Text(it.name).font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text).lineLimit(2).minimumScaleFactor(0.7)
-                    Text(ready ? "Hold \(Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)))\(it.perSide == true ? " · switch sides halfway" : "")"
+                    Text(ready ? "Hold \(Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)))\(s.load.map { $0 != 0 ? " · \(TrainingMath.number($0)) \(model.units.load.rawValue)" : "" } ?? "")\(it.perSide == true ? " · switch sides halfway" : "")"
                                : (it.cue ?? (it.perSide == true ? "Switch sides halfway" : "Breathe")))
                         .font(.subheadline).foregroundStyle(Palette.secondary)
                 }
@@ -538,6 +545,12 @@ struct ClockStepView: View {
                           tint: ready ? Palette.text : Palette.volt, label: ready ? "STARTS IN" : nil, secondsOnly: ready)
                     .frame(maxWidth: .infinity)
                 Spacer(minLength: 8)
+                if ready, it.canHold == true, s.hold == true {
+                    // Offered only before the hold starts: once it runs, Hold to stop logs the time held.
+                    Button { model.setHold(false, item: item, set: set) } label: { Label("Do reps instead", systemImage: "arrow.left.arrow.right") }
+                        .buttonStyle(CaptionButtonStyle())
+                        .frame(maxWidth: .infinity)
+                }
                 if ready {
                     HStack(spacing: 10) {
                         Button("+10 s") { model.guide { w, now in w.extendClock(by: 10, now: now); return [] } }

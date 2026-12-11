@@ -220,7 +220,11 @@ extension WorkoutDraft {
     func hero(item i: Int, set j: Int) -> (main: String, unit: String?) {
         let s = items[i].sets[j]
         let load = s.load.map { TrainingMath.number($0) }
-        switch items[i].measure {
+        switch items[i].measure(of: s) {
+        case .loadTime:
+            let t = Duration.seconds(s.timeS ?? s.targetTimeS ?? 0).formatted(.time(pattern: .minuteSecond))
+            if let l = s.load, l != 0 { return ("\(t) · \(TrainingMath.number(l))", nil) }
+            return (t, nil)
         case .loadReps: return ("\(load ?? "–") × \(s.reps.map(String.init) ?? "–")", nil)
         case .bodyweight:
             if let l = s.load, l != 0 { return ("\(l > 0 ? "+" : "")\(TrainingMath.number(l)) × \(s.reps.map(String.init) ?? "–")", nil) }
@@ -249,13 +253,13 @@ extension WorkoutDraft {
             var parts: [String] = []
             let grouped = items[i].groupKind != nil
             parts.append(newExercise || grouped ? (grouped ? items[i].name : "Next: \(items[i].name)") : "Set \(j + 1) of \(items[i].sets.count)")
-            switch items[i].measure {
+            switch items[i].measure(of: s) {
             case .loadReps, .loadDistance:
                 if let l = s.load { parts.append("\(TrainingMath.number(l)) \(unit)") }
                 if let r = s.reps { parts.append("\(r) reps") }
             case .bodyweight, .reps:
                 if let r = s.reps { parts.append("\(r) reps") }
-            case .time:
+            case .time, .loadTime:
                 return nil // the get-ready said it
             }
             return parts.joined(separator: ". ") + "."

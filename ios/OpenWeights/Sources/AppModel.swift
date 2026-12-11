@@ -53,8 +53,8 @@ final class AppModel {
     var tab: AppTab = .today
     /// Progress shows its trends or the workout history.
     var progressView: ProgressSegment = .trends
-    /// Pushes Gyms on the You tab (from "Manage gyms…").
-    var showGyms = false
+    /// The screens pushed on the You tab (Manage gyms…, Planning around…).
+    var youPath: [YouRoute] = []
     /// Bumped when Plan is opened, so the tab badge redraws.
     var planSeenTick = 0
     /// Taps on guided controls are ignored until then, after the screen changed by itself.
@@ -87,6 +87,8 @@ final class AppModel {
         programs = Programs(db: db)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         sync = SyncEngine(db: db, builder: SnapshotBuilder(appVersion: version))
+        // Plans received before the app kept their custom exercises: name them now.
+        try? InboxApplier.backfillCustomExercises(db.writer)
         reload()
         activeWorkout = try? db.setting(.activeWorkout, as: WorkoutDraft.self)
         workoutOpen = activeWorkout != nil
@@ -355,7 +357,7 @@ final class AppModel {
         do {
             try db.writer.write { try WorkoutTrash.delete(session.id, by: "user", $0, now: .now) }
             reload()
-            message = "Workout deleted"
+            message = "Deleted \u{201C}\(session.displayName)\u{201D} · in Recently deleted"
             undo = { [weak self] in self?.restoreWorkout(session.id) }
             Task { await syncNow() } // the assistant's copy of the history follows
         } catch {

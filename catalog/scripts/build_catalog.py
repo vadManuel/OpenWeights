@@ -7,6 +7,7 @@ Usage:
 Inputs (all in catalog/):
     vocab.json      shared vocabulary (muscles, equipment, patterns, measures)
     curation.json   renames, aliases, staples, overrides, exclusions for source entries
+    holds.json      exercises that can also be logged as a timed hold (hold: true)
     additions.json  exercises we wrote ourselves (not in the source)
 
 Output:
@@ -380,6 +381,16 @@ def main():
         entry.update(add)
         exercises.append(entry)
 
+    # Exercises that can also be logged as a timed hold, set by set (holds.json, reviewed by hand).
+    holds = json.loads((CATALOG / "holds.json").read_text())["ids"]
+    by_id = {e["id"]: e for e in exercises}
+    for hid in holds:
+        if hid not in by_id:
+            raise SystemExit(f"holds.json references unknown id {hid}")
+        if by_id[hid]["measure"] in ("time", "load_time", "load_distance"):
+            raise SystemExit(f"holds.json: {hid} is already timed or a distance")
+        by_id[hid]["hold"] = True
+
     for e in exercises:
         check_vocab(e, vocab)
         if e["id"] in seen:
@@ -422,6 +433,7 @@ def main():
           f"{len(additions['exercises'])} additions, {len(excluded)} excluded) -> {out_path.relative_to(CATALOG.parent)}")
     print("patterns:", dict(Counter(e["pattern"] for e in exercises).most_common()))
     print("measures:", dict(Counter(e["measure"] for e in exercises).most_common()))
+    print("holds:", sum(1 for e in exercises if e.get("hold")))
 
 
 if __name__ == "__main__":

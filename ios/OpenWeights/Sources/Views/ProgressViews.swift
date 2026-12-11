@@ -59,7 +59,7 @@ struct ProgressTab: View {
                                                    description: Text("Your progress shows up here as you train."))
                                 .padding(.top, 40)
                         } else {
-                            ConsistencyCard(c: data.consistency)
+                            ConsistencyCard(c: data.consistency, target: model.schedulePrefs.target_sessions_per_week)
                             StrengthSection(lifts: data.lifts, range: range)
                             MuscleSection(rows: data.muscles)
                         }
@@ -97,6 +97,8 @@ extension ProgressRange {
 
 struct ConsistencyCard: View {
     let c: ProgressStats.Consistency
+    /// Workouts a week the user aims for: bars that reach it are volt.
+    var target = 0
     private let cal = LocalCalendar(timeZone: .current)
 
     var body: some View {
@@ -112,15 +114,21 @@ struct ConsistencyCard: View {
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
                     Text("\(c.streak) week\(c.streak == 1 ? "" : "s")").font(.title3.weight(.heavy)).monospacedDigit()
-                    Text("streak").font(.footnote).foregroundStyle(Palette.secondary)
+                    Text("in a row").font(.footnote).foregroundStyle(Palette.secondary)
                 }
                 .accessibilityElement(children: .combine)
             }
-            Chart(Array(c.weeks.enumerated()), id: \.element.id) { k, w in
-                BarMark(x: .value("Week", cal.date(w.start) ?? .now, unit: .weekOfYear),
-                        y: .value("Workouts", w.workouts))
-                    .foregroundStyle(k == c.weeks.count - 1 ? Palette.volt : Palette.chartMark)
-                    .cornerRadius(2)
+            Chart {
+                ForEach(c.weeks) { w in
+                    BarMark(x: .value("Week", cal.date(w.start) ?? .now, unit: .weekOfYear),
+                            y: .value("Workouts", w.workouts))
+                        .foregroundStyle(target > 0 && w.workouts >= target ? Palette.volt : Palette.chartMark)
+                        .cornerRadius(2)
+                }
+                if target > 0 {
+                    RuleMark(y: .value("Target", target))
+                        .foregroundStyle(Palette.stroke).lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                }
             }
             .chartYAxis(.hidden)
             .chartXAxis {
@@ -130,6 +138,10 @@ struct ConsistencyCard: View {
             }
             .frame(height: 96)
             .accessibilityChartDescriptor(WeeksDescriptor(weeks: c.weeks))
+            if target > 0 {
+                Text("Last \(c.weeks.count) weeks · target \(target) · volt weeks reached it")
+                    .font(.footnote).foregroundStyle(Palette.secondary)
+            }
         }
         .card(padding: 16)
     }
@@ -159,9 +171,9 @@ struct StrengthSection: View {
             HStack {
                 Eyebrow("Strength · est. 1-rep max")
                 Spacer()
-                if lifts.count > 5 {
+                if !lifts.isEmpty {
                     NavigationLink { AllLiftsView(lifts: lifts) } label: {
-                        Text("All \(lifts.count)").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.voltText)
+                        Text("All lifts ›").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.voltText)
                             .frame(minHeight: 44)
                     }
                 }
@@ -372,6 +384,13 @@ struct LiftDetailView: View {
     }
 
     var name: String { Catalog.shared.exercise(exerciseId)?.name ?? exerciseId }
+
+    /// "Lats · Biceps · 41 workouts"
+    func muscles(_ d: ProgressStats.LiftDetail) -> String {
+        let m = (Catalog.shared.exercise(exerciseId)?.primary_muscles ?? []).prefix(2)
+            .map { $0.replacingOccurrences(of: "_", with: " ").capitalized }
+        return (m + ["\(d.lift.workouts) \(d.lift.workouts == 1 ? "workout" : "workouts")"]).joined(separator: " · ")
+    }
     var unit: String { model.units.load.rawValue }
     func show(_ kg: Double) -> String { TrainingMath.number(model.units.load(fromKg: kg), places: 0) }
     var perHand: Bool { Catalog.shared.exercise(exerciseId)?.equipment.contains { $0 == "dumbbells" || $0 == "kettlebells" } == true }
@@ -384,6 +403,7 @@ struct LiftDetailView: View {
                 Text("\(unit) now").font(.headline).foregroundStyle(Palette.secondary)
             }
             Text(subline(d)).font(.subheadline).foregroundStyle(Palette.secondary)
+            Text(muscles(d)).font(.footnote).foregroundStyle(Palette.tertiary)
         }
         .accessibilityElement(children: .combine)
     }
@@ -459,6 +479,10 @@ struct LiftDetailView: View {
                 tile("Heaviest", "\(show(h.loadKg)) × \(h.reps)", shortDate(h.day))
             }
             if let b = d.bestE1rm { tile("Best est. 1RM", show(b.e1rmKg), shortDate(b.day)) }
+            if let h = d.longestHold {
+                tile("Longest hold", Duration.seconds(h.seconds).formatted(.time(pattern: .minuteSecond)),
+                     (h.loadKg.map { $0 > 0 ? "at \(show($0)) \(unit) · " : "" } ?? "") + shortDate(h.day))
+            }
             tile("Workouts", "\(d.lift.workouts)", range.label.lowercased() == "all" ? "all time" : range.since.replacingOccurrences(of: "in ", with: "last "))
         }
     }

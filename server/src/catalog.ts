@@ -18,6 +18,8 @@ export interface Exercise {
   equipment_alternatives: string[][];
   instructions: string[] | string;
   images?: string[];
+  /** Can also be done as a timed hold, set by set: plan time_s instead of reps. */
+  hold?: boolean;
   custom?: boolean;
 }
 
@@ -154,6 +156,7 @@ export function summarize(ex: Exercise) {
     equipment: ex.equipment,
     ...(ex.equipment_alternatives?.length ? { equipment_alternatives: ex.equipment_alternatives } : {}),
     ...(ex.unilateral ? { unilateral: true } : {}),
+    ...(ex.hold ? { hold: true } : {}),
     ...(ex.staple ? { staple: true } : {}),
     ...(ex.custom ? { custom: true } : {}),
   };

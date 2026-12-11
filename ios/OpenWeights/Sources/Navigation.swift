@@ -20,7 +20,7 @@ extension AppModel {
         case "plan": tab = .plan
         case "progress": tab = .progress; progressView = .trends
         case "history": tab = .progress; progressView = .history
-        case "gyms": tab = .you; showGyms = true
+        case "gyms": tab = .you; youPath = [.gyms]
         case "you", "settings": tab = .you
         default: tab = .today
         }
@@ -43,6 +43,12 @@ extension AppModel {
     /// Opens Gyms on the You tab.
     func manageGyms() {
         tab = .you
-        showGyms = true
+        youPath = [.gyms]
+    }
+
+    /// Opens Injuries and limits on the You tab (from Plan's "Planning around").
+    func openLimits() {
+        tab = .you
+        youPath = [.limits]
     }
 }

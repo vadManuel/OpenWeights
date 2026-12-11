@@ -49,6 +49,14 @@ Where things stand and what's next. Update this as items land.
   around, this week day by day; every open day starts from its preview), Progress (Trends |
   History in the top bar; Recently deleted at the end of History) and You (profile, gyms,
   injuries and limits, settings, your data). Old tab names in launch arguments still land
+- Reps or hold, set by set: 178 catalog exercises (catalog/holds.json, reviewed by hand)
+  can be logged as a timed hold with their load. The current set's caption switches it and
+  can time it; guided mode offers the switch only during get-ready; strength estimates use
+  rep sets only, holds get a longest hold per load. New measure load_time (Dumbbell Grip
+  Hold); also Knee-to-Wall Ankle Rock and Dumbbell Standing March (909 exercises)
+- Parity with the design canvas: You as drill-in screens, gym picker beside Up next's label
+  (Manage gyms…), Plan marks new items and opens Injuries and limits, History search and
+  Open in the hold menu, consistency target and weeks in a row, lock-screen elapsed time
 - The assistant can manage everything: read, edit, delete and restore workouts; profile,
   goals, injuries, notes and body metrics. Climbing is a cardio type
 - Server deletes accounts not synced in 90 days (daily cron, `last_seen_at`)

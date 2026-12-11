@@ -391,6 +391,25 @@ describe("profile, constraints, notes, metrics, programs", () => {
     expect((await callJson(client, "save_workout_plan", plan)).isError).toBe(false);
   });
 
+  it("hold exercises take time_s instead of reps; others don't", async () => {
+    const { client } = await setup();
+    const plan = (exercise_id: string, set: Record<string, unknown>) => ({
+      based_on_snapshot_id: SNAP,
+      rationale: "Shins.",
+      sessions: [{ ref: "A", name: "Shins", date: "2026-12-11", estimated_minutes: 20,
+        blocks: [{ type: "straight", exercises: [{ exercise_id, name: "X", sets: [{ count: 2, intensity: { rpe: 7 }, ...set }] }] }] }],
+    });
+    const hold = await callJson(client, "save_workout_plan", plan("tibialis_raise", { time_s: 30 }));
+    expect(hold.isError, hold.text).toBe(false);
+    const squat = await callJson(client, "save_workout_plan", plan("barbell_back_squat", { time_s: 30 }));
+    expect(squat.isError).toBe(true);
+    expect(squat.text).toMatch(/can't be done as a hold/);
+    const grip = await callJson(client, "save_workout_plan", plan("dumbbell_grip_hold", { reps: 10 }));
+    expect(grip.text).toMatch(/measured in time/);
+    const found = await callJson(client, "search_exercises", { query: "tibialis raise", gym_id: "any", limit: 1 });
+    expect(found.body.results?.[0]?.hold ?? found.body.exercises?.[0]?.hold).toBe(true);
+  });
+
   it("save_note adds and removes notes", async () => {
     const { client, phoneOutbox } = await setup();
     expect((await callJson(client, "save_note", { tags: ["pain"] })).text).toMatch(/text is required/);

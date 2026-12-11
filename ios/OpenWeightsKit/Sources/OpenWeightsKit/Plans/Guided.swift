@@ -417,6 +417,15 @@ extension WorkoutDraft {
         return [.intervalsDone]
     }
 
+    /// Switches a set between reps and a hold. On screen, only before it starts: a set
+    /// (reps) or its get-ready (hold). A running hold ends with Hold to stop instead.
+    public mutating func setHold(_ on: Bool, item i: Int, set j: Int, at t: Date = .now) -> [GuideEvent] {
+        guard items.indices.contains(i), items[i].sets.indices.contains(j), !items[i].sets[j].done else { return [] }
+        items[i].sets[j].setHold(on)
+        guard guideStep == .set(item: i, set: j), let phase = guide?.phase, phase == .ready || phase == .set else { return [] }
+        return enter(.set(item: i, set: j), at: t)
+    }
+
     /// After logging `step`: rest if the plan says so, else straight to the next step.
     mutating func advance(from step: GuideStep, at t: Date) -> [GuideEvent] {
         guard let next = nextPending(after: guideSteps.firstIndex(of: step)) else { return finishGuide(at: t) }
@@ -425,7 +434,8 @@ extension WorkoutDraft {
         let run = displayGroups.first { $0.contains(i) } ?? [i]
         let exerciseDone = run.allSatisfy { k in !items[k].sets.indices.contains { isPending(.set(item: k, set: $0)) } }
         let roundDone = run.count > 1 && run.allSatisfy { k in items[k].sets.count <= j || !isPending(.set(item: k, set: j)) }
-        let rate = exerciseDone && items[i].measure != .time && items[i].phase == nil ? run.map { items[$0].id } : nil
+        // Effort is asked after rep sets only: a hold has no "reps left".
+        let rate = exerciseDone && !items[i].measure(of: items[i].sets[j]).isTimed && items[i].phase == nil ? run.map { items[$0].id } : nil
         guard rest > 0 else {
             guide?.rate = rate
             return goTo(next, at: t, from: step)
@@ -459,7 +469,7 @@ extension WorkoutDraft {
         switch step {
         case let .set(i, j):
             let s = items[i].sets[j]
-            if items[i].measure == .time, (s.targetTimeS ?? s.timeS ?? 0) > 0 {
+            if items[i].measure(of: s).isTimed, (s.targetTimeS ?? s.timeS ?? 0) > 0 {
                 let lead = items[i].phase == nil ? Self.getReadySeconds : Self.roundGetReadySeconds
                 guide?.phase = .ready
                 guide?.endsAt = t.addingTimeInterval(lead)

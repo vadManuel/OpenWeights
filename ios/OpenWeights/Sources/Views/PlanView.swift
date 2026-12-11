@@ -7,6 +7,8 @@ import SwiftUI
 struct PlanView: View {
     @Environment(AppModel.self) private var model
     @State private var preview: Startable?
+    /// When Plan was last opened before this visit: plans received after it are marked New.
+    @State private var seenBefore = Date.distantFuture
 
     var body: some View {
         NavigationStack {
@@ -28,7 +30,7 @@ struct PlanView: View {
                             ProgramCard(program: p, schedule: schedule)
                         }
                         LimitsRow()
-                        WeekList { preview = $0 }
+                        WeekList(newSince: seenBefore) { preview = $0 }
                     }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
@@ -37,7 +39,10 @@ struct PlanView: View {
             .navigationTitle("Plan")
             .refreshable { await model.syncNow() }
             .sheet(item: $preview) { SessionPreview(item: $0) }
-            .onAppear { model.planSeen() }
+            .onAppear {
+                seenBefore = UserDefaults.standard.object(forKey: "plan.seenAt") as? Date ?? .distantPast
+                model.planSeen()
+            }
             .onChange(of: model.inbox.count) { if model.tab == .plan { model.planSeen() } }
         }
     }
@@ -97,7 +102,7 @@ struct LimitsRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Button { model.tab = .you } label: {
+        Button { model.openLimits() } label: {
             HStack(spacing: 10) {
                 Image(systemName: "shield").foregroundStyle(Palette.secondary)
                 (Text("Planning around: ").foregroundStyle(Palette.secondary)
@@ -119,6 +124,7 @@ struct LimitsRow: View {
 /// Monday to Sunday: what's done, what's planned, what's rest. Open days start from here.
 struct WeekList: View {
     @Environment(AppModel.self) private var model
+    var newSince = Date.distantFuture
     let open: (Startable) -> Void
 
     struct Row: Identifiable {
@@ -155,7 +161,7 @@ struct WeekList: View {
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 8)
             Text(r.status).font(.footnote.weight(.semibold))
-                .foregroundStyle(isToday && r.done == nil ? Palette.voltText : Palette.secondary)
+                .foregroundStyle((isToday && r.done == nil) || r.status == "Review" ? Palette.voltText : Palette.secondary)
             if r.startable != nil || r.done != nil {
                 Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
             }
@@ -183,8 +189,9 @@ struct WeekList: View {
                 Row(id: "done-\($0.id)", day: day, name: $0.name ?? "Workout", status: "Done ✓", done: $0)
             }
             for s in open where (s.entry?.date ?? s.session.date) == day {
-                out.append(Row(id: "plan-\(s.id)", day: day, name: s.session.name,
-                               status: day == model.today ? "Today" : day < model.today ? "Missed" : "\(s.session.estimated_minutes) min",
+                let isNew = (s.plan?.receivedAt).map { $0 > newSince } ?? false
+                out.append(Row(id: "plan-\(s.id)", day: day, name: s.session.name + (isNew ? " (new)" : ""),
+                               status: isNew ? "Review" : day == model.today ? "Today" : day < model.today ? "Missed" : "\(s.session.estimated_minutes) min",
                                startable: s))
             }
             return out.isEmpty ? [Row(id: "rest-\(day)", day: day, name: "Rest", status: "")] : out
@@ -221,5 +228,10 @@ struct PlanEmptyCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(padding: 20, radius: 28)
+        Button { model.tab = .today } label: {
+            Text("Or start an empty workout on Today ›").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.voltText)
+                .frame(minHeight: 44)
+        }
+        .padding(.horizontal, 4)
     }
 }

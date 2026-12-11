@@ -66,6 +66,18 @@ public struct InboxApplier: Sendable {
         }
     }
 
+    /// Saves the custom exercises of plans and programs received before the app kept them
+    /// (they showed as "custom:…" ids). Idempotent: existing ids are left alone.
+    public static func backfillCustomExercises(_ writer: any DatabaseWriter, now: Date = .now) throws {
+        try writer.write { db in
+            for plan in try PlanRecord.fetchAll(db) {
+                let key = plan.kind == "program" ? "program" : "plan"
+                let list = plan.payload[key]?["new_exercises"].flatMap { try? $0.decoded([NewExercise].self) } ?? []
+                if !list.isEmpty { try NewExercise.save(list, db, now: now) }
+            }
+        }
+    }
+
     func apply(_ item: InboxItem, source: String, _ db: Database, now: Date) throws {
         switch item.kind {
         case let .plan(id, payload):

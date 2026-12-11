@@ -13,6 +13,10 @@ struct HistoryView: View {
     @State private var stats: [String: SessionStats] = [:]
     @State private var gymNames: [String: String] = [:]
     @State private var total = 0
+    @State private var query = ""
+    @State private var opened: String?
+    /// Exercise names per session, for search.
+    @State private var exerciseNames: [String: String] = [:]
 
     /// Shown inside Progress (its History view), which owns the navigation stack.
     var body: some View {
@@ -30,6 +34,9 @@ struct HistoryView: View {
                             StatTile(value: "\(model.history.filter { $0.localDate.hasPrefix(month) }.count)", label: "This month")
                             StatTile(value: "\(max(total, model.history.count))", label: "All time")
                         }
+                        if !query.isEmpty, months.isEmpty {
+                            ContentUnavailableView.search(text: query)
+                        }
                         ForEach(months, id: \.0) { name, sessions in
                             VStack(alignment: .leading, spacing: 8) {
                                 Eyebrow(name).padding(.horizontal, 4)
@@ -38,6 +45,7 @@ struct HistoryView: View {
                                         NavigationLink { SessionDetail(session: s, gymName: gymNames[s.gymId ?? ""]) } label: { row(s) }
                                             .buttonStyle(.plain)
                                             .contextMenu {
+                                                Button { opened = s.id } label: { Label("Open", systemImage: "chevron.right") }
                                                 Button(role: .destructive) { model.deleteWorkout(s) } label: {
                                                     Label("Delete workout", systemImage: "trash")
                                                 }
@@ -55,11 +63,16 @@ struct HistoryView: View {
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
             .task(id: model.history.first?.id) { load() }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search workouts and exercises")
+            .navigationDestination(item: $opened) { id in
+                if let s = model.history.first(where: { $0.id == id }) { SessionDetail(session: s, gymName: gymNames[s.gymId ?? ""]) }
+            }
     }
 
     var months: [(String, [WorkoutSession])] {
         var out: [(String, [WorkoutSession])] = []
-        for s in model.history {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        for s in model.history where q.isEmpty || s.displayName.lowercased().contains(q) || (exerciseNames[s.id] ?? "").contains(q) {
             let name = model.calendar.date(s.localDate)?.formatted(.dateTime.month(.wide).year()) ?? String(s.localDate.prefix(7))
             if out.last?.0 == name { out[out.count - 1].1.append(s) } else { out.append((name, [s])) }
         }
@@ -113,6 +126,12 @@ struct HistoryView: View {
                 for r in cardio { out[r["id"], default: .init()].distanceM = r["d"] ?? 0 }
             }
             stats = out
+            var names: [String: String] = [:]
+            for r in try Row.fetchAll(db, sql: "SELECT session_id AS id, exercise_id AS ex FROM session_exercise") {
+                let id: String = r["id"], ex: String = r["ex"]
+                names[id, default: ""] += " " + (Catalog.shared.exercise(ex)?.name ?? ex).lowercased()
+            }
+            exerciseNames = names
         }
     }
 }
@@ -323,17 +342,25 @@ struct LimitsSection: View {
                 Text("None. Tell your assistant about an injury or anything to avoid.").foregroundStyle(Palette.secondary)
             }
             ForEach(model.constraints) { c in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(c.description).foregroundStyle(Palette.text)
-                    Text(detail(c)).font(.footnote).foregroundStyle(Palette.secondary)
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Circle().fill(severityColor(c.severity)).frame(width: 10, height: 10)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(c.description).foregroundStyle(Palette.text)
+                        Text(detail(c)).font(.footnote).foregroundStyle(Palette.secondary)
+                    }
                 }
                 .frame(minHeight: 44)
                 .swipeActions { Button("Remove", role: .destructive) { model.removeConstraint(c) } }
                 .accessibilityAction(named: "Remove") { model.removeConstraint(c) }
             }
         } header: { Text("Injuries and limits") } footer: {
-            Text("Your assistant adds these when you tell it about an injury or something to avoid, and plans around them. Swipe to remove one.")
+            Text("Your assistant adds these when you tell it about an injury or something to avoid, and plans around them. Swipe to remove one, or ask your assistant.")
         }
+    }
+
+    func severityColor(_ s: String?) -> Color {
+        switch s { case "severe": Palette.warning; case "moderate": Palette.secondary; default: Palette.voltText }
     }
 
     func detail(_ c: ConstraintRecord) -> String {
@@ -429,7 +456,7 @@ struct GymCard: View {
             }
             Text(model.gymMeta(gym)).font(.subheadline).foregroundStyle(Palette.secondary)
             if !gym.items.isEmpty {
-                let labels = gym.items.compactMap { id in Catalog.shared.vocab.equipment.first { $0.id == id }?.shortLabel }
+                let labels = gym.items.compactMap { id in Catalog.shared.vocab.equipment.first { $0.id == id }.map { chip(id, $0.shortLabel) } }
                 FlowLayout(spacing: 6) {
                     ForEach(labels.prefix(4), id: \.self) { Text($0).chipText() }
                     if labels.count > 4 { Text("+\(labels.count - 4)").chipText() }
@@ -437,6 +464,18 @@ struct GymCard: View {
             }
         }
         .padding(.vertical, 6)
+    }
+
+    /// "Dumbbells to 50 lb", "Kettlebells to 20 kg": the heaviest one, where it matters.
+    func chip(_ id: String, _ label: String) -> String {
+        let unit = model.units.load.rawValue
+        let w = gym.weights
+        let top: Double? = switch id {
+        case "dumbbells", "adjustable_dumbbells": w?.dumbbells?.available.max()
+        case "kettlebells": w?.kettlebells?.max()
+        default: nil
+        }
+        return top.map { "\(label) to \(TrainingMath.number($0)) \(unit)" } ?? label
     }
 }
 
@@ -586,93 +625,172 @@ struct DayChipStyle: ToggleStyle {
 // MARK: Settings
 
 /// The You tab: profile, gyms, limits, then settings and your data.
+/// The You tab: a short list (profile, training, workout, assistant and data, account);
+/// each row opens its own screen.
 struct YouView: View {
     @Environment(AppModel.self) private var model
     @State private var confirmDelete = false
-    @State private var copied = false
+    @AppStorage(CueSettings.sounds) private var sounds = true
+    @AppStorage(CueSettings.voice) private var voice = false
+    @AppStorage(CueSettings.haptics) private var haptics = true
 
     var body: some View {
         @Bindable var model = model
-        NavigationStack {
+        NavigationStack(path: $model.youPath) {
             Form {
                 if DebugFlags.bool("OpenWeightsBackupFirst") { BackupSection() } // simulator screenshots
-                ProfileSection()
-                Section("Training") {
-                    NavigationLink { GymsView() } label: {
-                        LabeledContent { Text(model.gyms.count == 1 ? model.gyms[0].name : "\(model.gyms.count)") } label: {
-                            Label("Gyms", systemImage: "house")
+                Section {
+                    NavigationLink(value: YouRoute.profile) {
+                        HStack(spacing: 14) {
+                            Image(systemName: "person.fill").font(.title2).foregroundStyle(Palette.voltText)
+                                .frame(width: 52, height: 52).background(Palette.well, in: Circle())
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Profile and goals").font(.headline).foregroundStyle(Palette.text)
+                                Text(profileLine).font(.subheadline).foregroundStyle(Palette.secondary)
+                            }
                         }
+                        .padding(.vertical, 4)
                     }
                 }
-                LimitsSection()
-                GuidedSettingsSection()
-                Section("Units") {
-                    Picker("Units", selection: Binding(get: { model.units.load == .kg }, set: { model.setUnits($0 ? .metric : .imperial) })) {
+                Section("Training") {
+                    row(.gyms, "Gyms", "house", model.gyms.count == 1 ? model.gyms[0].name : "\(model.gyms.count)")
+                    row(.limits, "Injuries and limits", "shield", model.constraints.isEmpty ? "None" : "\(model.constraints.count)")
+                }
+                Section("Workout") {
+                    row(.guided, "Guided mode", "speaker.wave.2", cueLine)
+                    Picker(selection: Binding(get: { model.units.load == .kg }, set: { model.setUnits($0 ? .metric : .imperial) })) {
                         Text("kg · km").tag(true)
                         Text("lb · mi").tag(false)
-                    }
-                    .pickerStyle(.segmented)
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    } label: { Label("Units", systemImage: "ruler") }
+                    .pickerStyle(.menu)
+                }
+                Section("Assistant and data") {
+                    row(.assistant, "Assistant connection", "link", model.account?.lastSyncAt == nil ? "Not synced" : "Synced")
+                    row(.deleted, "Recently deleted", "trash", model.trash.isEmpty ? "" : "\(model.trash.count)")
+                    row(.backup, "iCloud backup", "icloud", "")
+                    row(.export, "Export", "square.and.arrow.up", "")
                 }
                 Section {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 10) {
-                            Circle().fill(model.account?.lastSyncAt == nil ? Palette.warning : Palette.voltText).frame(width: 10, height: 10)
-                            Text(syncTitle).font(.headline).foregroundStyle(Palette.text)
-                            Spacer()
-                            if model.syncing { ProgressView() }
-                        }
-                        HStack(spacing: 8) {
-                            if let url = model.connectorURL {
-                                Button {
-                                    UIPasteboard.general.string = url.absoluteString; copied = true
-                                } label: { Label(copied ? "Copied" : "Copy link", systemImage: copied ? "checkmark" : "doc.on.doc") }
-                                    .buttonStyle(SecondaryButtonStyle(height: 44, fill: true))
-                            }
-                            Button { Task { await model.syncNow() } } label: { Label("Sync now", systemImage: "arrow.triangle.2.circlepath") }
-                                .buttonStyle(SecondaryButtonStyle(height: 44, fill: true))
-                                .disabled(model.syncing)
-                        }
-                        Text("Server · \(model.account?.server.host() ?? model.serverURL.host() ?? "")")
-                            .font(.footnote).foregroundStyle(Palette.secondary)
-                    }
-                    .padding(.vertical, 6)
-                } header: { Text("Assistant") } footer: {
-                    Text("Paste the connector link into Claude: Settings → Connectors → Add custom connector. It's private to you.")
-                }
-                Section {
-                    NavigationLink { RecentlyDeletedView() } label: {
-                        LabeledContent { Text(model.trash.isEmpty ? "" : "\(model.trash.count)") } label: {
-                            Label("Recently deleted", systemImage: "trash")
-                        }
-                    }
-                }
-                Section {
-                    Toggle("Body data (weight, sleep, heart rate)", isOn: Binding(get: { model.sharing.body }, set: { model.setSharing(Sharing(body: $0, notes: model.sharing.notes)) }))
-                    Toggle("Notes", isOn: Binding(get: { model.sharing.notes }, set: { model.setSharing(Sharing(body: model.sharing.body, notes: $0)) }))
-                } header: { Text("Shared with your assistant") } footer: {
-                    Text("Workouts, goals, gyms and injuries are always shared: your assistant needs them to plan.")
-                }
-                BackupSection()
-                YourDataSection()
-                Section {
+                    row(.sharing, "Shared with your assistant", "person.2", sharingLine)
                     Button("Delete my data from the server", role: .destructive) { confirmDelete = true }
-                        .frame(maxWidth: .infinity)
-                } footer: {
-                    Text("The server holds an encrypted summary for your assistant and items waiting for this phone. It deletes them after 90 days without a sync. Your full history stays on this phone and in your backup.")
-                }
+                } header: { Text("Account") }
             }
             .tint(Palette.voltText)
             .scrollContentBackground(.hidden)
             .screenBackground()
             .navigationTitle("You")
-            .navigationDestination(isPresented: $model.showGyms) { GymsView() }
+            .navigationDestination(for: YouRoute.self) { YouScreen(route: $0) }
             .refreshable { await model.syncNow() }
             .confirmationDialog("Delete everything the server holds for you?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete server data", role: .destructive) { Task { await model.deleteServerData() } }
             } message: {
                 Text("Your assistant loses access until this phone syncs again. Nothing on this phone or in iCloud is touched.")
             }
+        }
+    }
+
+    func row(_ route: YouRoute, _ title: String, _ icon: String, _ value: String) -> some View {
+        NavigationLink(value: route) {
+            LabeledContent { Text(value) } label: { Label(title, systemImage: icon) }
+        }
+    }
+
+    var profileLine: String {
+        [model.goals.primary.replacingOccurrences(of: "_", with: " ").capitalizedFirst, model.profile.experience,
+         "\(model.schedulePrefs.target_sessions_per_week) days a week"].joined(separator: " · ")
+    }
+
+    var cueLine: String {
+        let on = [sounds ? "Sound" : nil, voice ? "voice" : nil, haptics ? "haptics" : nil].compactMap { $0 }
+        return on.isEmpty ? "Silent" : on.joined(separator: ", ").capitalizedFirst
+    }
+
+    var sharingLine: String {
+        let on = [model.sharing.body ? "Body" : nil, model.sharing.notes ? "notes" : nil].compactMap { $0 }
+        return on.isEmpty ? "Workouts only" : on.joined(separator: ", ").capitalizedFirst
+    }
+}
+
+/// The screens behind You's rows.
+enum YouRoute: Hashable {
+    case profile, gyms, limits, guided, assistant, deleted, backup, export, sharing
+}
+
+struct YouScreen: View {
+    @Environment(AppModel.self) private var model
+    let route: YouRoute
+    @State private var copied = false
+
+    var body: some View {
+        switch route {
+        case .gyms: GymsView()
+        case .deleted: RecentlyDeletedView()
+        default:
+            Form { content }
+                .tint(Palette.voltText)
+                .scrollContentBackground(.hidden)
+                .screenBackground()
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    var title: String {
+        switch route {
+        case .profile: "Profile and goals"
+        case .limits: "Injuries and limits"
+        case .guided: "Guided mode"
+        case .assistant: "Assistant connection"
+        case .backup: "iCloud backup"
+        case .export: "Export"
+        case .sharing: "Shared with your assistant"
+        case .gyms: "Gyms"
+        case .deleted: "Recently deleted"
+        }
+    }
+
+    @ViewBuilder var content: some View {
+        switch route {
+        case .profile: ProfileSection()
+        case .limits: LimitsSection()
+        case .guided: GuidedSettingsSection()
+        case .backup: BackupSection()
+        case .export: YourDataSection()
+        case .sharing:
+            Section {
+                Toggle("Body data (weight, sleep, heart rate)", isOn: Binding(get: { model.sharing.body }, set: { model.setSharing(Sharing(body: $0, notes: model.sharing.notes)) }))
+                Toggle("Notes", isOn: Binding(get: { model.sharing.notes }, set: { model.setSharing(Sharing(body: model.sharing.body, notes: $0)) }))
+            } footer: {
+                Text("Workouts, goals, gyms and injuries are always shared: your assistant needs them to plan.")
+            }
+        case .assistant:
+            Section {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 10) {
+                        Circle().fill(model.account?.lastSyncAt == nil ? Palette.warning : Palette.voltText).frame(width: 10, height: 10)
+                        Text(syncTitle).font(.headline).foregroundStyle(Palette.text)
+                        Spacer()
+                        if model.syncing { ProgressView() }
+                    }
+                    HStack(spacing: 8) {
+                        if let url = model.connectorURL {
+                            Button {
+                                UIPasteboard.general.string = url.absoluteString; copied = true
+                            } label: { Label(copied ? "Copied" : "Copy link", systemImage: copied ? "checkmark" : "doc.on.doc") }
+                                .buttonStyle(SecondaryButtonStyle(height: 44, fill: true))
+                        }
+                        Button { Task { await model.syncNow() } } label: { Label("Sync now", systemImage: "arrow.triangle.2.circlepath") }
+                            .buttonStyle(SecondaryButtonStyle(height: 44, fill: true))
+                            .disabled(model.syncing)
+                    }
+                    Text("Server · \(model.account?.server.host() ?? model.serverURL.host() ?? "")")
+                        .font(.footnote).foregroundStyle(Palette.secondary)
+                }
+                .padding(.vertical, 6)
+            } footer: {
+                Text("Paste the connector link into Claude: Settings → Connectors → Add custom connector. It's private to you. The server holds an encrypted summary for your assistant and deletes it after 90 days without a sync.")
+            }
+        case .gyms, .deleted: EmptyView()
         }
     }
 

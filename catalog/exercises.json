@@ -1,12 +1,12 @@
 {
- "version": 3,
- "vocab_version": 1,
+ "version": 4,
+ "vocab_version": 2,
  "source": {
   "name": "free-exercise-db",
   "commit": "1932bd844ae839ec2d9bcdc95be43f49636ee0d4",
   "license": "Unlicense"
  },
- "count": 906,
+ "count": 909,
  "exercises": [
   {
    "id": "ab_wheel_rollout",
@@ -167,7 +167,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Hyperextensions_Back_Extensions"
-   }
+   },
+   "hold": true
   },
   {
    "id": "band_pull_apart",
@@ -204,7 +205,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Band_Pull_Apart"
-   }
+   },
+   "hold": true
   },
   {
    "id": "band_assisted_pull_up",
@@ -411,7 +413,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Barbell_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "barbell_deadlift",
@@ -536,7 +539,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Barbell_Glute_Bridge"
-   }
+   },
+   "hold": true
   },
   {
    "id": "barbell_hip_thrust",
@@ -574,7 +578,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Barbell_Hip_Thrust"
-   }
+   },
+   "hold": true
   },
   {
    "id": "barbell_incline_bench_press",
@@ -779,7 +784,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Barbell_Shrug"
-   }
+   },
+   "hold": true
   },
   {
    "id": "barbell_upright_row",
@@ -893,7 +899,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Bench_Dips"
-   }
+   },
+   "hold": true
   },
   {
    "aliases": [],
@@ -925,7 +932,8 @@
     "Brace your core and extend one arm forward and the opposite leg back until both are in line with your torso.",
     "Pause for a second without letting your hips rotate or your back arch.",
     "Return to the start and repeat on the other side. Reps are per side."
-   ]
+   ],
+   "hold": true
   },
   {
    "id": "bodyweight_squat",
@@ -961,7 +969,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Bodyweight_Squat"
-   }
+   },
+   "hold": true
   },
   {
    "id": "bodyweight_walking_lunge",
@@ -1127,7 +1136,8 @@
     "Lower straight down until your front thigh is about parallel to the floor, keeping your torso upright and front knee tracking over your toes.",
     "Drive through the front foot to stand back up.",
     "Finish all reps on one side, then switch legs."
-   ]
+   ],
+   "hold": true
   },
   {
    "id": "burpee",
@@ -1278,7 +1288,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "One-Legged_Cable_Kickback"
-   }
+   },
+   "hold": true
   },
   {
    "id": "cable_rope_hammer_curl",
@@ -1314,7 +1325,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Cable_Hammer_Curls_-_Rope_Attachment"
-   }
+   },
+   "hold": true
   },
   {
    "id": "cable_wood_chop",
@@ -1400,7 +1412,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Dips_-_Chest_Version"
-   }
+   },
+   "hold": true
   },
   {
    "id": "chest_supported_row",
@@ -1484,7 +1497,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Chin-Up"
-   }
+   },
+   "hold": true
   },
   {
    "id": "close_grip_bench_press",
@@ -1603,7 +1617,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Concentration_Curls"
-   }
+   },
+   "hold": true
   },
   {
    "aliases": [
@@ -1672,7 +1687,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Crunches"
-   }
+   },
+   "hold": true
   },
   {
    "id": "dead_bug",
@@ -1707,7 +1723,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Dead_Bug"
-   }
+   },
+   "hold": true
   },
   {
    "aliases": [
@@ -1863,7 +1880,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Dumbbell_Bicep_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "dumbbell_fly",
@@ -1936,7 +1954,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Front_Dumbbell_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "dumbbell_lateral_raise",
@@ -1973,7 +1992,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Side_Lateral_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "dumbbell_lunge",
@@ -2170,7 +2190,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Dumbbell_Shrug"
-   }
+   },
+   "hold": true
   },
   {
    "id": "dumbbell_split_squat",
@@ -2209,7 +2230,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Split_Squat_with_Dumbbells"
-   }
+   },
+   "hold": true
   },
   {
    "id": "dumbbell_step_up",
@@ -2324,7 +2346,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "EZ-Bar_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "ez_bar_skull_crusher",
@@ -2400,7 +2423,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Face_Pull"
-   }
+   },
+   "hold": true
   },
   {
    "id": "farmers_walk",
@@ -2488,7 +2512,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Push-Ups_With_Feet_Elevated"
-   }
+   },
+   "hold": true
   },
   {
    "aliases": [
@@ -2522,7 +2547,8 @@
     "Brace your core and drive through your heels to lift your hips until your body forms a line from knees to shoulders.",
     "Squeeze your glutes hard at the top for a second.",
     "Lower your hips back to the floor under control."
-   ]
+   ],
+   "hold": true
   },
   {
    "id": "glute_ham_raise",
@@ -2718,7 +2744,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Hammer_Curls"
-   }
+   },
+   "hold": true
   },
   {
    "id": "hang_clean",
@@ -2793,7 +2820,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Hanging_Leg_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "hip_abduction_machine",
@@ -2832,7 +2860,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Thigh_Abductor"
-   }
+   },
+   "hold": true
   },
   {
    "id": "hip_adduction_machine",
@@ -2872,7 +2901,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Thigh_Adductor"
-   }
+   },
+   "hold": true
   },
   {
    "aliases": [
@@ -2939,7 +2969,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Incline_Dumbbell_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "incline_dumbbell_fly",
@@ -3055,7 +3086,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Incline_Push-Up"
-   }
+   },
+   "hold": true
   },
   {
    "id": "inverted_row",
@@ -3183,7 +3215,8 @@
     "Walk your hands forward until your body forms a straight line from knees to head.",
     "Lower your chest toward the floor, elbows at about 45 degrees from your body.",
     "Push back up to full arm extension, keeping your hips in line."
-   ]
+   ],
+   "hold": true
   },
   {
    "aliases": [
@@ -3300,7 +3333,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Leg_Extensions"
-   }
+   },
+   "hold": true
   },
   {
    "id": "leg_press",
@@ -3934,7 +3968,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Preacher_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "pull_up",
@@ -3978,7 +4013,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Pullups"
-   }
+   },
+   "hold": true
   },
   {
    "id": "push_press",
@@ -4049,7 +4085,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Pushups"
-   }
+   },
+   "hold": true
   },
   {
    "id": "rack_pull",
@@ -4128,7 +4165,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Reverse_Flyes"
-   }
+   },
+   "hold": true
   },
   {
    "id": "reverse_pec_deck",
@@ -4164,7 +4202,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Reverse_Machine_Flyes"
-   }
+   },
+   "hold": true
   },
   {
    "id": "rope_triceps_pushdown",
@@ -4354,7 +4393,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Seated_Calf_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "seated_dumbbell_shoulder_press",
@@ -4493,7 +4533,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Single_Leg_Glute_Bridge"
-   }
+   },
+   "hold": true
   },
   {
    "aliases": [
@@ -4527,7 +4568,8 @@
     "Stand side-on to the machine and take the handle in the far hand, cable crossing in front of your body.",
     "With a slight bend in the elbow, raise your arm out to the side until it is about shoulder height.",
     "Lower slowly, keeping tension on the cable. Finish all reps, then switch sides."
-   ]
+   ],
+   "hold": true
   },
   {
    "id": "single_leg_romanian_deadlift",
@@ -4647,7 +4689,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Standing_Calf_Raises"
-   }
+   },
+   "hold": true
   },
   {
    "id": "stiff_legged_barbell_deadlift",
@@ -4886,7 +4929,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Dips_-_Triceps_Version"
-   }
+   },
+   "hold": true
   },
   {
    "id": "triceps_pushdown",
@@ -5034,7 +5078,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Weighted_Pull_Ups"
-   }
+   },
+   "hold": true
   },
   {
    "id": "3_4_sit_up",
@@ -6076,7 +6121,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Back_Flyes_-_With_Bands"
-   }
+   },
+   "hold": true
   },
   {
    "id": "backward_drag",
@@ -6328,7 +6374,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Band_Hip_Adductions"
-   }
+   },
+   "hold": true
   },
   {
    "id": "band_skull_crusher",
@@ -6470,7 +6517,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Barbell_Curls_Lying_Against_An_Incline"
-   }
+   },
+   "hold": true
   },
   {
    "id": "barbell_full_squat",
@@ -6741,7 +6789,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Barbell_Seated_Calf_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "barbell_shoulder_press",
@@ -6818,7 +6867,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Barbell_Shrug_Behind_The_Back"
-   }
+   },
+   "hold": true
   },
   {
    "id": "barbell_side_bend",
@@ -7317,7 +7367,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Bent_Over_Dumbbell_Rear_Delt_Raise_With_Head_On_Bench"
-   }
+   },
+   "hold": true
   },
   {
    "id": "bent_over_low_pulley_side_lateral",
@@ -7356,7 +7407,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Bent_Over_Low-Pulley_Side_Lateral"
-   }
+   },
+   "hold": true
   },
   {
    "id": "bent_over_one_arm_long_bar_row",
@@ -7874,7 +7926,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Bodyweight_Mid_Row"
-   }
+   },
+   "hold": true
   },
   {
    "id": "bosu_ball_cable_crunch_with_side_bends",
@@ -8434,7 +8487,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Cable_Hip_Adduction"
-   }
+   },
+   "hold": true
   },
   {
    "id": "cable_incline_pushdown",
@@ -8541,7 +8595,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Cable_Internal_Rotation"
-   }
+   },
+   "hold": true
   },
   {
    "id": "cable_iron_cross",
@@ -8576,7 +8631,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Cable_Iron_Cross"
-   }
+   },
+   "hold": true
   },
   {
    "id": "cable_judo_flip",
@@ -8722,7 +8778,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Cable_Preacher_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "cable_rear_delt_fly",
@@ -8756,7 +8813,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Cable_Rear_Delt_Fly"
-   }
+   },
+   "hold": true
   },
   {
    "id": "cable_reverse_crunch",
@@ -8945,7 +9003,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Cable_Seated_Lateral_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "cable_shoulder_press",
@@ -9017,7 +9076,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Cable_Shrugs"
-   }
+   },
+   "hold": true
   },
   {
    "id": "cable_wrist_curl",
@@ -9053,7 +9113,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Cable_Wrist_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "calf_press",
@@ -9087,7 +9148,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Calf_Press"
-   }
+   },
+   "hold": true
   },
   {
    "id": "calf_press_on_the_leg_press_machine",
@@ -9122,7 +9184,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Calf_Press_On_The_Leg_Press_Machine"
-   }
+   },
+   "hold": true
   },
   {
    "id": "calf_raise_on_a_dumbbell",
@@ -9157,7 +9220,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Calf_Raise_On_A_Dumbbell"
-   }
+   },
+   "hold": true
   },
   {
    "id": "calf_raises_with_bands",
@@ -9192,7 +9256,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Calf_Raises_-_With_Bands"
-   }
+   },
+   "hold": true
   },
   {
    "id": "calf_stretch_elbows_against_wall",
@@ -9288,7 +9353,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Calf-Machine_Shoulder_Shrug"
-   }
+   },
+   "hold": true
   },
   {
    "id": "calves_smr",
@@ -10073,7 +10139,8 @@
     "Lie on your side with your hips and knees bent and your feet together.",
     "Keeping your feet touching and your hips stacked, lift the top knee as far as you can.",
     "Lower it slowly. Finish all reps, then switch sides. Loop a band above the knees to make it harder."
-   ]
+   ],
+   "hold": true
   },
   {
    "id": "clean",
@@ -10476,7 +10543,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Close-Grip_EZ_Bar_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "close_grip_ez_bar_curl_with_band",
@@ -10513,7 +10581,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Close-Grip_EZ-Bar_Curl_with_Band"
-   }
+   },
+   "hold": true
   },
   {
    "id": "close_grip_ez_bar_press",
@@ -10624,7 +10693,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Close-Grip_Standing_Barbell_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "cocoons",
@@ -10731,7 +10801,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Cross_Body_Hammer_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "cross_over_with_bands",
@@ -11433,7 +11504,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Decline_Push-Up"
-   }
+   },
+   "hold": true
   },
   {
    "id": "decline_reverse_crunch",
@@ -11689,7 +11761,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Donkey_Calf_Raises"
-   }
+   },
+   "hold": true
   },
   {
    "id": "double_kettlebell_alternating_hang_clean",
@@ -12029,7 +12102,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Drag_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "drop_push",
@@ -12288,6 +12362,50 @@
   },
   {
    "aliases": [
+    "dumbbell static hold",
+    "farmer's hold",
+    "static farmer hold",
+    "grip hold"
+   ],
+   "staple": false,
+   "equipment_alternatives": [
+    [
+     "kettlebells"
+    ],
+    [
+     "barbell"
+    ]
+   ],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "dumbbell_grip_hold",
+   "name": "Dumbbell Grip Hold",
+   "category": "strength",
+   "pattern": "grip",
+   "measure": "load_time",
+   "mechanic": "isolation",
+   "level": "beginner",
+   "unilateral": false,
+   "primary_muscles": [
+    "forearms"
+   ],
+   "secondary_muscles": [
+    "traps",
+    "upper_back"
+   ],
+   "equipment": [
+    "dumbbells"
+   ],
+   "instructions": [
+    "Pick up a heavy dumbbell in each hand and stand tall, arms straight at your sides.",
+    "Squeeze the handles hard, shoulders down and back, and hold still for the time.",
+    "Set them down under control before your grip opens."
+   ]
+  },
+  {
+   "aliases": [
     "dumbbell hip thrust",
     "db hip thrust"
    ],
@@ -12323,7 +12441,8 @@
     "Sit on the floor with your upper back against a bench and a dumbbell across your hips, held at both ends.",
     "Drive through your heels to lift your hips until your body is straight from shoulders to knees; squeeze your glutes at the top.",
     "Lower your hips until they almost touch the floor, then repeat."
-   ]
+   ],
+   "hold": true
   },
   {
    "id": "dumbbell_incline_shoulder_raise",
@@ -12398,7 +12517,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Dumbbell_Lying_One-Arm_Rear_Lateral_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "dumbbell_lying_pronation",
@@ -12469,7 +12589,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Dumbbell_Lying_Rear_Lateral_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "dumbbell_lying_supination",
@@ -12655,7 +12776,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Dumbbell_Prone_Incline_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "dumbbell_raise",
@@ -12691,7 +12813,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Dumbbell_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "aliases": [
@@ -12764,7 +12887,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Dumbbell_Scaption"
-   }
+   },
+   "hold": true
   },
   {
    "id": "dumbbell_seated_box_jump",
@@ -12838,7 +12962,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Dumbbell_Seated_One-Leg_Calf_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "dumbbell_side_bend",
@@ -12955,6 +13080,48 @@
     "name": "free-exercise-db",
     "id": "Dumbbell_Squat_To_A_Bench"
    }
+  },
+  {
+   "aliases": [
+    "standing march",
+    "weighted march",
+    "dumbbell march"
+   ],
+   "staple": false,
+   "equipment_alternatives": [
+    [
+     "kettlebells"
+    ]
+   ],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "dumbbell_standing_march",
+   "name": "Dumbbell Standing March",
+   "category": "strength",
+   "pattern": "other",
+   "measure": "load_reps",
+   "mechanic": "compound",
+   "level": "beginner",
+   "unilateral": true,
+   "primary_muscles": [
+    "glutes",
+    "quads"
+   ],
+   "secondary_muscles": [
+    "abs",
+    "obliques",
+    "calves"
+   ],
+   "equipment": [
+    "dumbbells"
+   ],
+   "instructions": [
+    "Stand tall with a dumbbell in each hand at your sides.",
+    "Drive one knee up to hip height without leaning back, then lower it under control.",
+    "Alternate legs; each knee lift counts as one rep. Keep your torso still."
+   ]
   },
   {
    "aliases": [
@@ -13405,7 +13572,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "External_Rotation"
-   }
+   },
+   "hold": true
   },
   {
    "id": "external_rotation_with_band",
@@ -13440,7 +13608,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "External_Rotation_with_Band"
-   }
+   },
+   "hold": true
   },
   {
    "id": "external_rotation_with_cable",
@@ -13474,7 +13643,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "External_Rotation_with_Cable"
-   }
+   },
+   "hold": true
   },
   {
    "id": "fast_skipping",
@@ -13652,7 +13822,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Flat_Bench_Lying_Leg_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "flexor_incline_dumbbell_curls",
@@ -13689,7 +13860,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Flexor_Incline_Dumbbell_Curls"
-   }
+   },
+   "hold": true
   },
   {
    "id": "floor_glute_ham_raise",
@@ -14122,7 +14294,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Front_Cable_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "front_cone_hops_or_hurdle_hops",
@@ -14197,7 +14370,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Front_Incline_Dumbbell_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "front_leg_raises",
@@ -14261,7 +14435,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Front_Plate_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "front_raise_and_pullover",
@@ -14409,7 +14584,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Front_Two-Dumbbell_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "full_range_of_motion_lat_pulldown",
@@ -14518,7 +14694,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Glute_Kickback"
-   }
+   },
+   "hold": true
   },
   {
    "id": "good_morning_off_pins",
@@ -15027,7 +15204,8 @@
     "Hang from a pull-up bar with your arms straight.",
     "Without swinging, bring your knees up toward your chest, curling your pelvis up at the top.",
     "Lower your legs slowly."
-   ]
+   ],
+   "hold": true
   },
   {
    "id": "hanging_pike",
@@ -15173,7 +15351,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "High_Cable_Curls"
-   }
+   },
+   "hold": true
   },
   {
    "id": "hip_circles_prone",
@@ -15457,7 +15636,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Hyperextensions_With_No_Hyperextension_Bench"
-   }
+   },
+   "hold": true
   },
   {
    "id": "iliotibial_tract_smr",
@@ -15793,7 +15973,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Incline_Hammer_Curls"
-   }
+   },
+   "hold": true
   },
   {
    "id": "incline_inner_biceps_curl",
@@ -15829,7 +16010,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Incline_Inner_Biceps_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "incline_push_up_close_grip",
@@ -15865,7 +16047,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Incline_Push-Up_Close-Grip"
-   }
+   },
+   "hold": true
   },
   {
    "id": "incline_push_up_depth_jump",
@@ -15939,7 +16122,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Incline_Push-Up_Medium"
-   }
+   },
+   "hold": true
   },
   {
    "id": "incline_push_up_reverse_grip",
@@ -16013,7 +16197,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Incline_Push-Up_Wide"
-   }
+   },
+   "hold": true
   },
   {
    "id": "intermediate_groin_stretch",
@@ -16108,7 +16293,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Internal_Rotation_with_Band"
-   }
+   },
+   "hold": true
   },
   {
    "id": "inverted_row_with_straps",
@@ -16145,7 +16331,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Inverted_Row_with_Straps"
-   }
+   },
+   "hold": true
   },
   {
    "id": "iron_cross",
@@ -16181,7 +16368,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Iron_Cross"
-   }
+   },
+   "hold": true
   },
   {
    "id": "iron_crosses_stretch",
@@ -17462,6 +17650,38 @@
    }
   },
   {
+   "aliases": [
+    "ankle rocks",
+    "knee to wall",
+    "ankle dorsiflexion rock",
+    "ankle rock"
+   ],
+   "staple": false,
+   "equipment_alternatives": [],
+   "images": [],
+   "source": {
+    "name": "openweights"
+   },
+   "id": "knee_to_wall_ankle_rock",
+   "name": "Knee-to-Wall Ankle Rock",
+   "category": "mobility",
+   "pattern": "mobility",
+   "measure": "reps",
+   "mechanic": null,
+   "level": "beginner",
+   "unilateral": true,
+   "primary_muscles": [
+    "calves"
+   ],
+   "secondary_muscles": [],
+   "equipment": [],
+   "instructions": [
+    "Stand facing a wall with one foot flat a few inches from it, the other foot back.",
+    "Push the front knee toward the wall without lifting the heel, then ease back.",
+    "Move the foot back a little as it gets easy. Finish the reps, then switch sides."
+   ]
+  },
+  {
    "id": "knee_hip_raise_on_parallel_bars",
    "name": "Knee/Hip Raise On Parallel Bars",
    "aliases": [],
@@ -17494,7 +17714,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Knee_Hip_Raise_On_Parallel_Bars"
-   }
+   },
+   "hold": true
   },
   {
    "id": "kneeling_arm_drill",
@@ -18115,7 +18336,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Lateral_Raise_-_With_Bands"
-   }
+   },
+   "hold": true
   },
   {
    "id": "latissimus_dorsi_smr",
@@ -18567,7 +18789,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Leverage_Shrug"
-   }
+   },
+   "hold": true
   },
   {
    "id": "linear_3_part_start_technique",
@@ -19103,7 +19326,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Lying_Cable_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "lying_cambered_barbell_row",
@@ -19178,7 +19402,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Lying_Close-Grip_Bar_Curl_On_High_Pulley"
-   }
+   },
+   "hold": true
   },
   {
    "id": "lying_close_grip_barbell_triceps_extension_behind_the_head",
@@ -19351,7 +19576,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Lying_Face_Down_Plate_Neck_Resistance"
-   }
+   },
+   "hold": true
   },
   {
    "id": "lying_face_up_plate_neck_resistance",
@@ -19385,7 +19611,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Lying_Face_Up_Plate_Neck_Resistance"
-   }
+   },
+   "hold": true
   },
   {
    "id": "lying_glute",
@@ -19487,7 +19714,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Lying_High_Bench_Barbell_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "lying_machine_squat",
@@ -19562,7 +19790,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Lying_One-Arm_Lateral_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "lying_prone_quadriceps",
@@ -19629,7 +19858,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Lying_Rear_Delt_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "lying_supine_dumbbell_curl",
@@ -19664,7 +19894,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Lying_Supine_Dumbbell_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "lying_t_bar_row",
@@ -19772,7 +20003,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Machine_Bicep_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "machine_preacher_curls",
@@ -19807,7 +20039,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Machine_Preacher_Curls"
-   }
+   },
+   "hold": true
   },
   {
    "id": "machine_triceps_extension",
@@ -19987,7 +20220,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Middle_Back_Shrug"
-   }
+   },
+   "hold": true
   },
   {
    "id": "middle_back_stretch",
@@ -20059,7 +20293,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Mixed_Grip_Chin"
-   }
+   },
+   "hold": true
   },
   {
    "id": "monster_walk",
@@ -20716,7 +20951,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "One_Arm_Dumbbell_Preacher_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "one_arm_floor_press",
@@ -21126,7 +21362,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "One-Arm_Incline_Lateral_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "one_arm_kettlebell_clean",
@@ -21766,7 +22003,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "One-Arm_Side_Laterals"
-   }
+   },
+   "hold": true
   },
   {
    "id": "open_palm_kettlebell_clean",
@@ -21876,7 +22114,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Overhead_Cable_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "overhead_lat",
@@ -22136,7 +22375,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Palms-Down_Dumbbell_Wrist_Curl_Over_A_Bench"
-   }
+   },
+   "hold": true
   },
   {
    "id": "palms_down_wrist_curl_over_a_bench",
@@ -22174,7 +22414,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Palms-Down_Wrist_Curl_Over_A_Bench"
-   }
+   },
+   "hold": true
   },
   {
    "id": "palms_up_barbell_wrist_curl_over_a_bench",
@@ -22212,7 +22453,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Palms-Up_Barbell_Wrist_Curl_Over_A_Bench"
-   }
+   },
+   "hold": true
   },
   {
    "id": "palms_up_dumbbell_wrist_curl_over_a_bench",
@@ -22250,7 +22492,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench"
-   }
+   },
+   "hold": true
   },
   {
    "id": "parallel_bar_dip",
@@ -22287,7 +22530,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Parallel_Bar_Dip"
-   }
+   },
+   "hold": true
   },
   {
    "id": "pelvic_tilt_into_bridge",
@@ -23052,7 +23296,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Preacher_Hammer_Dumbbell_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "press_sit_up",
@@ -23305,7 +23550,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Push-Up_Wide"
-   }
+   },
+   "hold": true
   },
   {
    "id": "push_ups_close_triceps_position",
@@ -23340,7 +23586,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Push-Ups_-_Close_Triceps_Position"
-   }
+   },
+   "hold": true
   },
   {
    "id": "push_ups_with_feet_on_an_exercise_ball",
@@ -23941,7 +24188,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Reverse_Barbell_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "reverse_barbell_preacher_curls",
@@ -23979,7 +24227,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Reverse_Barbell_Preacher_Curls"
-   }
+   },
+   "hold": true
   },
   {
    "id": "reverse_cable_curl",
@@ -24015,7 +24264,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Reverse_Cable_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "reverse_crunch",
@@ -24085,7 +24335,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Reverse_Flyes_With_External_Rotation"
-   }
+   },
+   "hold": true
   },
   {
    "id": "reverse_grip_bent_over_rows",
@@ -24234,7 +24485,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Reverse_Plate_Curls"
-   }
+   },
+   "hold": true
   },
   {
    "id": "reverse_triceps_bench_press",
@@ -24424,7 +24676,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Ring_Dips"
-   }
+   },
+   "hold": true
   },
   {
    "id": "rocket_jump",
@@ -24865,7 +25118,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Scapular_Pull-Up"
-   }
+   },
+   "hold": true
   },
   {
    "id": "scissor_kick",
@@ -25078,7 +25332,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Seated_Bent-Over_Rear_Delt_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "seated_bent_over_two_arm_dumbbell_triceps_extension",
@@ -25255,7 +25510,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Seated_Close-Grip_Concentration_Barbell_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "seated_dumbbell_curl",
@@ -25290,7 +25546,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Seated_Dumbbell_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "seated_dumbbell_inner_biceps_curl",
@@ -25326,7 +25583,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Seated_Dumbbell_Inner_Biceps_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "seated_dumbbell_palms_down_wrist_curl",
@@ -25363,7 +25621,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Seated_Dumbbell_Palms-Down_Wrist_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "seated_dumbbell_palms_up_wrist_curl",
@@ -25400,7 +25659,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Seated_Dumbbell_Palms-Up_Wrist_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "seated_flat_bench_leg_pull_in",
@@ -25669,7 +25929,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Seated_Head_Harness_Neck_Resistance"
-   }
+   },
+   "hold": true
   },
   {
    "id": "seated_leg_tucks",
@@ -25777,7 +26038,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Seated_One-Arm_Dumbbell_Palms-Down_Wrist_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "seated_one_arm_dumbbell_palms_up_wrist_curl",
@@ -25813,7 +26075,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Seated_One-Arm_Dumbbell_Palms-Up_Wrist_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "seated_overhead_stretch",
@@ -25880,7 +26143,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Seated_Palm-Up_Barbell_Wrist_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "seated_palms_down_barbell_wrist_curl",
@@ -25915,7 +26179,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Seated_Palms-Down_Barbell_Wrist_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "seated_side_lateral_raise",
@@ -25949,7 +26214,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Seated_Side_Lateral_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "seated_triceps_press",
@@ -26022,7 +26288,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Seated_Two-Arm_Palms-Up_Low-Pulley_Wrist_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "see_saw_press_alternating_side_press",
@@ -26696,7 +26963,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Single_Dumbbell_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "single_leg_butt_kick",
@@ -27089,7 +27357,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Single-Leg_Leg_Extension"
-   }
+   },
+   "hold": true
   },
   {
    "aliases": [
@@ -27120,7 +27389,8 @@
     "Stand on one foot, on a step if you have one so your heel can drop below it, holding something for balance.",
     "Rise as high as you can onto the ball of your foot.",
     "Lower slowly. Finish all reps, then switch legs. Hold a dumbbell to add load."
-   ]
+   ],
+   "hold": true
   },
   {
    "id": "single_leg_stride_jump",
@@ -27553,7 +27823,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Smith_Machine_Behind_the_Back_Shrug"
-   }
+   },
+   "hold": true
   },
   {
    "id": "smith_machine_bench_press",
@@ -27666,7 +27937,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Smith_Machine_Calf_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "smith_machine_close_grip_bench_press",
@@ -28045,7 +28317,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Smith_Machine_Reverse_Calf_Raises"
-   }
+   },
+   "hold": true
   },
   {
    "id": "smith_machine_squat",
@@ -28672,7 +28945,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Spider_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "spinal_stretch",
@@ -29190,7 +29464,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Standing_Barbell_Calf_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "standing_barbell_press_behind_neck",
@@ -29335,7 +29610,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Standing_Biceps_Cable_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "standing_biceps_stretch",
@@ -29520,7 +29796,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Standing_Concentration_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "aliases": [
@@ -29586,7 +29863,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Standing_Dumbbell_Calf_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "standing_dumbbell_press",
@@ -29658,7 +29936,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Standing_Dumbbell_Reverse_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "standing_dumbbell_straight_arm_front_delt_raise_above_head",
@@ -29693,7 +29972,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Standing_Dumbbell_Straight-Arm_Front_Delt_Raise_Above_Head"
-   }
+   },
+   "hold": true
   },
   {
    "id": "standing_dumbbell_upright_row",
@@ -29796,7 +30076,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Standing_Front_Barbell_Raise_Over_Head"
-   }
+   },
+   "hold": true
   },
   {
    "id": "standing_gastrocnemius_calf_stretch",
@@ -29961,7 +30242,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Standing_Inner-Biceps_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "standing_lateral_stretch",
@@ -30102,7 +30384,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Standing_Low-Pulley_Deltoid_Raise"
-   }
+   },
+   "hold": true
   },
   {
    "id": "standing_low_pulley_one_arm_triceps_extension",
@@ -30212,7 +30495,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Standing_One-Arm_Cable_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "standing_one_arm_dumbbell_curl_over_incline_bench",
@@ -30249,7 +30533,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Standing_One-Arm_Dumbbell_Curl_Over_Incline_Bench"
-   }
+   },
+   "hold": true
   },
   {
    "id": "standing_one_arm_dumbbell_triceps_extension",
@@ -30438,7 +30723,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Standing_Palms-Up_Barbell_Behind_The_Back_Wrist_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "standing_pelvic_tilt",
@@ -30889,7 +31175,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Straight_Raises_on_Incline_Bench"
-   }
+   },
+   "hold": true
   },
   {
    "id": "straight_arm_dumbbell_pullover",
@@ -31389,7 +31676,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Suspended_Row"
-   }
+   },
+   "hold": true
   },
   {
    "id": "suspended_split_squat",
@@ -31567,7 +31855,8 @@
     "Lean your back against a wall with your heels about a foot in front of you.",
     "Keeping your legs straight, lift your toes and the balls of your feet toward your shins.",
     "Lower them slowly without letting them slap down."
-   ]
+   ],
+   "hold": true
   },
   {
    "id": "tire_flip",
@@ -31876,7 +32165,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Two-Arm_Dumbbell_Preacher_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "two_arm_kettlebell_clean",
@@ -32306,7 +32596,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "V-Bar_Pullup"
-   }
+   },
+   "hold": true
   },
   {
    "id": "vertical_swing",
@@ -32378,7 +32669,8 @@
     "Hold one dumbbell vertically, cupping the top plate with both palms facing up.",
     "Keeping your elbows at your sides, curl the dumbbell up to your shoulders.",
     "Lower it slowly."
-   ]
+   ],
+   "hold": true
   },
   {
    "id": "weighted_ball_hyperextension",
@@ -32416,7 +32708,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Weighted_Ball_Hyperextension"
-   }
+   },
+   "hold": true
   },
   {
    "id": "weighted_ball_side_bend",
@@ -32493,7 +32786,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Weighted_Bench_Dip"
-   }
+   },
+   "hold": true
   },
   {
    "id": "weighted_crunches",
@@ -32677,7 +32971,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Weighted_Squat"
-   }
+   },
+   "hold": true
   },
   {
    "id": "wide_stance_barbell_squat",
@@ -32987,7 +33282,8 @@
    "source": {
     "name": "free-exercise-db",
     "id": "Wide-Grip_Standing_Barbell_Curl"
-   }
+   },
+   "hold": true
   },
   {
    "id": "wind_sprints",

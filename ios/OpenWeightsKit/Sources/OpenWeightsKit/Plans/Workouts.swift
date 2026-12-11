@@ -24,12 +24,23 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         /// Holds a round already done as the exercise this one replaced in a superset, so
         /// rounds still line up. Always skipped; never shown, logged or counted.
         public var standIn: Bool?
+        /// Done as a timed hold instead of reps (exercises the catalog marks `hold`). The
+        /// other mode's value is kept, so switching back restores it.
+        public var hold: Bool?
 
         public init(kind: String? = nil, targetReps: Reps? = nil, targetTimeS: Int? = nil, targetDistanceM: Double? = nil,
                     targetRpe: Double? = nil, suggestedLoad: Double? = nil) {
             self.kind = kind; self.targetReps = targetReps; self.targetTimeS = targetTimeS
             self.targetDistanceM = targetDistanceM; self.targetRpe = targetRpe; self.suggestedLoad = suggestedLoad
             load = suggestedLoad; reps = targetReps?.low; timeS = targetTimeS; distanceM = targetDistanceM
+        }
+
+        /// Switches between reps and a hold. Never converts one into the other: the set takes
+        /// that mode's target (the plan's, else `fallback`), and keeps the old value for later.
+        public mutating func setHold(_ on: Bool, fallbackSeconds: Int = 30, fallbackReps: Int = 10) {
+            hold = on ? true : nil
+            if on, timeS == nil { timeS = targetTimeS ?? fallbackSeconds }
+            if !on, reps == nil { reps = targetReps?.low ?? fallbackReps }
         }
     }
 
@@ -62,6 +73,16 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         public var phase: String? = nil
         /// The plan's alternates for this exercise, offered first when swapping.
         public var alternates: [String]? = nil
+        /// Sets can switch between reps and a timed hold (catalog `hold`).
+        public var canHold: Bool? = nil
+        /// The most recent hold sets of this exercise, "Dec 7 · 10x45s, 10x45s" (holdable exercises).
+        public var lastHold: String? = nil
+
+        /// How one set is measured: a hold set of a rep exercise is measured in seconds.
+        public func measure(of set: PlannedSet) -> Measure { set.hold == true ? measure.asHold : measure }
+
+        /// "Last" for the mode this set is in.
+        public func last(for set: PlannedSet) -> String? { set.hold == true ? lastHold : lastTime }
     }
 
     /// A cardio block: planned from a session's segments, or added during the workout.
@@ -259,20 +280,27 @@ public struct Workouts: Sendable {
     }
 
     /// The most recent session's working sets for an exercise, e.g. "Dec 7 · 275x5@8, 275x5@8".
-    public func lastTime(_ exerciseId: String, measure: Measure, units: Units) throws -> String? {
+    /// `holds`: only hold sets (true) or only rep sets (false), from the latest session that had them.
+    public func lastTime(_ exerciseId: String, measure: Measure, units: Units, holds: Bool? = nil) throws -> String? {
         try db.writer.read { db in
-            guard let row = try Row.fetchOne(db, sql: """
+            let isHold = { (s: SetLog) in !measure.isTimed && s.reps == nil && s.timeS != nil }
+            var found: (day: String, sets: [SetLog])?
+            for row in try Row.fetchAll(db, sql: """
                 SELECT e.id AS id, s.local_date AS day FROM session_exercise e JOIN session s ON s.id = e.session_id
-                WHERE e.exercise_id = ? ORDER BY s.started_at DESC LIMIT 1
-                """, arguments: [exerciseId]) else { return nil }
-            let sets = try SetLog.filter(Column("session_exercise_id") == (row["id"] as String) && Column("is_warmup") == false)
-                .order(Column("position")).fetchAll(db)
-            guard !sets.isEmpty else { return nil }
+                WHERE e.exercise_id = ? ORDER BY s.started_at DESC LIMIT 20
+                """, arguments: [exerciseId]) {
+                let all = try SetLog.filter(Column("session_exercise_id") == (row["id"] as String) && Column("is_warmup") == false)
+                    .order(Column("position")).fetchAll(db)
+                let sets = holds.map { h in all.filter { isHold($0) == h } } ?? all
+                if !sets.isEmpty { found = (row["day"], sets); break }
+                if holds == nil { break }
+            }
+            guard let (day, sets) = found else { return nil }
             let text = sets.map {
                 TrainingMath.setString(measure: measure, load: $0.loadKg.map { units.load(fromKg: $0) }, reps: $0.reps,
                                        timeS: $0.timeS, distanceM: $0.distanceM, rpe: $0.rpe)
             }.joined(separator: ", ")
-            return "\(Self.shortDate(row["day"], timeZone: timeZone)) · \(text)"
+            return "\(Self.shortDate(day, timeZone: timeZone)) · \(text)"
         }
     }
 
@@ -292,6 +320,7 @@ public struct Workouts: Sendable {
         case .loadReps: return mechanic == "isolation" ? 90 : 150
         case .bodyweight, .loadDistance: return 120
         case .reps, .time: return 60
+        case .loadTime: return 90
         }
     }
 
@@ -353,8 +382,11 @@ public struct Workouts: Sendable {
                     let load = target.map { t in implement.map { resolver.round(t, with: $0) } ?? TrainingMath.roundedLoad(t) }
                     if group.kind == "top", topSet == nil { topSet = load }
                     for _ in 0..<group.count {
-                        sets.append(.init(kind: group.kind, targetReps: group.reps, targetTimeS: group.time_s,
-                                          targetDistanceM: group.distance_m, targetRpe: group.intensity.rpe, suggestedLoad: load))
+                        var set = WorkoutDraft.PlannedSet(kind: group.kind, targetReps: group.reps, targetTimeS: group.time_s,
+                                                          targetDistanceM: group.distance_m, targetRpe: group.intensity.rpe, suggestedLoad: load)
+                        // Seconds planned for a rep exercise: a hold.
+                        if !i.measure.isTimed, group.time_s != nil, group.reps == nil { set.hold = true }
+                        sets.append(set)
                     }
                 }
                 let needsHistory = i.measure == .loadReps && e1rm == nil && p.sets.contains { $0.intensity.rpe != nil && $0.intensity.load == nil }
@@ -372,9 +404,11 @@ public struct Workouts: Sendable {
                                    restBetweenS: grouped ? (block.rest_between_s ?? 0) : nil,
                                    roundRestS: grouped ? roundRest : nil,
                                    sets: sets, calibrate: needsHistory,
-                                   lastTime: try lastTime(chosen, measure: i.measure, units: units), implement: implement,
+                                   lastTime: try lastTime(chosen, measure: i.measure, units: units, holds: i.ex?.hold == true ? false : nil), implement: implement,
                                    perSide: (p.per_side ?? i.ex?.unilateral) == true ? true : nil, phase: phase,
-                                   alternates: ([p.exercise_id] + (p.alternates ?? [])).filter { $0 != chosen }.nilIfEmpty))
+                                   alternates: ([p.exercise_id] + (p.alternates ?? [])).filter { $0 != chosen }.nilIfEmpty,
+                                   canHold: i.ex?.hold,
+                                   lastHold: i.ex?.hold == true ? try lastTime(chosen, measure: i.measure, units: units, holds: true) : nil))
             }
         }
         return WorkoutDraft(planId: plan?.id, name: session.name, gymId: gym?.id, startedAt: now, intent: session.intent,
@@ -391,9 +425,11 @@ public struct Workouts: Sendable {
         let i = info(exerciseId, custom: custom)
         return .init(exerciseId: exerciseId, name: i.name, measure: i.measure,
                      restS: Self.defaultRestS(measure: i.measure, mechanic: i.ex?.mechanic), group: group,
-                     sets: [.init(targetReps: i.measure == .time ? nil : .exact(8), targetTimeS: i.measure == .time ? 30 : nil)],
-                     calibrate: false, lastTime: try lastTime(exerciseId, measure: i.measure, units: units),
-                     implement: i.ex.map { LoadResolver(units: units, catalog: catalog).implement(for: $0, gym: gym) })
+                     sets: [.init(targetReps: i.measure.isTimed ? nil : .exact(8), targetTimeS: i.measure.isTimed ? 30 : nil)],
+                     calibrate: false, lastTime: try lastTime(exerciseId, measure: i.measure, units: units, holds: i.ex?.hold == true ? false : nil),
+                     implement: i.ex.map { LoadResolver(units: units, catalog: catalog).implement(for: $0, gym: gym) },
+                     canHold: i.ex?.hold,
+                     lastHold: i.ex?.hold == true ? try lastTime(exerciseId, measure: i.measure, units: units, holds: true) : nil)
     }
 
     /// Saves completed sets and cardio as a session and updates the plan it came from.
@@ -412,9 +448,11 @@ public struct Workouts: Sendable {
                 try e.insert(db)
                 position += 1
                 for (j, s) in item.sets.filter(\.done).enumerated() {
+                    // A hold logs seconds, a rep set logs reps: never both (the other mode's value is only kept for switching back).
+                    let m = item.measure(of: s)
                     try SetLog(sessionExerciseId: e.id, position: j, isWarmup: item.phase == "warmup",
-                               loadKg: s.load.map { units.kg(fromLoad: $0) }, reps: s.reps,
-                               timeS: s.timeS, distanceM: s.distanceM, rpe: s.rpe, completedAt: endedAt).insert(db)
+                               loadKg: s.load.map { units.kg(fromLoad: $0) }, reps: m.isTimed ? nil : s.reps,
+                               timeS: m.isTimed || m == .loadDistance ? s.timeS : nil, distanceM: s.distanceM, rpe: s.rpe, completedAt: endedAt).insert(db)
                 }
             }
             for (k, c) in draft.cardio.filter(\.done).enumerated() {

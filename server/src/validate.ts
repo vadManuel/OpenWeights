@@ -116,14 +116,23 @@ function checkSession(
       let hasTop = false;
       for (const [k, g] of p.sets.entries()) {
         const gp = `${path}.sets[${k}]`;
-        if (ex.measure === "time" && g.time_s === undefined) {
+        // hold: true exercises take either reps or time_s (a timed hold), set group by set group.
+        const asHold = ex.hold === true && g.time_s !== undefined && g.reps === undefined;
+        if ((ex.measure === "time" || ex.measure === "load_time") && g.time_s === undefined) {
           out.errors.push({ path: gp, message: `${ex.name} is measured in time: set time_s` });
         } else if (ex.measure === "load_distance" && g.distance_m === undefined) {
           out.errors.push({ path: gp, message: `${ex.name} is measured by distance: set distance_m` });
-        } else if (["load_reps", "bodyweight", "reps"].includes(ex.measure) && g.reps === undefined) {
-          out.errors.push({ path: gp, message: `${ex.name} is measured in reps: set reps` });
+        } else if (["load_reps", "bodyweight", "reps"].includes(ex.measure) && g.reps === undefined && !asHold) {
+          out.errors.push({
+            path: gp,
+            message: ex.hold
+              ? `${ex.name} is measured in reps or, as a hold, in seconds: set reps or time_s`
+              : g.time_s !== undefined
+                ? `${ex.name} can't be done as a hold: set reps (exercises with hold: true take time_s)`
+                : `${ex.name} is measured in reps: set reps`,
+          });
         }
-        if (g.intensity.pct_e1rm !== undefined && ex.measure !== "load_reps") {
+        if (g.intensity.pct_e1rm !== undefined && (ex.measure !== "load_reps" || asHold)) {
           out.errors.push({ path: `${gp}.intensity`, message: `pct_e1rm only works for loaded exercises; use rpe for ${ex.name}` });
         }
         if (g.intensity.pct_of_top !== undefined && !hasTop) {

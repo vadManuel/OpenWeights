@@ -1184,6 +1184,111 @@
     "Shift your weight to one side, bending that knee and keeping the other leg straight, until you feel a stretch along the inner thigh of the straight leg.",
     "Hold, breathing slowly, then switch sides."
    ]
+  },
+  {
+   "id": "dumbbell_grip_hold",
+   "name": "Dumbbell Grip Hold",
+   "aliases": [
+    "dumbbell static hold",
+    "farmer's hold",
+    "static farmer hold",
+    "grip hold"
+   ],
+   "staple": false,
+   "category": "strength",
+   "pattern": "grip",
+   "measure": "load_time",
+   "mechanic": "isolation",
+   "level": "beginner",
+   "unilateral": false,
+   "primary_muscles": [
+    "forearms"
+   ],
+   "secondary_muscles": [
+    "traps",
+    "upper_back"
+   ],
+   "equipment": [
+    "dumbbells"
+   ],
+   "equipment_alternatives": [
+    [
+     "kettlebells"
+    ],
+    [
+     "barbell"
+    ]
+   ],
+   "instructions": [
+    "Pick up a heavy dumbbell in each hand and stand tall, arms straight at your sides.",
+    "Squeeze the handles hard, shoulders down and back, and hold still for the time.",
+    "Set them down under control before your grip opens."
+   ]
+  },
+  {
+   "id": "knee_to_wall_ankle_rock",
+   "name": "Knee-to-Wall Ankle Rock",
+   "aliases": [
+    "ankle rocks",
+    "knee to wall",
+    "ankle dorsiflexion rock",
+    "ankle rock"
+   ],
+   "staple": false,
+   "category": "mobility",
+   "pattern": "mobility",
+   "measure": "reps",
+   "mechanic": null,
+   "level": "beginner",
+   "unilateral": true,
+   "primary_muscles": [
+    "calves"
+   ],
+   "secondary_muscles": [],
+   "equipment": [],
+   "instructions": [
+    "Stand facing a wall with one foot flat a few inches from it, the other foot back.",
+    "Push the front knee toward the wall without lifting the heel, then ease back.",
+    "Move the foot back a little as it gets easy. Finish the reps, then switch sides."
+   ]
+  },
+  {
+   "id": "dumbbell_standing_march",
+   "name": "Dumbbell Standing March",
+   "aliases": [
+    "standing march",
+    "weighted march",
+    "dumbbell march"
+   ],
+   "staple": false,
+   "category": "strength",
+   "pattern": "other",
+   "measure": "load_reps",
+   "mechanic": "compound",
+   "level": "beginner",
+   "unilateral": true,
+   "primary_muscles": [
+    "glutes",
+    "quads"
+   ],
+   "secondary_muscles": [
+    "abs",
+    "obliques",
+    "calves"
+   ],
+   "equipment": [
+    "dumbbells"
+   ],
+   "equipment_alternatives": [
+    [
+     "kettlebells"
+    ]
+   ],
+   "instructions": [
+    "Stand tall with a dumbbell in each hand at your sides.",
+    "Drive one knee up to hip height without leaning back, then lower it under control.",
+    "Alternate legs; each knee lift counts as one rep. Keep your torso still."
+   ]
   }
  ]
 }

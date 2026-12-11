@@ -92,7 +92,7 @@ struct SwapSheet: View {
             if let l = c.suggestedLoad { return "Start at \(TrainingMath.number(l)) \(model.units.load.rawValue)" }
             return "Start light"
         case .bodyweight, .reps: return "Bodyweight"
-        case .time: return "Timed"
+        case .time, .loadTime: return "Timed"
         case .loadDistance: return "Carry"
         }
     }

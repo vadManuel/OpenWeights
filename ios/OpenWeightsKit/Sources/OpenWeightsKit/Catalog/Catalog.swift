@@ -20,6 +20,8 @@ public struct Catalog: Sendable {
         public var equipment_alternatives: [[String]]
         public var instructions: [String]
         public var images: [String]?
+        /// Can also be logged as a timed hold, set by set (catalog/holds.json).
+        public var hold: Bool?
     }
 
     public struct EquipmentItem: Codable, Sendable {
@@ -92,5 +94,20 @@ public struct Catalog: Sendable {
 }
 
 public enum Measure: String, Codable, Sendable, CaseIterable {
-    case loadReps = "load_reps", bodyweight, reps, time, loadDistance = "load_distance"
+    case loadReps = "load_reps", bodyweight, reps, time, loadTime = "load_time", loadDistance = "load_distance"
+
+    /// Logged in seconds (a hold or a timed set).
+    public var isTimed: Bool { self == .time || self == .loadTime }
+    /// Has a load field.
+    public var hasLoad: Bool { self == .loadReps || self == .bodyweight || self == .loadDistance || self == .loadTime }
+
+    /// How one set of this exercise is measured when it's done as a hold: the load stays
+    /// for loaded and bodyweight moves, and the reps become seconds.
+    public var asHold: Measure {
+        switch self {
+        case .loadReps, .bodyweight, .loadTime: .loadTime
+        case .reps, .time: .time
+        case .loadDistance: .loadDistance
+        }
+    }
 }

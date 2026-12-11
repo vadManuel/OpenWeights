@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "muscle_groups": [
     {
       "id": "chest",
@@ -585,6 +585,11 @@
       "id": "time",
       "set_format": "SECONDSs[@RPE]",
       "example": "45s"
+    },
+    {
+      "id": "load_time",
+      "set_format": "LOADxSECONDSs[@RPE]",
+      "example": "20x45s"
     },
     {
       "id": "load_distance",

@@ -66,11 +66,19 @@ public struct ProgressStats: Sendable {
         public var day: String
     }
 
+    /// The longest hold at the load of the most recent hold (a hold at a lighter load isn't a record).
+    public struct HoldBest: Sendable, Equatable {
+        public var seconds: Int
+        public var loadKg: Double?
+        public var day: String
+    }
+
     public struct LiftDetail: Sendable, Equatable {
         public var lift: Lift
         public var heaviest: Best?
         public var bestE1rm: Point?
         public var recent: [RecentSession]
+        public var longestHold: HoldBest? = nil
     }
 
     public struct RecentSession: Sendable, Equatable, Identifiable {
@@ -184,7 +192,28 @@ public struct ProgressStats: Sendable {
         }
         return LiftDetail(lift: lift,
                           heaviest: heaviest.map { Best(loadKg: $0.loadKg, reps: $0.reps, day: $0.day) },
-                          bestE1rm: lift.points.max { $0.e1rmKg < $1.e1rmKg }, recent: recent)
+                          bestE1rm: lift.points.max { $0.e1rmKg < $1.e1rmKg }, recent: recent,
+                          longestHold: try longestHold(exerciseId))
+    }
+
+    /// Hold sets (seconds, no reps) of an exercise: the longest at the latest hold's load.
+    public func longestHold(_ exerciseId: String) throws -> HoldBest? {
+        try db.writer.read { db in
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT l.time_s AS t, l.load_kg AS kg, s.local_date AS day FROM set_log l
+                JOIN session_exercise e ON e.id = l.session_exercise_id JOIN session s ON s.id = e.session_id
+                WHERE e.exercise_id = ? AND l.reps IS NULL AND l.time_s IS NOT NULL AND l.is_warmup = 0
+                ORDER BY s.started_at DESC
+                """, arguments: [exerciseId])
+            guard let latest = rows.first else { return nil }
+            let load: Double? = latest["kg"]
+            let same = rows.filter { r in
+                let kg: Double? = r["kg"]
+                return abs((kg ?? 0) - (load ?? 0)) < 0.05
+            }
+            guard let best = same.max(by: { ($0["t"] as Int) < ($1["t"] as Int) }) else { return nil }
+            return HoldBest(seconds: best["t"], loadKg: load, day: best["day"])
+        }
     }
 
     static let breakDays = 21

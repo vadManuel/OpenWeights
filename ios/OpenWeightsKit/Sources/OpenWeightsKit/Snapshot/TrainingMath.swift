@@ -25,9 +25,15 @@ public enum TrainingMath {
     /// Round to the nearest 0.5 in the user's unit for display.
     public static func roundedLoad(_ v: Double) -> Double { (v * 2).rounded() / 2 }
 
-    /// Set strings from docs/snapshot-schema.md ("100x5@8", "+20x6@8", "12@9", "45s", "70x40").
-    public static func setString(measure: Measure, load: Double?, reps: Int?, timeS: Int?, distanceM: Double?, rpe: Double?) -> String {
+    /// How one logged set was measured: a set with seconds and no reps was a hold.
+    public static func measure(of base: Measure, reps: Int?, timeS: Int?) -> Measure {
+        !base.isTimed && reps == nil && timeS != nil ? base.asHold : base
+    }
+
+    /// Set strings from docs/snapshot-schema.md ("100x5@8", "+20x6@8", "12@9", "45s", "20x45s", "70x40").
+    public static func setString(measure base: Measure, load: Double?, reps: Int?, timeS: Int?, distanceM: Double?, rpe: Double?) -> String {
         let at = rpe.map { "@\(number($0))" } ?? ""
+        let measure = Self.measure(of: base, reps: reps, timeS: timeS)
         switch measure {
         case .loadReps:
             return "\(number(roundedLoad(load ?? 0)))x\(reps ?? 0)\(at)"
@@ -38,6 +44,9 @@ public enum TrainingMath {
             return "\(reps ?? 0)\(at)"
         case .time:
             return "\(timeS ?? 0)s\(at)"
+        case .loadTime:
+            guard let l = load, abs(l) >= 0.25 else { return "\(timeS ?? 0)s\(at)" }
+            return "\(number(roundedLoad(l)))x\(timeS ?? 0)s\(at)"
         case .loadDistance:
             return "\(number(roundedLoad(load ?? 0)))x\(number(distanceM ?? 0, places: 0))"
         }

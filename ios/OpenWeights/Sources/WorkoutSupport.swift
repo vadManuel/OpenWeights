@@ -34,6 +34,11 @@ extension WorkoutDraft.Item {
     func doneSummary(unit: String) -> String {
         let done = sets.filter(\.done)
         let count = "\(done.count) \(done.count == 1 ? "set" : "sets")"
+        // Holds (or a timed exercise): the longest one.
+        let held = done.filter { self.measure(of: $0).isTimed }.compactMap(\.timeS)
+        if !held.isEmpty, held.count == done.count || !measure.hasLoad {
+            return "\(count) · longest \(Duration.seconds(held.max() ?? 0).formatted(.time(pattern: .minuteSecond)))"
+        }
         guard measure == .loadReps || measure == .bodyweight,
               let top = done.max(by: { ($0.load ?? 0, $0.reps ?? 0) < ($1.load ?? 0, $1.reps ?? 0) }) else {
             if let reps = done.compactMap(\.reps).max() { return "\(count) · best \(reps) reps" }
@@ -59,6 +64,27 @@ extension AppModel {
     /// A set was ticked or unticked. Unticking stops the rest it started.
     func toggled(item: Int, set: Int, done: Bool) {
         if done { setDone(item: item, set: set) } else { endRest() }
+    }
+
+    /// Switches one set between reps and a hold (also in guided mode, before the set starts).
+    func setHold(_ on: Bool, item i: Int, set j: Int) {
+        guide { w, now in w.setHold(on, item: i, set: j, at: now) }
+    }
+
+    /// "Switch remaining sets to holds / reps": done sets stay as they were logged.
+    func setRemainingHold(_ on: Bool, item i: Int) {
+        guard let sets = activeWorkout?.items[safe: i]?.sets else { return }
+        for j in sets.indices where !sets[j].done { setHold(on, item: i, set: j) }
+    }
+
+    /// "Time it" finished: the set is a hold of `seconds`, done.
+    func logHold(seconds: Int, item i: Int, set j: Int) {
+        guard activeWorkout?.items[safe: i]?.sets[safe: j] != nil else { return }
+        activeWorkout?.items[i].sets[j].setHold(true)
+        activeWorkout?.items[i].sets[j].timeS = seconds
+        activeWorkout?.items[i].sets[j].fillFromTarget()
+        activeWorkout?.items[i].sets[j].done = true
+        toggled(item: i, set: j, done: true)
     }
 
     func addSet(item i: Int) {

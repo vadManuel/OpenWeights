@@ -301,7 +301,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     {
       title: "Search exercises",
       description:
-        "Find exercises in the catalog and the user's custom exercises. Results only include exercises the given gym can do, counting equipment that covers other items (e.g. a cable machine covers lat pulldowns). Always pass gym_id for the gym the workout is at; without it, results are for the gym in use today. Pass \"any\" to ignore equipment. Staples rank first. Returns ids to use in plans, with pattern, measure, muscles, and equipment.",
+        "Find exercises in the catalog and the user's custom exercises. Results only include exercises the given gym can do, counting equipment that covers other items (e.g. a cable machine covers lat pulldowns). Always pass gym_id for the gym the workout is at; without it, results are for the gym in use today. Pass \"any\" to ignore equipment. Staples rank first. Returns ids to use in plans, with pattern, measure, muscles, and equipment. hold: true means a set group can be a timed hold instead (time_s, no reps), e.g. tibialis raise or a palms-down wrist curl held still; prefer these to defining a custom hold.",
       inputSchema: {
         query: z.string().optional().describe('Name or keywords, e.g. "romanian deadlift" or "lateral raise".'),
         gym_id: z.string().optional().describe('A gym id from get_training_context, or "any".'),

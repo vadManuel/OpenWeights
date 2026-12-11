@@ -18,7 +18,7 @@ typealias GuideState = GuideActivityAttributes.ContentState
 struct GuideLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: GuideActivityAttributes.self) { ctx in
-            LockScreenCard(state: ctx.state)
+            LockScreenCard(state: ctx.state, startedAt: ctx.attributes.startedAt)
                 .activityBackgroundTint(card)
                 .activitySystemActionForegroundColor(volt)
         } dynamicIsland: { ctx in
@@ -88,6 +88,8 @@ struct ClockText: View {
 
 struct LockScreenCard: View {
     let state: GuideState
+    /// When the workout started: the card shows time elapsed, counting by itself.
+    var startedAt: Date? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -103,6 +105,12 @@ struct LockScreenCard: View {
                     }
                 }
                 Spacer(minLength: 0)
+                if let startedAt {
+                    Text(timerInterval: startedAt...Date.distantFuture, countsDown: false)
+                        .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(grey)
+                        .multilineTextAlignment(.trailing).frame(maxWidth: 70, alignment: .trailing)
+                        .accessibilityLabel("Workout time")
+                }
             }
             Text(state.phase == .rest ? state.detail : "\(state.title) · \(state.detail)")
                 .font(.subheadline).foregroundStyle(.white.opacity(0.85)).lineLimit(2)

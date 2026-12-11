@@ -62,7 +62,18 @@ struct UpNextCard: View {
         let session = item.session
         let chosen = gym ?? model.gymFor(session: session)
         VStack(alignment: .leading, spacing: 16) {
-            Text(model.upNextLabel(item)).font(.caption.weight(.bold)).tracking(0.8).foregroundStyle(Palette.voltText)
+            // Where you're training sits with when: one row, wrapping at large text sizes.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center) {
+                    eyebrow
+                    Spacer(minLength: 8)
+                    GymMenu(selected: chosen) { gym = $0 }
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    eyebrow
+                    GymMenu(selected: chosen) { gym = $0 }
+                }
+            }
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -77,11 +88,14 @@ struct UpNextCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Shows the whole session")
-            GymMenu(selected: chosen) { gym = $0 }
             Button { model.start(item, gym: chosen) } label: { Label("Start workout", systemImage: "play.fill") }
                 .buttonStyle(PrimaryButtonStyle())
         }
         .card(padding: 20, radius: 28)
+    }
+
+    var eyebrow: some View {
+        Text(model.upNextLabel(item)).font(.caption.weight(.bold)).tracking(0.8).foregroundStyle(Palette.voltText)
     }
 }
 
@@ -112,6 +126,7 @@ struct GymMenu: View {
             .contentShape(Capsule())
         }
         .accessibilityLabel("Gym: \(selected?.name ?? "none")")
+        .accessibilityHint("Change gym or manage gyms")
     }
 }
 
@@ -161,8 +176,7 @@ struct EmptyPlanCard: View {
                     .font(.subheadline).foregroundStyle(Palette.secondary)
             } else {
                 Text("A new program is waiting").font(.title3.bold()).foregroundStyle(Palette.text)
-                Button("Review it in Plan") { model.tab = .plan }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.voltText).frame(minHeight: 44)
+                Text("Review it on the Plan tab.").font(.subheadline).foregroundStyle(Palette.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

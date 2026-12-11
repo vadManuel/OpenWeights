@@ -66,7 +66,7 @@ export const SetGroup = z
     count: int(1, 10).describe("Number of sets in this group."),
     kind: z.enum(["working", "top", "backoff", "amrap", "drop"]).optional(),
     reps: Reps.optional().describe("Reps, or a range [low, high]. Per side if per_side."),
-    time_s: int(5, 3600).optional().describe("For holds and timed work."),
+    time_s: int(5, 3600).optional().describe("For timed work, and for a hold on exercises search_exercises marks hold: true (time_s instead of reps)."),
     distance_m: z.number().min(1).max(5000).optional().describe("For carries and sled work."),
     intensity: Intensity,
   })

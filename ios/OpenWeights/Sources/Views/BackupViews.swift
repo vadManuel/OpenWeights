@@ -148,11 +148,12 @@ struct RestoreSheet: View {
             .screenBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    if fromSettings { Button(role: .close) { dismiss() } } else { Button("Start fresh") { dismiss() } }
+                if fromSettings {
+                    ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
                 }
             }
             .safeAreaBar(edge: .bottom) {
+              VStack(spacing: 4) {
                 Button {
                     if fromSettings { confirm = true } else { Task { await restore() } }
                 } label: {
@@ -160,7 +161,15 @@ struct RestoreSheet: View {
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(selectedEntry == nil || working || selectedEntry.map(isNewer) == true)
-                .padding(.horizontal, 20).padding(.bottom, 8)
+                .padding(.horizontal, 20)
+                // Restore and the way out sit together: the choice is made in one place.
+                if !fromSettings {
+                    Button("Start fresh instead") { dismiss() }
+                        .font(.body.weight(.semibold)).foregroundStyle(Palette.secondary).frame(minHeight: 44)
+                        .disabled(working)
+                }
+              }
+              .padding(.bottom, 8)
             }
             .interactiveDismissDisabled(working)
             .alert("Replace this iPhone's data?", isPresented: $confirm, presenting: selectedEntry) { e in

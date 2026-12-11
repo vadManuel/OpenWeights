@@ -11,8 +11,10 @@ import GRDB
 ///   -OpenWeightsDemoPlan cardio     …or a cardio-only one (rowing intervals + an easy run)
 ///   -OpenWeightsDemoPlan superset   …or one that starts with a superset
 ///   -OpenWeightsDemoPlan rounds     …or one with an optional warm-up and cool-down round
+///   -OpenWeightsDemoPlan hold       …or one with reps-or-hold sets (tibialis raise, wrist curl) and a grip hold
 ///   -OpenWeightsDemoRest YES        start a 75 s rest period in the open workout
 ///   -OpenWeightsGuideSteps N        start guided mode and complete N steps
+///   -OpenWeightsList YES            show the open workout as the list of all sets
 extension AppModel {
     func applyDebugLaunchArguments() {
         let defaults = UserDefaults.standard
@@ -46,6 +48,7 @@ extension AppModel {
             }
             activeWorkout = w
         }
+        if defaults.bool(forKey: "OpenWeightsList"), activeWorkout != nil { showingList = true }
         if defaults.bool(forKey: "OpenWeightsMinimize"), activeWorkout != nil { workoutOpen = false }
         if let url = connectorURL { print("OPENWEIGHTS_CONNECTOR_URL \(url.absoluteString)") }
     }
@@ -68,8 +71,18 @@ extension AppModel {
            {"type":"straight","exercises":[{"exercise_id":"barbell_back_squat","name":"Back Squat","sets":[{"count":3,"reps":5,"intensity":{"rpe":8}}]}]},
            {"type":"straight","phase":"cooldown","exercises":[{"exercise_id":"childs_pose","name":"Child's Pose","sets":[{"count":1,"time_s":45,"intensity":{}}]}]}]}]}}
         """#
+        let hold = #"""
+        {"plan_id":"demo-plan","plan":{"based_on_snapshot_id":"demo","rationale":"Shins and forearms.",
+         "sessions":[{"ref":"A","name":"Shins + Grip","estimated_minutes":25,"blocks":[
+           {"type":"straight","exercises":[{"exercise_id":"tibialis_raise","name":"Tibialis Raise","rest_s":45,"sets":[
+             {"count":1,"reps":15,"intensity":{"rpe":7}},{"count":2,"time_s":30,"intensity":{"rpe":7}}]}]},
+           {"type":"straight","exercises":[{"exercise_id":"seated_dumbbell_palms_down_wrist_curl","name":"Palms-Down Wrist Curl","rest_s":45,"sets":[
+             {"count":3,"time_s":30,"intensity":{"load":10}}]}]},
+           {"type":"straight","exercises":[{"exercise_id":"dumbbell_grip_hold","name":"Dumbbell Grip Hold","sets":[{"count":2,"time_s":45,"intensity":{"load":50}}]}]}]}]}}
+        """#
         let cardioOnly = kind == "cardio"
-        if kind == "superset" || kind == "rounds", let payload = try? JSONDecoder().decode(JSONValue.self, from: Data((kind == "rounds" ? rounds : superset).utf8)) {
+        if kind == "superset" || kind == "rounds" || kind == "hold",
+           let payload = try? JSONDecoder().decode(JSONValue.self, from: Data((kind == "rounds" ? rounds : kind == "hold" ? hold : superset).utf8)) {
             try? db.writer.write { db in
                 try PlanRecord(id: "demo-plan", kind: "plan", source: "import", receivedAt: .now, status: "inbox", payload: payload).save(db)
             }

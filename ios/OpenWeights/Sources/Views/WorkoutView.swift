@@ -172,6 +172,7 @@ struct ExerciseCard: View {
     let index: Int
     let current: WorkoutDraft.SetRef?
     @State private var expanded: Bool?
+    @State private var timing: Int?
 
     var body: some View {
         if let item = model.activeWorkout?.items[safe: index] {
@@ -183,9 +184,13 @@ struct ExerciseCard: View {
                     ExerciseHeader(item: item, index: index, collapse: allDone ? { expanded = false } : nil)
                     VStack(spacing: 6) {
                         ForEach(item.sets.indices, id: \.self) { j in
-                            SetRow(set: model.binding(item: index, set: j), label: "\(j + 1)", measure: item.measure,
-                                   unit: model.units.load.rawValue, implement: item.implement,
-                                   isCurrent: current == .init(item: index, set: j)) { done in
+                            SetRow(set: model.binding(item: index, set: j), label: "\(j + 1)", measure: item.measure(of: item.sets[j]),
+                                   unit: item.measure == .bodyweight ? "+\(model.units.load.rawValue)" : model.units.load.rawValue,
+                                   implement: item.implement,
+                                   isCurrent: current == .init(item: index, set: j),
+                                   canHold: item.canHold == true,
+                                   onHold: { on in model.setHold(on, item: index, set: j) },
+                                   onTime: { timing = j }) { done in
                                 model.toggled(item: index, set: j, done: done)
                             }
                         }
@@ -195,6 +200,9 @@ struct ExerciseCard: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .card(padding: 14)
+                .sheet(isPresented: .init(get: { timing != nil }, set: { if !$0 { timing = nil } })) {
+                    if let j = timing { HoldTimerSheet(item: index, set: j) }
+                }
             }
         }
     }
@@ -211,7 +219,11 @@ struct ExerciseHeader: View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.name).font(.title3.bold()).foregroundStyle(Palette.text)
-                if let last = item.lastTime { Text("Last · \(last)").font(.footnote).foregroundStyle(Palette.secondary) }
+                // "Last" for the mode the next open set is in (reps or holds).
+                let open = item.sets.first { !$0.done } ?? item.sets.last
+                if let last = open.flatMap({ item.last(for: $0) }) ?? (open?.hold == true ? nil : item.lastTime) {
+                    Text("\(open?.hold == true ? "Last hold" : "Last") · \(last)").font(.footnote).foregroundStyle(Palette.secondary)
+                }
                 if let original = item.substitutedFor {
                     Label("Swapped in for \(Catalog.shared.exercise(original)?.name ?? original)", systemImage: "arrow.left.arrow.right")
                         .font(.footnote).foregroundStyle(Palette.secondary)
@@ -231,6 +243,12 @@ struct ExerciseHeader: View {
                 }
                 if item.hasOpenSets {
                     Button { swapping = true } label: { Label("Swap exercise…", systemImage: "arrow.left.arrow.right") }
+                }
+                if item.canHold == true, item.hasOpenSets {
+                    let toHold = item.sets.first { !$0.done }?.hold != true
+                    Button { model.setRemainingHold(toHold, item: index) } label: {
+                        Label(toHold ? "Switch remaining sets to holds" : "Switch remaining sets to reps", systemImage: "arrow.left.arrow.right.circle")
+                    }
                 }
                 if let collapse { Button(action: collapse) { Label("Collapse", systemImage: "chevron.up") } }
                 if !item.sets.contains(where: \.done) {
@@ -283,6 +301,10 @@ struct SetRow: View {
     let unit: String
     var implement: LoadResolver.Implement?
     var isCurrent = false
+    /// The exercise can switch sets between reps and a hold.
+    var canHold = false
+    var onHold: (Bool) -> Void = { _ in }
+    var onTime: () -> Void = {}
     var onToggle: (Bool) -> Void = { _ in }
     @ScaledMetric(relativeTo: .title3) private var height: CGFloat = 52
 
@@ -295,8 +317,12 @@ struct SetRow: View {
     var target: String {
         var parts: [String] = []
         if let k = set.kind, k != "working" { parts.append(k.capitalized) }
-        if let r = set.targetReps { parts.append("\(r.label) reps") }
-        if let t = set.targetTimeS { parts.append("\(t) s") }
+        if set.hold == true {
+            parts.append("Hold" + ((set.targetTimeS ?? set.timeS).map { " · target \(Duration.seconds($0).formatted(.time(pattern: .minuteSecond)))" } ?? ""))
+        } else {
+            if let r = set.targetReps { parts.append("\(r.label) reps") }
+            if let t = set.targetTimeS, measure.isTimed { parts.append("\(t) s") }
+        }
         if let rpe = set.targetRpe { parts.append("RPE \(TrainingMath.number(rpe))") }
         // The suggested load is already in the field; say so only once it's been changed.
         if let l = set.suggestedLoad, set.load != l { parts.append("suggested \(TrainingMath.number(l)) \(unit)") }
@@ -312,10 +338,10 @@ struct SetRow: View {
                 Text(label).font(.subheadline.weight(.heavy)).monospacedDigit()
                     .foregroundStyle(set.done ? Palette.voltText : Palette.secondary)
                     .frame(width: 32)
-                if measure == .loadReps || measure == .bodyweight || measure == .loadDistance {
-                    NumberWell(unit: measure == .bodyweight ? "+\(unit)" : unit, value: $set.load, done: set.done, height: height)
+                if measure.hasLoad {
+                    NumberWell(unit: unit, value: $set.load, done: set.done, height: height)
                 }
-                if measure == .time {
+                if measure.isTimed {
                     NumberWell(unit: "sec", value: Binding(get: { set.timeS.map(Double.init) }, set: { set.timeS = $0.map { Int($0) } }),
                                done: set.done, height: height)
                 } else if measure == .loadDistance {
@@ -337,6 +363,24 @@ struct SetRow: View {
                 Label(plates, systemImage: "circle.grid.2x1").font(.footnote).monospacedDigit()
                     .foregroundStyle(Palette.secondary).padding(.leading, 40)
             }
+            // Reps or hold: only on the current set, and never once it's done (untick first).
+            if canHold, isCurrent, !set.done {
+                HStack(spacing: 8) {
+                    if set.hold == true {
+                        Button(action: onTime) { Label("Time it", systemImage: "play.fill") }
+                            .buttonStyle(CaptionButtonStyle())
+                    }
+                    Button { onHold(set.hold != true) } label: {
+                        Label(set.hold == true ? "Reps" : "Hold", systemImage: "arrow.left.arrow.right")
+                    }
+                    .buttonStyle(CaptionButtonStyle())
+                    .accessibilityLabel(set.hold == true ? "Switch set \(label) to reps" : "Switch set \(label) to a hold")
+                }
+                .padding(.leading, 40)
+            }
+        }
+        .accessibilityAction(named: set.hold == true ? "Switch to reps" : "Switch to a hold") {
+            if canHold, !set.done { onHold(set.hold != true) }
         }
         .padding(.vertical, 8).padding(.horizontal, 6)
         .background(isCurrent ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -605,8 +649,9 @@ struct FinishSheet: View {
     @State private var rpe: Double = 7
     @State private var confirmDiscard = false
 
-    static let feel = [1: "Very easy", 2: "Easy", 3: "Moderate", 4: "Somewhat hard", 5: "Hard", 6: "Hard",
-                       7: "Very hard", 8: "Very hard", 9: "Near max", 10: "Max effort"]
+    /// One label per value: no two share a word.
+    static let feel = [1: "Very easy", 2: "Easy", 3: "Moderate", 4: "Somewhat hard", 5: "Hard", 6: "Harder",
+                       7: "Very hard", 8: "Very, very hard", 9: "Near max", 10: "Max effort"]
 
     var body: some View {
         let nothingDone = workout.doneCount == 0
@@ -756,5 +801,65 @@ extension WorkoutDraft {
         case .group(let g): items[g[0]].phase
         case .cardio(let k): cardio[k].phase
         }
+    }
+}
+
+
+/// A small outlined capsule on a set's caption line (Time it, ⇄ Hold), 44 pt tall.
+struct CaptionButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
+            .padding(.horizontal, 14).frame(minHeight: 44)
+            .overlay { Capsule().strokeBorder(Palette.stroke) }
+            .contentShape(Capsule())
+            .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+/// "Time it": counts a hold for one set in the list view, then logs the seconds held.
+struct HoldTimerSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let item: Int
+    let set: Int
+    @State private var started: Date?
+
+    var body: some View {
+        let s = model.activeWorkout?.items[safe: item]?.sets[safe: set]
+        let target = Double(s?.targetTimeS ?? s?.timeS ?? 30)
+        NavigationStack {
+            VStack(spacing: 24) {
+                Text(model.activeWorkout?.items[safe: item]?.name ?? "").font(.title2.weight(.heavy)).foregroundStyle(Palette.text)
+                    .multilineTextAlignment(.center)
+                TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+                    let held = started.map { ctx.date.timeIntervalSince($0) } ?? 0
+                    VStack(spacing: 6) {
+                        Text(Duration.seconds(Int(held)).formatted(.time(pattern: .minuteSecond)))
+                            .font(.system(size: 72, weight: .heavy)).monospacedDigit().foregroundStyle(Palette.text)
+                        Text("target \(Duration.seconds(Int(target)).formatted(.time(pattern: .minuteSecond)))")
+                            .font(.subheadline).foregroundStyle(held >= target ? Palette.voltText : Palette.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                Spacer()
+                if let started {
+                    Button {
+                        let held = max(1, Int(Date.now.timeIntervalSince(started).rounded()))
+                        model.logHold(seconds: held, item: item, set: set)
+                        dismiss()
+                    } label: { Label("Done", systemImage: "checkmark").font(.title3.weight(.heavy)) }
+                        .buttonStyle(PrimaryButtonStyle(height: 72))
+                } else {
+                    Button { started = .now } label: { Label("Start", systemImage: "play.fill").font(.title3.weight(.heavy)) }
+                        .buttonStyle(PrimaryButtonStyle(height: 72))
+                }
+            }
+            .padding(24)
+            .screenBackground()
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+        .interactiveDismissDisabled(started != nil)
     }
 }
