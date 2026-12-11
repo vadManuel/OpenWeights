@@ -19,6 +19,8 @@ export interface ValidationState {
   constraints: Constraint[]; // stored constraints with pending changes applied
   custom: Exercise[]; // the user's custom exercises
   today: string; // YYYY-MM-DD
+  /** Lines of encouragement the user has had lately (synced, and waiting to sync). */
+  recentEncouragement?: string[];
 }
 
 export function formatIssues(issues: Issue[]): string {
@@ -73,7 +75,7 @@ function activeConstraints(list: Constraint[], date: string): Constraint[] {
 }
 
 function checkSession(
-  s: Omit<SessionPlan, "date"> & { date?: string },
+  s: Omit<SessionPlan, "date" | "encouragement"> & { date?: string },
   sp: string,
   state: ValidationState,
   extra: Exercise[],
@@ -276,6 +278,33 @@ function plainNames(sessions: { blocks: { exercises?: { name: string }[] }[] }[]
   for (const n of newExercises ?? []) n.name = plainExerciseName(n.name);
 }
 
+/** "You've got this!" and "you've got this" are the same line. */
+export function normalizeLine(s: string): string {
+  return s.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+/** The same line, or one that only changes its ending (same first five words). */
+function sameLine(a: string, b: string): boolean {
+  if (a === b) return true;
+  const wa = a.split(" "), wb = b.split(" ");
+  return wa.length >= 6 && wb.length >= 6 && wa.slice(0, 5).join(" ") === wb.slice(0, 5).join(" ");
+}
+
+/** Every workout gets a line of its own (#20): none repeats a recent one or another in the call. */
+function checkEncouragement(lines: { text: string; path: string }[], state: ValidationState, out: ValidationResult) {
+  const recent = (state.recentEncouragement ?? []).map(normalizeLine);
+  const seen: string[] = [];
+  for (const l of lines) {
+    const n = normalizeLine(l.text);
+    if (recent.some((r) => sameLine(r, n))) {
+      out.errors.push({ path: l.path, message: `"${l.text}" repeats a recent line of encouragement; write a new one` });
+    } else if (seen.some((r) => sameLine(r, n))) {
+      out.errors.push({ path: l.path, message: "repeats another line in this call; each workout gets its own" });
+    }
+    seen.push(n);
+  }
+}
+
 /** Validates (and lightly normalizes, in place) a workout plan. */
 export function validatePlan(plan: WorkoutPlan, state: ValidationState): ValidationResult {
   const out: ValidationResult = { errors: [], warnings: [] };
@@ -288,6 +317,7 @@ export function validatePlan(plan: WorkoutPlan, state: ValidationState): Validat
   for (const { s, i } of order) {
     checkSession(s, `sessions[${i}]`, state, extra, out, i === order[0]!.i);
   }
+  checkEncouragement(plan.sessions.map((s, i) => ({ text: s.encouragement, path: `sessions[${i}].encouragement` })), state, out);
   return out;
 }
 
@@ -298,6 +328,11 @@ export function validateProgram(program: ProgramPlan, state: ValidationState): V
   truncate(program as Record<string, unknown>, "intent", LIMITS.rationale, "intent", out.warnings);
   const extra = checkCommon(program.based_on_snapshot_id, program.new_exercises, state, out);
   program.templates.forEach((t, i) => checkSession(t, `templates[${i}]`, state, extra, out, false));
+  checkEncouragement(
+    program.weeks.flatMap((w, i) => w.encouragement.map((text, k) => ({ text, path: `weeks[${i}].encouragement[${k}]` }))),
+    state,
+    out,
+  );
   if (program.days && program.days.length !== program.rotation.length) {
     out.warnings.push({ path: "days", message: `${program.days.length} days but ${program.rotation.length} sessions in the rotation` });
   }

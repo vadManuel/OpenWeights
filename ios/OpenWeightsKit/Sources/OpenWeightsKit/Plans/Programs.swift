@@ -34,6 +34,7 @@ public struct ProgramSchedule: Sendable, Equatable {
                 }
                 s.ref = "w\(week.week)-\(i + 1)"
                 s.date = date
+                s.encouragement = week.encouragement.flatMap { i < $0.count ? $0[i] : nil }
                 s.blocks = s.blocks.map { Self.adjust($0, rpeOffset: week.rpe_offset ?? 0, volume: week.volume_scale ?? 1) }
                 out.append(Entry(id: s.ref, week: week.week, index: i, date: date, phase: week.phase, note: week.note, session: s))
             }

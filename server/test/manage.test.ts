@@ -380,6 +380,7 @@ describe("profile, constraints, notes, metrics, programs", () => {
           name: "Push",
           date: "2026-12-11",
           estimated_minutes: 45,
+          encouragement: "Push day: the bench has been moving well, keep it smooth.",
           blocks: [{ type: "straight", exercises: [{ exercise_id: "barbell_bench_press", name: "Bench", sets: [{ count: 3, reps: 5, intensity: { rpe: 8 } }] }] }],
         },
       ],
@@ -403,7 +404,7 @@ describe("profile, constraints, notes, metrics, programs", () => {
     const plan = (exercise_id: string, set: Record<string, unknown>) => ({
       based_on_snapshot_id: SNAP,
       rationale: "Shins.",
-      sessions: [{ ref: "A", name: "Shins", date: "2026-12-11", estimated_minutes: 20,
+      sessions: [{ ref: "A", name: "Shins", date: "2026-12-11", estimated_minutes: 20, encouragement: `Short one today, ${exercise_id}: easy reps, good habits.`,
         blocks: [{ type: "straight", exercises: [{ exercise_id, name: "X", sets: [{ count: 2, intensity: { rpe: 7 }, ...set }] }] }] }],
     });
     const hold = await callJson(client, "save_workout_plan", plan("tibialis_raise", { time_s: 30 }));

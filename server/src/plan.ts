@@ -216,14 +216,34 @@ export const Block = z
   });
 export type Block = z.infer<typeof Block>;
 
+/** Titles fit the app's headline and Start button (#19). */
+export const SESSION_NAME_MAX = 24;
+export const PROGRAM_NAME_MAX = 32;
+export const ENCOURAGEMENT_MAX = 140;
+
+const ENCOURAGEMENT_HOW =
+  "One or two sentences of encouragement or support, shown as the workout starts. Specific to this user and this workout " +
+  "(their goal, a recent best, coming back after a break, a hard week); warm and plain, never a generic slogan or guilt. " +
+  `≤ ${ENCOURAGEMENT_MAX} characters. Each one must be new: not a repeat of the snapshot's recent_encouragement or of another line in this call.`;
+export const Encouragement = z
+  .string()
+  .trim()
+  .min(8, "write a sentence of encouragement")
+  .max(ENCOURAGEMENT_MAX, `keep encouragement to ${ENCOURAGEMENT_MAX} characters`);
+
 export const SessionPlan = z.strictObject({
   ref: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/, 'ref is a short id like "A"'),
-  name: z.string().min(1).max(80),
+  name: z
+    .string()
+    .min(1)
+    .max(SESSION_NAME_MAX, `session names are at most ${SESSION_NAME_MAX} characters ("Upper A", "Lower B: Heavy"); put the rest in intent`)
+    .describe(`Short title, ≤ ${SESSION_NAME_MAX} characters, e.g. "Upper A". Details go in intent.`),
   date: IsoDate.optional().describe("Suggested date (YYYY-MM-DD). The user can move it."),
   gym_id: z.string().optional().describe("Gym id. Default: gyms.by_day for the date, else the default gym."),
   estimated_minutes: int(5, 240),
   intent: z.string().max(1000).optional().describe("Coach note shown at the start, ≤ 280 chars."),
   warmup: z.enum(["auto", "none"]).optional().describe("Reserved; the app adds no warm-up by itself. Plan one as phase: warmup blocks (ramp-up sets included) if wanted."),
+  encouragement: Encouragement.describe(ENCOURAGEMENT_HOW),
   blocks: z.array(Block).min(1).max(16),
 });
 export type SessionPlan = z.infer<typeof SessionPlan>;
@@ -271,12 +291,16 @@ export const ProgramPlan = z
     schema_version: z.literal("1.0").optional(),
     based_on_snapshot_id: z.string().min(1),
     replaces_program_id: z.string().optional(),
-    name: z.string().min(1).max(80),
+    name: z
+      .string()
+      .min(1)
+      .max(PROGRAM_NAME_MAX, `program names are at most ${PROGRAM_NAME_MAX} characters; put the rest in intent`)
+      .describe(`Short title, ≤ ${PROGRAM_NAME_MAX} characters.`),
     intent: z.string().min(1).max(3000).describe("Goal, split, and how it progresses, ≤ 600 chars."),
     start_date: IsoDate,
     split: z.string().min(1).max(80),
     days: z.array(Day).max(7).optional(),
-    templates: z.array(SessionPlan.omit({ date: true })).min(1).max(7),
+    templates: z.array(SessionPlan.omit({ date: true, encouragement: true })).min(1).max(7),
     rotation: z.array(z.string()).min(1).max(14).describe('Weekly order of template refs, e.g. ["A","B","C","D"].'),
     weeks: z
       .array(
@@ -286,6 +310,11 @@ export const ProgramPlan = z
           rpe_offset: z.number().min(-2).max(1).optional(),
           volume_scale: z.number().min(0.4).max(1.3).optional(),
           note: z.string().max(280).optional(),
+          encouragement: z
+            .array(Encouragement)
+            .min(1)
+            .max(14)
+            .describe(`One line per workout this week, in rotation order (as many as rotation has). ${ENCOURAGEMENT_HOW}`),
         }),
       )
       .min(1)
@@ -298,6 +327,15 @@ export const ProgramPlan = z
   })
   .superRefine((v, ctx) => {
     uniqueRefs(v.templates, ctx, "templates");
+    v.weeks.forEach((w, i) => {
+      if (w.encouragement.length !== v.rotation.length) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["weeks", i, "encouragement"],
+          message: `week ${w.week} has ${w.encouragement.length} lines of encouragement for ${v.rotation.length} workouts; write one per workout`,
+        });
+      }
+    });
     const refs = new Set(v.templates.map((t) => t.ref));
     v.rotation.forEach((r, i) => {
       if (!refs.has(r)) ctx.addIssue({ code: "custom", path: ["rotation", i], message: `"${r}" is not a template ref` });

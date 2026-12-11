@@ -107,7 +107,7 @@ extension AppModel {
            {"ref":"C","name":"Strength C","estimated_minutes":55,"blocks":[{"type":"straight","exercises":[{"exercise_id":"romanian_deadlift","name":"Romanian Deadlift","sets":[{"count":3,"reps":8,"intensity":{"rpe":7}}]}]}]},
            {"ref":"CL","name":"Bouldering","estimated_minutes":60,"blocks":[{"type":"cardio","modality":"climb","segments":[{"kind":"steady","duration_s":3600}]}]}],
          "rotation":["A","R1","B","R2","C","CL"],
-         "weeks":[{"week":1,"phase":"accumulation"},{"week":2,"phase":"accumulation"},{"week":3,"phase":"accumulation"},{"week":4,"phase":"deload","volume_scale":0.6},
+         "weeks":[{"week":1,"phase":"accumulation","encouragement":["Squats felt strong on Monday. Same groove today: brace, sit, drive.","Easy miles count. Keep it conversational and enjoy the run.","Bench moved fast last week. Earn every rep and finish with one in the tank.","Short and easy. This run is recovery, not a test.","Four weeks in a row. Hinge clean today and your back will thank you.","Climb for fun tonight. Try the problem you skipped last time."]},{"week":2,"phase":"accumulation"},{"week":3,"phase":"accumulation"},{"week":4,"phase":"deload","volume_scale":0.6},
                   {"week":5,"phase":"intensification"},{"week":6,"phase":"intensification"},{"week":7,"phase":"intensification"},{"week":8,"phase":"deload","volume_scale":0.6}]}}
         """#.replacingOccurrences(of: "TODAY", with: today)
         guard let payload = try? JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)) else { return }
@@ -142,7 +142,7 @@ extension AppModel {
     private func seedDemoPlan(kind: String) {
         let superset = #"""
         {"plan_id":"demo-plan","plan":{"based_on_snapshot_id":"demo","rationale":"Supersets to save time.",
-         "sessions":[{"ref":"A","name":"Upper Pairs","estimated_minutes":40,"blocks":[
+         "sessions":[{"ref":"A","name":"Upper Pairs","estimated_minutes":40,"encouragement":"Forty minutes, two pairs, no rush. Every round is a vote for the person you are training to be.","blocks":[
            {"type":"superset","rest_between_s":15,"exercises":[
              {"exercise_id":"incline_dumbbell_press","name":"Incline Dumbbell Press","rest_s":90,"sets":[{"count":3,"reps":[8,10],"intensity":{"rpe":8}}]},
              {"exercise_id":"chest_supported_row","name":"Chest-Supported Row","rest_s":90,"sets":[{"count":3,"reps":[8,10],"intensity":{"rpe":8}}]}]},
@@ -241,7 +241,7 @@ extension AppModel {
         """#
         let json = cardioOnly ? cardio : #"""
         {"plan_id":"demo-plan","plan":{"based_on_snapshot_id":"demo","rationale":"Bench is trending up; rowing intervals to finish.",
-         "sessions":[{"ref":"A","name":"Push + Row","estimated_minutes":60,"intent":"Top set should leave 2 reps in the tank.",
+         "sessions":[{"ref":"A","name":"Push + Row","estimated_minutes":60,"intent":"Top set should leave 2 reps in the tank.","encouragement":"Your bench is up 15 lb since October. Trust the work and own that top set.",
           "blocks":[
            {"type":"straight","exercises":[{"exercise_id":"barbell_bench_press","name":"Barbell Bench Press","rest_s":180,
              "sets":[{"count":1,"kind":"top","reps":5,"intensity":{"rpe":8}},{"count":2,"kind":"backoff","reps":5,"intensity":{"pct_of_top":0.9}}]}]},

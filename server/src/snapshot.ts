@@ -79,6 +79,7 @@ const CORE_KEYS = [
   "program",
   "plan_outcomes",
   "custom_exercises",
+  "recent_encouragement",
 ];
 
 export function selectSections(snapshot: Snapshot, sections?: SectionKey[]): Record<string, unknown> {

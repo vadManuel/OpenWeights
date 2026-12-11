@@ -86,6 +86,12 @@ Where things stand and what's next. Update this as items land.
   alerts turns them on)
 - Undo for gym changes the assistant makes: the toast after a sync says what changed, and
   the gym's screen keeps the latest change with Undo and Redo until you edit the gym
+- Words of encouragement (#20): every workout from the assistant carries its own line,
+  never a repeat of a recent one (the server checks against the snapshot's
+  `recent_encouragement` and plans waiting to sync); the app plays it as the workout starts,
+  word by word, before the first set
+- Short titles (#19): session names ≤ 24 characters, program names ≤ 32; Start buttons say
+  "Start workout" when a name doesn't fit
 
 ## Next (agreed, not started)
 

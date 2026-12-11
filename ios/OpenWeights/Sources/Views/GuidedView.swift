@@ -42,7 +42,8 @@ struct GuidedView: View {
                 model.guide { w, now in w.resumeGuide(now: now); return [] } } })) {
             pauseSheet.presentationDetents([.medium])
         }
-        .task { model.enterGuide() }
+        // After the opening words (#20), so a timed first step doesn't count down under them.
+        .task(id: model.intro == nil) { if model.intro == nil { model.enterGuide() } }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .confirmationDialog("Finish now?", isPresented: $confirmEnd, titleVisibility: .visible) {

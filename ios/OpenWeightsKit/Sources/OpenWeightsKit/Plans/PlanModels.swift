@@ -17,6 +17,8 @@ public struct ProgramPlan: Codable, Sendable, Equatable {
         public var rpe_offset: Double?
         public var volume_scale: Double?
         public var note: String?
+        /// One line per workout, in rotation order (#20).
+        public var encouragement: [String]?
     }
     public var based_on_snapshot_id: String
     public var replaces_program_id: String?
@@ -38,6 +40,8 @@ public struct SessionPlan: Codable, Sendable, Equatable, Identifiable {
     public var gym_id: String?
     public var estimated_minutes: Int
     public var intent: String?
+    /// Words of support for this workout, shown as it starts (#20).
+    public var encouragement: String?
     public var warmup: String?
     public var blocks: [Block]
     public var id: String { ref }

@@ -311,3 +311,29 @@ struct SupersetTests {
         #expect(d.displayGroups.last == [5])
     }
 }
+
+/// Words of encouragement (#20): each workout carries its own line.
+struct EncouragementTests {
+    @Test func programWeeksHandOneLinePerWorkoutAndTheSnapshotListsRecentLines() throws {
+        // Week 1 has a line per workout; week 2 is short a line; week 3 has none (older programs).
+        var program = try #require(PlanRecord(id: "x", kind: "program", source: "outbox", receivedAt: Fixture.now, status: "inbox",
+                                              payload: ProgramTests.program).programPlan)
+        program.weeks[0].encouragement = ["One", "Two", "Three", "Four"]
+        program.weeks[1].encouragement = ["Five"]
+        let payload = JSONValue.object(["program_id": .string("prog1"),
+                                        "program": try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(program))])
+        let record = PlanRecord(id: "prog1", kind: "program", source: "outbox", receivedAt: Fixture.now, status: "inbox", payload: payload)
+        let s = ProgramSchedule(try #require(record.programPlan), calendar: Fixture.cal)
+        #expect(s.entries.prefix(4).map(\.session.encouragement) == ["One", "Two", "Three", "Four"])
+        #expect(s.entries[4].session.encouragement == "Five")
+        #expect(s.entries[5].session.encouragement == nil)
+        #expect(s.entries[8].session.encouragement == nil)
+
+        let plan = PlanRecord(id: "p2", kind: "plan", source: "outbox", receivedAt: Fixture.now.addingTimeInterval(60), status: "inbox",
+                              payload: try JSONDecoder().decode(JSONValue.self, from: Data("""
+            {"plan_id":"p2","plan":{"based_on_snapshot_id":"S","rationale":"x","sessions":[
+              {"ref":"A","name":"Push","estimated_minutes":45,"encouragement":"Newest line.","blocks":[{"type":"straight","exercises":[{"exercise_id":"barbell_bench_press","name":"Bench","sets":[{"count":3,"reps":5,"intensity":{"rpe":8}}]}]}]}]}}
+            """.utf8)))
+        #expect(SnapshotBuilder.recentEncouragement([record, plan]) == ["Newest line.", "One", "Two", "Three", "Four", "Five"])
+    }
+}

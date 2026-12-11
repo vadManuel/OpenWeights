@@ -23,6 +23,9 @@ struct WorkoutView: View {
                 }
             }
         }
+        .overlay {
+            if let intro = model.intro { IntroView(intro: intro).transition(.opacity) }
+        }
         // On an interval, above End… and Next interval so Undo doesn't cover them (#17).
         .toast(bottom: model.activeWorkout?.guide?.phase == .interval && !model.showingList ? 160 : 110)
     }

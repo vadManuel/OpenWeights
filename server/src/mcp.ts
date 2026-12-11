@@ -156,6 +156,16 @@ async function loadState(ctx: ToolContext): Promise<Loaded> {
   let constraints = (snapshot.constraints as Constraint[] | undefined) ?? [];
   for (const item of pendingOf("constraint")) constraints = applyConstraint(constraints, item.payload);
   for (const item of pendingOf("settings")) snapshot = applySettings(snapshot, item.payload);
+  const recentEncouragement = [
+    ...((snapshot.recent_encouragement as unknown[] | undefined) ?? []).filter((l): l is string => typeof l === "string"),
+    ...outbox.flatMap((i) =>
+      i.kind === "plan"
+        ? (i.payload.plan?.sessions ?? []).map((s: { encouragement?: string }) => s.encouragement)
+        : i.kind === "program"
+          ? (i.payload.program?.weeks ?? []).flatMap((w: { encouragement?: string[] }) => w.encouragement ?? [])
+          : [],
+    ).filter((l): l is string => typeof l === "string"),
+  ];
 
   return {
     ok: true,
@@ -165,6 +175,7 @@ async function loadState(ctx: ToolContext): Promise<Loaded> {
       constraints,
       custom: customExercises(snapshot),
       today: localDate(ctx.now(), snapshot.timezone),
+      recentEncouragement,
       outbox,
       pending: { gyms: pendingOf("gym").length, constraints: pendingOf("constraint").length, settings: pendingOf("settings").length },
       units,
@@ -494,7 +505,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     {
       title: "Save workout plan",
       description:
-        "Saves one to seven workout sessions to the user's OpenWeights app. Each session is a list of blocks (straight sets, supersets, circuits, cardio) prescribing sets, reps, and effort; the app picks the weights. Treadmill walks, runs and hikes can set incline_pct on each cardio segment. Before saving, check warm-ups for paired moves (leg swings front-to-back and side-to-side, both sides of one-sided moves). The server checks exercises, gym equipment, injuries, and recovery: errors mean nothing was saved, warnings are worth mentioning to the user.",
+        "Saves one to seven workout sessions to the user's OpenWeights app. Each session is a list of blocks (straight sets, supersets, circuits, cardio) prescribing sets, reps, and effort; the app picks the weights. Treadmill walks, runs and hikes can set incline_pct on each cardio segment. Every session needs a short name (≤ 24 characters) and its own line of encouragement, new each time (see recent_encouragement in get_training_context). Before saving, check warm-ups for paired moves (leg swings front-to-back and side-to-side, both sides of one-sided moves). The server checks exercises, gym equipment, injuries, and recovery: errors mean nothing was saved, warnings are worth mentioning to the user.",
       inputSchema: WorkoutPlan,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
@@ -530,7 +541,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     {
       title: "Save program",
       description:
-        "Saves a multi-week program to the user's OpenWeights app: session templates, a weekly rotation, and one row per week (phase, RPE offset, volume scale). The app generates each week from these and picks the weights. Check warm-ups for paired moves (leg swings front-to-back and side-to-side) before saving. Use save_workout_plan with program_id to override a single upcoming session.",
+        "Saves a multi-week program to the user's OpenWeights app: session templates, a weekly rotation, and one row per week (phase, RPE offset, volume scale). The app generates each week from these and picks the weights. Each week carries one line of encouragement per workout, all different and none a repeat of recent_encouragement. Check warm-ups for paired moves (leg swings front-to-back and side-to-side) before saving. Use save_workout_plan with program_id to override a single upcoming session.",
       inputSchema: ProgramPlan,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },

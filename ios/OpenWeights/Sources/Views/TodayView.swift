@@ -102,7 +102,7 @@ struct UpNextCard: View {
                 .padding(.top, 6)
             }
             VStack(spacing: 10) {
-                Button { model.start(item, gym: chosen) } label: { Text("Start \(session.name)").lineLimit(1) }
+                Button { model.start(item, gym: chosen) } label: { StartLabel(name: session.name) }
                     .buttonStyle(PrimaryButtonStyle(height: 60))
                 Button(action: open) { Label("See the lifts", systemImage: "chevron.right").labelStyle(TrailingIcon()) }
                     .buttonStyle(SecondaryButtonStyle(height: 48))
@@ -122,6 +122,18 @@ struct UpNextCard: View {
         let label = model.upNextLabel(item)
         for prefix in ["Today, ", "Up next, "] where label.hasPrefix(prefix) { return String(label.dropFirst(prefix.count)).capitalizedFirst }
         return label
+    }
+}
+
+/// "Start Lower B", or "Start workout" when the name doesn't fit on the button (#19).
+struct StartLabel: View {
+    let name: String
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text("Start \(name)").lineLimit(1)
+            Text("Start workout").lineLimit(1)
+        }
+        .accessibilityLabel("Start \(name)")
     }
 }
 
@@ -415,7 +427,7 @@ struct SessionPreview: View {
             }
             .screenBackground()
             .safeAreaInset(edge: .bottom) {
-                Button { dismiss(); model.start(item, gym: chosen) } label: { Text("Start \(session.name)").lineLimit(1) }
+                Button { dismiss(); model.start(item, gym: chosen) } label: { StartLabel(name: session.name) }
                     .buttonStyle(PrimaryButtonStyle(height: 60))
                     .padding(.horizontal, 20).padding(.bottom, 8)
             }

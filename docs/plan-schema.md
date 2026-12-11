@@ -79,14 +79,27 @@ interface WorkoutPlan {
 
 interface SessionPlan {
   ref: string;                        // unique within the plan: "A", "B", …
-  name: string;                       // "Upper A: Heavy Press"
+  name: string;                       // ≤ 24 chars: "Upper A: Heavy Press" (#19)
   date?: string;                      // suggested date; user can move it
   gym_id?: string;                    // default: gyms.by_day for the date, else default_gym_id
   estimated_minutes: number;
   intent?: string;                    // ≤ 280 chars, coach note shown at start
+  encouragement: string;              // required, ≤ 140 chars: words of support shown as the workout starts (#20)
   warmup?: "auto" | "none";          // reserved: the app adds no warm-up itself; plan phase: warmup blocks
   blocks: Block[];                    // 1–16, in order; warm-up/cool-down blocks set phase
 }
+```
+
+**Encouragement (#20).** Every workout gets one or two sentences of support, written for
+this user and this workout (their goal, a recent best, coming back after a break, a hard
+week), never a generic slogan or guilt. The app shows it in the opening animation when the
+workout starts. It must be new: the server refuses a line that matches one in the
+snapshot's `recent_encouragement` (the last lines the phone received) or in a plan still
+waiting to sync, ignoring case and punctuation, or that only changes the ending of one
+(same first five words). Programs carry them per week (`weeks[].encouragement`, one per
+workout in rotation order); templates don't.
+
+```ts
 ```
 
 ### Blocks
@@ -227,12 +240,12 @@ interface ProgramPlan {
   schema_version: "1.0";
   based_on_snapshot_id: string;
   replaces_program_id?: string;
-  name: string;                       // "Winter strength block"
+  name: string;                       // ≤ 32 chars: "Winter strength block"
   intent: string;                     // ≤ 600 chars: goal, split, how it progresses
   start_date: string;
   split: string;                      // "Upper/Lower, 4x/week"
   days?: ("mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun")[];
-  templates: SessionPlan[];           // refs "A", "B", …
+  templates: SessionPlan[];           // refs "A", "B", …; no date or encouragement
   rotation: string[];                 // weekly order: ["A", "B", "C", "D"]
   weeks: {                            // 1–16 entries
     week: number;
@@ -240,6 +253,7 @@ interface ProgramPlan {
     rpe_offset?: number;              // added to every RPE target: −2 to +1
     volume_scale?: number;            // multiplies set counts: 0.4 to 1.3 (min 1 set)
     note?: string;
+    encouragement: string[];          // required: one new line per workout, in rotation order
   }[];
   new_exercises?: NewExercise[];
 }
@@ -423,6 +437,7 @@ plan tiers, mobile) before release.
       "date": "2026-12-10",
       "estimated_minutes": 60,
       "intent": "Week 4 of accumulation. Top set should feel like 2 reps left.",
+      "encouragement": "Your incline press is up 10 lb in a month. Trust the work and own that top set.",
       "warmup": "auto",
       "blocks": [
         { "type": "straight", "exercises": [{

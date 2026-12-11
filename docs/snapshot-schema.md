@@ -57,6 +57,7 @@ interface TrainingSnapshot {
   plan_outcomes: PlanOutcome[];       // last 10 plans the assistant made
   notes: CoachNote[];                 // last 15 user notes
   custom_exercises: CustomExercise[]; // user's own library additions, cap 100
+  recent_encouragement: string[];     // last 40 lines of encouragement the phone received, newest first (#20)
 }
 
 interface CustomExercise {            // same shape as NewExercise in plan-schema.md

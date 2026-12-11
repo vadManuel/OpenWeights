@@ -45,6 +45,10 @@ final class AppModel {
     var message: String? { didSet { if message != oldValue { undo = nil } } }
     /// Shown as "Undo" on the toast with the current message.
     var undo: (() -> Void)?
+    /// The assistant's words for the workout just started (#20), shown before the first set.
+    /// Guided mode waits for it. Not saved: a relaunch goes straight to the workout.
+    struct Intro: Equatable { var title: String; var line: String }
+    var intro: Intro?
     let backup = CloudBackup()
     /// Length of the current rest period, for the timer ring. Not saved: after a relaunch
     /// the ring starts full from what's left.
@@ -302,6 +306,7 @@ final class AppModel {
             draft.planId = Programs.sessionPlanId(program: program.id, entry: entry.id)
             showingList = false
             activeWorkout = draft
+            intro = Self.intro(for: entry.session)
             workoutOpen = true
         } catch { message = "Couldn't start: \(error.localizedDescription)" }
     }
@@ -310,9 +315,15 @@ final class AppModel {
         do {
             showingList = false
             activeWorkout = try workouts.draft(plan: plan, session: session, gym: gym)
+            intro = Self.intro(for: session)
             workoutOpen = true
         }
         catch { message = "Couldn't start: \(error.localizedDescription)" }
+    }
+
+    static func intro(for session: SessionPlan) -> Intro? {
+        guard let line = session.encouragement?.trimmingCharacters(in: .whitespacesAndNewlines), !line.isEmpty else { return nil }
+        return Intro(title: session.name, line: line)
     }
 
     func startEmpty(gym: Gym?) {

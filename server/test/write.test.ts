@@ -25,6 +25,10 @@ async function setup(mutate?: (snap: Record<string, any>) => void) {
 
 const set = (count: number, reps: number | [number, number], rpe = 8) => ({ count, reps, intensity: { rpe } });
 
+let lineNo = 0;
+/** A new line of encouragement each time, as the server requires (#20). */
+const line = () => `Workout ${++lineNo}: your chest is fresh, so press with intent today.`;
+
 function upperPlan(overrides: Record<string, any> = {}) {
   return {
     based_on_snapshot_id: SNAP,
@@ -36,6 +40,7 @@ function upperPlan(overrides: Record<string, any> = {}) {
         date: "2026-12-11",
         gym_id: WORK,
         estimated_minutes: 60,
+        encouragement: line(),
         warmup: "auto",
         blocks: [
           {
@@ -365,10 +370,10 @@ describe("programs and plan management", () => {
     ],
     rotation: ["UA", "LA", "UA", "LA"],
     weeks: [
-      { week: 1, phase: "accumulation" },
-      { week: 2, phase: "accumulation", rpe_offset: 0.5 },
-      { week: 3, phase: "intensification", rpe_offset: 1 },
-      { week: 4, phase: "deload", rpe_offset: -2, volume_scale: 0.5 },
+      { week: 1, phase: "accumulation", encouragement: [line(), line(), line(), line()] },
+      { week: 2, phase: "accumulation", rpe_offset: 0.5, encouragement: [line(), line(), line(), line()] },
+      { week: 3, phase: "intensification", rpe_offset: 1, encouragement: [line(), line(), line(), line()] },
+      { week: 4, phase: "deload", rpe_offset: -2, volume_scale: 0.5, encouragement: [line(), line(), line(), line()] },
     ],
   });
 
@@ -381,8 +386,35 @@ describe("programs and plan management", () => {
 
     const badRef = { ...program(), rotation: ["UA", "XX"] };
     expect((await callJson(client, "save_program", badRef)).text).toMatch(/"XX" is not a template ref/);
-    const badWeeks = { ...program(), weeks: [{ week: 2, phase: "accumulation" }] };
+    const badWeeks = { ...program(), weeks: [{ week: 2, phase: "accumulation", encouragement: [line(), line(), line(), line()] }] };
     expect((await callJson(client, "save_program", badWeeks)).text).toMatch(/numbered 1, 2, 3/);
+    const short = program();
+    short.weeks[0]!.encouragement = [line()];
+    expect((await callJson(client, "save_program", short)).text).toMatch(/week 1 has 1 lines of encouragement for 4 workouts/);
+    const longName = { ...program(), name: "Winter strength block for the wedding" };
+    expect((await callJson(client, "save_program", longName)).text).toMatch(/program names are at most 32 characters/);
+  });
+
+  it("needs a short name and a new line of encouragement for every workout (#19, #20)", async () => {
+    const { client } = await setup();
+    const noLine = upperPlan();
+    delete (noLine.sessions[0] as any).encouragement;
+    expect((await callJson(client, "save_workout_plan", noLine)).isError).toBe(true);
+
+    const long = upperPlan();
+    long.sessions[0]!.name = "Upper B: heavy press and rows";
+    expect((await callJson(client, "save_workout_plan", long)).text).toMatch(/session names are at most 24 characters/);
+
+    const first = upperPlan();
+    first.sessions[0]!.encouragement = "You've got this: one more good week before the deload.";
+    expect((await callJson(client, "save_workout_plan", first)).isError).toBe(false);
+    // Waiting in the outbox counts as recent; punctuation and case don't make it new.
+    const again = upperPlan();
+    again.sessions[0]!.encouragement = "you've got this - one more good week before the deload!";
+    expect((await callJson(client, "save_workout_plan", again)).text).toMatch(/repeats a recent line of encouragement/);
+    // Same first five words, new ending: still a repeat.
+    again.sessions[0]!.encouragement = "You've got this: one more strong session, then rest.";
+    expect((await callJson(client, "save_workout_plan", again)).text).toMatch(/repeats a recent line/);
   });
 
   it("lists pending plans and cancels them", async () => {
@@ -446,6 +478,7 @@ describe("live-test fixes", () => {
     const during = await callJson(client, "save_workout_plan", plan);
     expect(during.body.sessions[0].gym).toBe("Hotel");
     plan.sessions[0]!.date = "2026-12-21";
+    plan.sessions[0]!.encouragement = line(); // a new workout, a new line
     const after = await callJson(client, "save_workout_plan", plan);
     expect(after.body.sessions[0].gym).toBe("Home garage");
     expect(g.body.gym.temporary_from).toBe("2026-12-14");

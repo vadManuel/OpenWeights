@@ -433,11 +433,22 @@ public struct SnapshotBuilder: Sendable {
                 .init(id: $0.id, name: $0.name, pattern: $0.pattern, measure: $0.measure, primary_muscles: $0.primaryMuscles,
                       secondary_muscles: $0.secondaryMuscles.nilIfEmpty, equipment: $0.equipment,
                       equipment_alternatives: $0.equipmentAlternatives.nilIfEmpty, added_by: $0.addedBy)
-            }
+            },
+            recent_encouragement: Self.recentEncouragement(input.plans).nilIfEmpty
         )
     }
 
     // MARK: helpers
+
+    /// Lines of encouragement from the plans and programs received, newest first, up to 40.
+    static func recentEncouragement(_ plans: [PlanRecord]) -> [String] {
+        let lines = plans.sorted { $0.receivedAt > $1.receivedAt }.flatMap { p -> [String] in
+            if let plan = p.workoutPlan { return plan.sessions.compactMap(\.encouragement) }
+            if let program = p.programPlan { return program.weeks.flatMap { $0.encouragement ?? [] } }
+            return []
+        }
+        return Array(lines.prefix(40))
+    }
 
     static func minutes(_ s: LoggedSession) -> Double {
         if let active = s.session.activeSeconds { return max(1, active / 60) }

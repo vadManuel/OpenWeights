@@ -27,6 +27,8 @@ public struct Snapshot: Codable, Sendable, Equatable {
     public var plan_outcomes: [PlanOutcome]
     public var notes: [NoteOut]?
     public var custom_exercises: [CustomExerciseOut]
+    /// The last lines of encouragement the phone received, newest first: the assistant writes new ones (#20).
+    public var recent_encouragement: [String]? = nil
 
     public struct ProfileOut: Codable, Sendable, Equatable {
         public var age_years: Int?
