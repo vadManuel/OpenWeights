@@ -27,6 +27,8 @@ copy). Keep it under the length asked for (default 400 words). Don't edit files.
    - Skip is never a one-tap button: it stays behind a menu.
    - No calorie estimate without sex, birth year, height and weight; body data is optional.
    - Warm-up and cool-down come only from the assistant's plan.
+   - No serif typefaces anywhere: SF Pro (any width) or SF Pro Rounded only. In HTML
+     mockups, check the render didn't fall back to a serif.
 3. **Contrast.** Text 4.5:1 (3:1 at 24 pt and up), control edges and chart marks 3:1, in
    light AND dark mode. Compute the ratios; don't eyeball them. Colours that must be told
    apart also differ in lightness (they survive tinted widgets and colour blindness).
