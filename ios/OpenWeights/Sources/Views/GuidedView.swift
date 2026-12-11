@@ -58,8 +58,8 @@ struct GuidedView: View {
 
     // MARK: Header
 
-    /// Controls float in Liquid Glass over solid content: minimize and All sets on the
-    /// left, sound and pause grouped on the right.
+    /// Controls float in Liquid Glass over solid content: minimize on the left, where you are
+    /// in the middle (tap it for all lifts), sound and pause on the right.
     func header(_ w: WorkoutDraft) -> some View {
         let (n, total) = w.exercisePosition(of: w.guideStep)
         let finished = w.guide?.phase == .done
@@ -68,30 +68,28 @@ struct GuidedView: View {
                 Button { model.workoutOpen = false } label: { Image(systemName: "chevron.down").frame(width: 24, height: 30) }
                     .buttonStyle(.glass).buttonBorderShape(.circle)
                     .accessibilityLabel("Minimize workout")
-                Button { model.showingList = true } label: { Image(systemName: "list.bullet").frame(width: 24, height: 30) }
-                    .buttonStyle(.glass).buttonBorderShape(.circle)
-                    .accessibilityLabel("All sets")
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack {
-                        Text(finished ? "All done" : "Exercise \(n) of \(total)").font(.caption.weight(.bold)).foregroundStyle(Palette.text)
-                        Spacer()
-                        TimelineView(.periodic(from: .now, by: 30)) { ctx in
-                            let paused = w.pausedSeconds(at: ctx.date) ?? 0
-                            Text("\(max(0, Int((ctx.date.timeIntervalSince(w.startedAt) - paused) / 60))) min")
-                                .font(.caption).monospacedDigit().foregroundStyle(Palette.secondary)
+                Button { model.showingList = true } label: {
+                    HStack(spacing: 10) {
+                        HStack(spacing: 3) {
+                            Text(finished ? "All done" : "Lift \(n) of \(total)").font(.footnote.weight(.semibold))
+                            Image(systemName: "chevron.down").font(.caption2.weight(.bold))
+                        }
+                        .foregroundStyle(Palette.text).fixedSize()
+                        HStack(spacing: 3) {
+                            ForEach(1...max(total, 1), id: \.self) { k in
+                                Capsule()
+                                    .fill(finished || k < n ? Palette.text : k == n ? Palette.accent : Palette.chartMark)
+                                    .frame(height: 5)
+                            }
                         }
                     }
-                    HStack(spacing: 4) {
-                        ForEach(1...max(total, 1), id: \.self) { k in
-                            Capsule()
-                                .fill(k < n || finished ? Palette.volt : k == n ? Color.clear : Palette.chartMark) // 3:1 (#16)
-                                .overlay { if k == n && !finished { Capsule().strokeBorder(Palette.volt, lineWidth: 2) } }
-                                .frame(height: 6)
-                        }
-                    }
+                    .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 46)
+                    .contentShape(Capsule())
                 }
-                .padding(.horizontal, 4)
-                .accessibilityElement(children: .combine)
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .accessibilityLabel(finished ? "All done" : "Lift \(n) of \(total)")
+                .accessibilityHint("Shows all lifts")
                 HStack(spacing: 0) {
                     Menu {
                         Toggle(isOn: $sounds) { Label("Sounds", systemImage: "speaker.wave.2") }
@@ -99,12 +97,12 @@ struct GuidedView: View {
                         Toggle(isOn: $haptics) { Label("Haptics", systemImage: "iphone.radiowaves.left.and.right") }
                     } label: {
                         Image(systemName: voice ? "speaker.wave.3.fill" : sounds ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                            .foregroundStyle(sounds || voice ? Palette.voltText : Palette.secondary)
-                            .frame(width: 44, height: 44)
+                            .foregroundStyle(Palette.text)
+                            .frame(width: 44, height: 46)
                     }
                     .accessibilityLabel("Sound, voice and haptics")
                     Button { model.guide { w, now in w.pauseGuide(now: now); return [] } } label: {
-                        Image(systemName: "pause.fill").foregroundStyle(Palette.text).frame(width: 44, height: 44)
+                        Image(systemName: "pause.fill").foregroundStyle(Palette.text).frame(width: 44, height: 46)
                     }
                     .accessibilityLabel("Pause")
                     .disabled(finished)
@@ -148,81 +146,107 @@ struct SetStepView: View {
 
     var body: some View {
         if let w = model.activeWorkout, let it = w.items[safe: item], let s = it.sets[safe: set] {
-            let hero = w.hero(item: item, set: set)
             let run = w.displayGroups.first { $0.contains(item) } ?? [item]
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    if run.count > 1 { SupersetChain(run: run, current: item, round: set) }
-                    Spacer()
-                    if let since = w.guide?.lastLoggedAt, w.guide?.lastLogged != w.guide?.current {
-                        TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                            Text("Rested \(Duration.seconds(max(0, ctx.date.timeIntervalSince(since))).formatted(.time(pattern: .minuteSecond)))")
-                                .font(.footnote).monospacedDigit().foregroundStyle(Palette.secondary)
+            let unit = model.units.load.rawValue
+            let picture = LoadPicture(implement: it.implement, load: s.load, unit: unit)
+            VStack(alignment: .leading, spacing: 12) {
+                if run.count > 1 { SupersetChain(run: run, current: item, round: set) }
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    TapeTag(w.setLabel(item: item, set: set))
+                    Text(it.name).font(.headline).foregroundStyle(Palette.text).lineLimit(2)
+                    Spacer(minLength: 0)
+                }
+                .accessibilityElement(children: .combine)
+                SetHero(item: it, set: s, unit: unit, hero: w.hero(item: item, set: set))
+                if adjusting {
+                    Steppers(item: item, set: set).transition(.opacity)
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        EquipmentHero(picture: picture, kg: unit == "kg", unit: unit)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                        if let words = picture.words, case .barbell = picture.kind {
+                            Text(words).font(.title2.weight(.bold)).monospacedDigit().foregroundStyle(Palette.text)
                         }
                     }
+                    .frame(maxHeight: .infinity)
                 }
-                .frame(minHeight: 28)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(w.setLabel(item: item, set: set)).font(.footnote.weight(.bold)).tracking(0.8).foregroundStyle(Palette.voltText)
-                    Text(it.name).font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text).lineLimit(2).minimumScaleFactor(0.7)
-                    if let last = it.lastTime { Text("Last time · \(last)").font(.subheadline).foregroundStyle(Palette.secondary).lineLimit(1) }
-                    if s.done { Label("Logged. Set done again to update it.", systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(Palette.voltText) }
+                    if s.done { Label("Logged. Set done again to update it.", systemImage: "checkmark.circle.fill").foregroundStyle(Palette.done) }
+                    if let last = it.lastTime { Text("Last time: \(last)").foregroundStyle(Palette.secondary).lineLimit(1) }
+                    if let cue = it.cue { Text(cue).foregroundStyle(Palette.secondary) }
+                    if it.calibrate { Text("New exercise: start light and work up to the target effort.").foregroundStyle(Palette.secondary) }
                 }
-                VStack(spacing: 10) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(hero.main).font(.system(size: 64, weight: .heavy)).monospacedDigit()
-                            .lineLimit(1).minimumScaleFactor(0.5)
-                        if let u = hero.unit { Text(u).font(.title3.weight(.bold)).foregroundStyle(Palette.secondary) }
+                .font(.subheadline)
+                Spacer(minLength: 4)
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    let rested: String? = w.guide?.lastLoggedAt.flatMap { since in
+                        w.guide?.lastLogged != w.guide?.current
+                            ? "Rested \(Duration.seconds(max(0, ctx.date.timeIntervalSince(since))).formatted(.time(pattern: .minuteSecond)))." : nil
                     }
-                    .foregroundStyle(Palette.text)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityLabel(spokenHero(it, s))
-                    HStack {
-                        Text(target(s, unit: model.units.load.rawValue)).font(.subheadline).foregroundStyle(Palette.text.opacity(0.85))
-                        Spacer()
-                        Button(adjusting ? "Done" : "Adjust") { withAnimation(.snappy) { adjusting.toggle() } }
-                            .font(.subheadline.weight(.bold)).foregroundStyle(Palette.text)
-                            .padding(.horizontal, 14).frame(minHeight: 40)
-                            .overlay { Capsule().strokeBorder(Palette.stroke) }
+                    let line = [rested, w.restAfterLine(item: item, set: set).map { $0 + "." }].compactMap { $0 }.joined(separator: " ")
+                    if !line.isEmpty {
+                        Text(line).font(.subheadline).monospacedDigit().foregroundStyle(Palette.secondary).frame(maxWidth: .infinity)
                     }
-                    if adjusting { Steppers(item: item, set: set) }
-                }
-                .padding(16)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                PlatesLine(item: it, set: s, unit: model.units.load.rawValue)
-                if let cue = it.cue { Text(cue).font(.subheadline).foregroundStyle(Palette.secondary) }
-                if it.calibrate {
-                    Label("New exercise: start light and work up to the target effort.", systemImage: "scope")
-                        .font(.footnote).foregroundStyle(Palette.secondary)
-                }
-                Spacer(minLength: 8)
-                if let after = w.restAfterLine(item: item, set: set) {
-                    Text(after).font(.subheadline).foregroundStyle(Palette.tertiary).frame(maxWidth: .infinity)
                 }
                 Button {
                     guard !model.guideGuarded else { return }
                     model.guide { w, now in w.completeStep(now: now) }
-                } label: { Label("Set done", systemImage: "checkmark").font(.title3.weight(.heavy)) }
+                } label: { Text(adjusting ? "Save and set done" : "Set done").font(.title3.weight(.bold)) }
                     .buttonStyle(PrimaryButtonStyle(height: 72))
                     .opacity(model.guideGuarded ? 0.55 : 1)
-                StepFooter()
+                StepFooter(adjusting: $adjusting)
             }
+            .animation(.snappy, value: adjusting)
             .onChange(of: set) { _, _ in adjusting = false }
         }
     }
+}
 
-    func target(_ s: WorkoutDraft.PlannedSet, unit: String) -> String {
-        var parts: [String] = []
-        if let r = s.targetReps { parts.append("\(r.label) reps") }
-        if let rpe = s.targetRpe { parts.append("RPE \(TrainingMath.number(rpe))") }
-        let t = parts.isEmpty ? "No target" : "Target " + parts.joined(separator: " @ ")
-        if let l = s.suggestedLoad, s.load != l { return t + " · suggested \(TrainingMath.number(l)) \(unit)" }
-        return t
+/// The load, stamped big, and what to do with it: "280" over "lb for 5 reps".
+struct SetHero: View {
+    @Environment(AppModel.self) private var model
+    let item: WorkoutDraft.Item
+    let set: WorkoutDraft.PlannedSet
+    let unit: String
+    let hero: (main: String, unit: String?)
+    @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 104
+    @ScaledMetric(relativeTo: .title2) private var mid: CGFloat = 44
+
+    var each: Bool { item.implement.map { if case .dumbbells = $0 { true } else { false } } ?? false }
+    var reps: String { self.set.reps.map(String.init) ?? self.set.targetReps?.label ?? "–" }
+
+    var body: some View {
+        Group {
+            if item.measure(of: set) == .loadReps, let load = set.load {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(TrainingMath.number(load)).font(.stamped(min(big, 150))).lineLimit(1).minimumScaleFactor(0.4)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) { forWords; repsNumber; repsWord }
+                        VStack(alignment: .leading, spacing: 0) { forWords; HStack(alignment: .firstTextBaseline, spacing: 8) { repsNumber; repsWord } }
+                    }
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(hero.main).font(.stamped(min(big * 0.77, 120))).lineLimit(1).minimumScaleFactor(0.4)
+                    if let u = hero.unit { Text(u).font(.title2.weight(.medium)).foregroundStyle(Palette.secondary) }
+                }
+            }
+        }
+        .foregroundStyle(Palette.text)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
     }
 
-    func spokenHero(_ it: WorkoutDraft.Item, _ s: WorkoutDraft.PlannedSet) -> String {
-        [s.load.map { "\(TrainingMath.number($0)) \(model.units.load == .kg ? "kilograms" : "pounds")" }, s.reps.map { "\($0) reps" }]
-            .compactMap { $0 }.joined(separator: ", ")
+    var forWords: some View { Text(each ? "\(unit) each, for" : "\(unit) for").font(.title2.weight(.medium)).foregroundStyle(Palette.secondary) }
+    var repsNumber: some View { Text(reps).font(.stamped(mid)) }
+    var repsWord: some View { Text(set.reps == 1 ? "rep" : "reps").font(.title2.weight(.medium)).foregroundStyle(Palette.secondary) }
+
+    /// What the screen shows, in words: "280 pounds for 5 reps", "40 pounds each, for 10 reps".
+    var spoken: String {
+        guard item.measure(of: set) == .loadReps, let load = set.load else { return [hero.main, hero.unit].compactMap { $0 }.joined(separator: " ") }
+        let u = model.units.load == .kg ? "kilograms" : "pounds"
+        return "\(TrainingMath.number(load)) \(u)\(each ? " each," : "") for \(reps) \(set.reps == 1 ? "rep" : "reps")"
     }
 }
 
@@ -243,9 +267,9 @@ struct SupersetChain: View {
                     Text("\(letter)\(n + 1)\(done ? " ✓" : i == current ? " now" : "")")
                         .font(.footnote.weight(.heavy))
                         .padding(.horizontal, 10).frame(height: 28)
-                        .foregroundStyle(done ? Palette.onVolt : Palette.text)
-                        .background(done ? Palette.volt : .clear, in: Capsule())
-                        .overlay { if i == current && !done { Capsule().strokeBorder(Palette.volt, lineWidth: 2) } }
+                        .foregroundStyle(done ? Palette.onDone : Palette.text)
+                        .background(done ? Palette.done : .clear, in: Capsule())
+                        .overlay { if i == current && !done { Capsule().strokeBorder(Palette.accent, lineWidth: 2) } }
                 }
             }
         }
@@ -301,56 +325,18 @@ struct Steppers: View {
     }
 }
 
-/// Plates per side, drawn and in words, or the dumbbell pair.
-struct PlatesLine: View {
-    let item: WorkoutDraft.Item
-    let set: WorkoutDraft.PlannedSet
-    let unit: String
-
-    var body: some View {
-        if item.measure == .loadReps, let load = set.load, let imp = item.implement {
-            switch imp {
-            case .barbell:
-                if let plates = LoadResolver.platesPerSide(load: load, implement: imp) {
-                    let text = plates.isEmpty ? "Empty bar" : plates.map { TrainingMath.number($0) }.joined(separator: " · ") + " per side"
-                    HStack(spacing: 14) {
-                        HStack(spacing: 3) {
-                            RoundedRectangle(cornerRadius: 2).fill(Palette.stroke).frame(width: 8, height: 16)
-                            ForEach(Array(plates.enumerated()), id: \.offset) { _, p in
-                                let big = p >= (unit == "kg" ? 20 : 45)
-                                Text(TrainingMath.number(p))
-                                    .font(.system(size: 9, weight: .heavy)).foregroundStyle(Palette.onVolt)
-                                    .rotationEffect(.degrees(-90)).fixedSize()
-                                    .frame(width: 20, height: plateHeight(p))
-                                    .background(Palette.volt.opacity(big ? 1 : 0.75), in: RoundedRectangle(cornerRadius: 4))
-                            }
-                            Rectangle().fill(Palette.stroke).frame(width: 20, height: 7)
-                        }
-                        .accessibilityHidden(true)
-                        Text(text).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(Palette.text)
-                    }
-                }
-            case .dumbbells: Text("Pair of \(TrainingMath.number(load))s").font(.title3.weight(.bold)).foregroundStyle(Palette.text)
-            case .kettlebells: Text("\(TrainingMath.number(load)) \(unit) kettlebell").font(.title3.weight(.bold)).foregroundStyle(Palette.text)
-            default: EmptyView()
-            }
-        }
-    }
-
-    func plateHeight(_ p: Double) -> CGFloat {
-        let lb = unit == "kg" ? p * 2.2 : p
-        return lb >= 45 ? 62 : lb >= 25 ? 48 : lb >= 10 ? 36 : 28
-    }
-}
-
-/// ‹ Previous, and on the right what can be done instead of this step: "Swap or skip…" on
-/// sets, "Skip…" on a cardio block's log. Skipping always takes a menu (never one tap), with
-/// Skip in its own section, farthest from the thumb. Intervals have none: End… holds it (#9).
 struct StepFooter: View {
     enum Options { case set, cardio, none }
     @Environment(AppModel.self) private var model
     var options: Options = .set
+    /// The set screen's Adjust toggle; nil where there's nothing to adjust.
+    var adjusting: Binding<Bool>? = nil
     @State private var swapping: Int?
+
+    init(options: Options = .set, adjusting: Binding<Bool>? = nil) {
+        self.options = options
+        self.adjusting = adjusting
+    }
 
     /// The exercise of the step on screen (or coming up, during a rest), if it can be swapped.
     var swapIndex: Int? {
@@ -366,29 +352,41 @@ struct StepFooter: View {
     }
 
     var body: some View {
-        HStack {
-            Button("‹ Previous") { model.guide { w, now in w.previousStep(now: now) } }
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary).frame(minHeight: 44)
-                .disabled((model.activeWorkout?.guideIndex ?? 0) == 0)
-            Spacer()
+        HStack(spacing: 0) {
+            Button { model.guide { w, now in w.previousStep(now: now) } } label: {
+                Label("Previous", systemImage: "chevron.left").labelStyle(.titleAndIcon).frame(maxWidth: .infinity, minHeight: 52)
+            }
+            .disabled((model.activeWorkout?.guideIndex ?? 0) == 0)
+            divider
             // Warm-up and cool-down are optional: one tap skips the rest of the round.
             if let w = model.activeWorkout, let round = w.roundName(of: w.guideStep) {
                 Button("Skip \(round.lowercased())") { model.guide { w, now in w.skipRound(now: now) } }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
-                    .padding(.horizontal, 14).frame(minHeight: 44)
-                    .overlay { Capsule().strokeBorder(Palette.stroke) }
-                Spacer()
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                divider
+            } else if let adjusting {
+                Button(adjusting.wrappedValue ? "Done" : "Adjust") { adjusting.wrappedValue.toggle() }
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                divider
             }
             switch options {
             case .set: setMenu
             case .cardio: cardioMenu
-            case .none: EmptyView()
+            case .none: Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
             }
         }
+        .font(.subheadline.weight(.semibold))
+        .lineLimit(1).minimumScaleFactor(0.75)
+        .foregroundStyle(Palette.text)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 8)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1) // three equal parts; bigger sizes truncate
         .sheet(isPresented: .init(get: { swapping != nil }, set: { if !$0 { swapping = nil } })) {
             if let i = swapping { SwapSheet(index: i) }
         }
     }
+
+    var divider: some View { Rectangle().fill(Palette.hairline).frame(width: 1, height: 22) }
 
     var setMenu: some View {
         let canSwap = swapIndex != nil || holdable != nil
@@ -406,9 +404,7 @@ struct StepFooter: View {
                 Button { model.setHold(true, item: i, set: j) } label: { Label("Do a hold instead", systemImage: "timer") }
             }
         } label: {
-            Text(canSwap ? "Swap or skip…" : "Skip…").font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 16).frame(minHeight: 44)
-                .overlay { Capsule().strokeBorder(Palette.stroke) }
+            Text(canSwap ? "Swap or skip…" : "Skip…").frame(maxWidth: .infinity, minHeight: 52)
         }
         .menuOrder(.fixed)
         .foregroundStyle(Palette.text)
@@ -423,9 +419,7 @@ struct StepFooter: View {
                 Text("Logs nothing, moves on")
             }
         } label: {
-            Text("Skip…").font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 16).frame(minHeight: 44)
-                .overlay { Capsule().strokeBorder(Palette.stroke) }
+            Text("Skip…").frame(maxWidth: .infinity, minHeight: 52)
         }
         .foregroundStyle(Palette.text)
         .accessibilityLabel("Skip")
@@ -438,74 +432,120 @@ struct StepFooter: View {
 struct RestStepView: View {
     @Environment(AppModel.self) private var model
     @State private var editing = false
+    /// The set just logged beats every earlier one of the exercise (estimated 1RM).
+    @State private var best = false
 
     var body: some View {
         if let w = model.activeWorkout, let g = w.guide {
-            VStack(alignment: .leading, spacing: 16) {
-                if case let .set(i, j)? = w.lastLoggedStep {
-                    HStack(spacing: 12) {
-                        Image(systemName: "checkmark").font(.footnote.weight(.heavy)).foregroundStyle(Palette.onVolt)
-                            .frame(width: 26, height: 26).background(Palette.volt, in: Circle())
-                        (Text("Logged ").foregroundStyle(Palette.secondary) + Text("\(w.items[i].name) \(w.hero(item: i, set: j).main)").bold())
-                            .font(.subheadline).foregroundStyle(Palette.text).lineLimit(2)
-                        Spacer(minLength: 4)
-                        Button("Edit") { editing = true }
-                            .font(.subheadline.weight(.bold)).foregroundStyle(Palette.text)
-                            .padding(.horizontal, 14).frame(minHeight: 40)
-                            .overlay { Capsule().strokeBorder(Palette.stroke) }
-                    }
-                    .padding(.vertical, 10).padding(.leading, 16).padding(.trailing, 10)
-                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .sheet(isPresented: $editing) {
-                        NavigationStack {
-                            VStack(spacing: 16) {
-                                Text(w.hero(item: i, set: j).main).font(.system(size: 56, weight: .heavy)).monospacedDigit()
-                                Steppers(item: i, set: j)
-                                Spacer()
-                            }
-                            .padding(20)
-                            .navigationTitle("Edit \(w.items[i].name)")
-                            .navigationBarTitleDisplayMode(.inline)
-                            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { editing = false } } }
+            ZStack(alignment: .bottom) {
+                // Behind the glass: the set that comes next, as it will look.
+                if case let .set(i, j)? = w.guideStep, let it = w.items[safe: i], let s = it.sets[safe: j] {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 8) {
+                            TapeTag(w.setLabel(item: i, set: j))
+                            Text(it.name).font(.headline).foregroundStyle(Palette.text).lineLimit(1)
                         }
-                        .presentationDetents([.medium])
+                        SetHero(item: it, set: s, unit: model.units.load.rawValue, hero: w.hero(item: i, set: j))
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .accessibilityHidden(true)
                 }
-                HStack(spacing: 18) {
-                    ClockRing(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft, size: 150, tint: Palette.secondary, label: "REST")
-                    VStack(spacing: 8) {
-                        Button("+15 s") { model.guide { w, now in w.extendClock(by: 15, now: now); return [] } }
-                            .buttonStyle(SecondaryButtonStyle(height: 50))
-                        Button("−15 s") { model.guide { w, now in w.extendClock(by: -15, now: now); return [] } }
-                            .buttonStyle(SecondaryButtonStyle(height: 50))
-                    }
-                }
-                if g.rate != nil { RatingView() }
-                Spacer(minLength: 8)
-                VStack(alignment: .leading, spacing: 6) {
-                    Eyebrow(nextKind(w))
-                    Text(nextTitle(w)).font(.title3.weight(.heavy)).foregroundStyle(Palette.text)
-                    if let detail = nextDetail(w) { Text(detail).font(.headline).monospacedDigit().foregroundStyle(Palette.text.opacity(0.85)) }
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                Button("Skip rest") {
-                    guard !model.guideGuarded else { return }
-                    model.guide { w, now in w.skipClock(now: now) }
-                }
-                .buttonStyle(SecondaryButtonStyle(height: 56))
-                .padding(.bottom, 4)
+                panel(w, g)
             }
+            .task(id: w.guide?.lastLogged.map { "\($0)" } ?? "") { best = isBest(w) }
         }
     }
 
+    func panel(_ w: WorkoutDraft, _ g: GuideState) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            RestClock(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft)
+            if case let .set(i, j)? = w.lastLoggedStep {
+                HStack(spacing: 10) {
+                    if best { TapeTag("Best", .best) }
+                    (Text(best ? "" : "Logged ").foregroundStyle(Palette.secondary) + Text("\(w.items[i].name) \(w.hero(item: i, set: j).main)").bold())
+                        .font(.subheadline).foregroundStyle(Palette.text).lineLimit(2)
+                    Spacer(minLength: 4)
+                    Button("Edit") { editing = true }
+                        .font(.subheadline.weight(.bold)).foregroundStyle(Palette.text)
+                        .padding(.horizontal, 14).frame(minHeight: 44)
+                        .overlay { Capsule().strokeBorder(Palette.text, lineWidth: 1.5) }
+                }
+                .accessibilityElement(children: .combine)
+                .sheet(isPresented: $editing) {
+                    NavigationStack {
+                        VStack(spacing: 16) {
+                            Text(w.hero(item: i, set: j).main).font(.stamped(56)).monospacedDigit()
+                            Steppers(item: i, set: j)
+                            Spacer()
+                        }
+                        .padding(20)
+                        .navigationTitle("Edit \(w.items[i].name)")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { editing = false } } }
+                    }
+                    .presentationDetents([.medium])
+                }
+            }
+            if g.rate != nil { RatingView() }
+            Divider().overlay(Palette.hairline)
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Next: \(nextKind(w))").font(.headline).foregroundStyle(Palette.text)
+                    if let detail = nextDetail(w) { Text(detail).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.text) }
+                }
+                Spacer(minLength: 8)
+                if case let .set(i, j)? = w.guideStep, let s = w.items[i].sets[safe: j] {
+                    EquipmentThumb(picture: LoadPicture(implement: w.items[i].implement, load: s.load, unit: model.units.load.rawValue),
+                                   kg: model.units.load == .kg)
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            HStack(spacing: 8) {
+                Button("−15 s") { model.guide { w, now in w.extendClock(by: -15, now: now); return [] } }
+                    .buttonStyle(InkOutlineButtonStyle())
+                    .accessibilityLabel("15 seconds less")
+                Button("+15 s") { model.guide { w, now in w.extendClock(by: 15, now: now); return [] } }
+                    .buttonStyle(InkOutlineButtonStyle())
+                    .accessibilityLabel("15 seconds more")
+                Button(startLabel(w)) {
+                    guard !model.guideGuarded else { return }
+                    model.guide { w, now in w.skipClock(now: now) }
+                }
+                .buttonStyle(PrimaryButtonStyle(height: 60))
+                .layoutPriority(1)
+            }
+        }
+        .padding(20)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
+        .padding(.bottom, 4)
+    }
+
+    func startLabel(_ w: WorkoutDraft) -> String {
+        guard case let .set(i, j)? = w.guideStep, case let .set(k, _)? = w.lastLoggedStep, k == i else { return "Start now" }
+        return "Start set \(j + 1) now"
+    }
+
+    func isBest(_ w: WorkoutDraft) -> Bool {
+        guard case let .set(i, j)? = w.lastLoggedStep, let it = w.items[safe: i], let s = it.sets[safe: j],
+              it.measure(of: s) == .loadReps, let load = s.load, let reps = s.reps, reps > 0,
+              let mine = TrainingMath.e1rm(load: load, reps: reps, rpe: nil) else { return false }
+        let earlier = it.sets.enumerated().filter { $0.offset != j && $0.element.done }.compactMap { _, x -> Double? in
+            guard let l = x.load, let r = x.reps, r > 0 else { return nil }
+            return TrainingMath.e1rm(load: l, reps: r, rpe: nil)
+        }
+        guard earlier.allSatisfy({ mine > $0 + 0.01 }) else { return false }
+        let toKg = model.units.load == .kg ? 1.0 : 0.45359237
+        guard let history = try? model.workouts.bestE1rmKg(it.exerciseId) else { return false } // never done before: no record to beat
+        return mine * toKg > history + 0.01
+    }
+
     func nextKind(_ w: WorkoutDraft) -> String {
-        guard case let .set(i, _)? = w.guideStep else { return "Next" }
-        guard case let .set(k, _)? = w.lastLoggedStep else { return "Next" }
-        if k == i { return "Next · same exercise" }
+        guard case let .set(i, j)? = w.guideStep else { return nextTitle(w) }
+        guard case let .set(k, _)? = w.lastLoggedStep else { return w.items[i].name }
+        if k == i { return "set \(j + 1), same \(sameWord(w.items[i]))" }
         let sameGroup = w.displayGroups.first { $0.contains(i) }?.contains(k) == true
-        return sameGroup ? "Next round" : "Next · new exercise"
+        return sameGroup ? "\(w.items[i].name), next round" : w.items[i].name
     }
 
     func nextTitle(_ w: WorkoutDraft) -> String {
@@ -516,50 +556,109 @@ struct RestStepView: View {
         }
     }
 
+    func sameWord(_ it: WorkoutDraft.Item) -> String {
+        switch it.implement {
+        case .barbell?: "bar"
+        case .dumbbells?: "dumbbells"
+        case .kettlebells?: "kettlebell"
+        case .stack?: "pin"
+        default: "exercise"
+        }
+    }
+
+    /// "280 × 5" and, when the load changes on a bar, what goes on each side.
     func nextDetail(_ w: WorkoutDraft) -> String? {
         guard case let .set(i, j)? = w.guideStep else { return nil }
         let s = w.items[i].sets[j]
-        let label = w.setLabel(item: i, set: j).split(separator: "·").first.map { $0.trimmingCharacters(in: .whitespaces).sentenceCased } ?? ""
-        var lines = ["\(label) · \(w.hero(item: i, set: j).main)"]
-        if let load = s.load, let imp = w.items[i].implement, let plates = LoadResolver.platesPerSide(load: load, implement: imp), !plates.isEmpty {
-            lines.append(plates.map { TrainingMath.number($0) }.joined(separator: " · ") + " per side")
+        var lines = [w.hero(item: i, set: j).main]
+        var sameLoad = false
+        if case let .set(k, m)? = w.lastLoggedStep, k == i { sameLoad = w.items[k].sets[m].load == s.load }
+        if !sameLoad, let load = s.load, let imp = w.items[i].implement, let plates = LoadResolver.platesPerSide(load: load, implement: imp), !plates.isEmpty {
+            lines.append("Each side: " + plates.map { TrainingMath.number($0) }.joined(separator: ", "))
         }
         return lines.joined(separator: "\n")
     }
 }
 
-/// "How many more could you have done?" after an exercise's last set: 0 · 1–2 · 3+.
+/// "How many more could you have done?" after an exercise's last set: none, 1–2, 3+.
 struct RatingView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let current = model.activeWorkout?.currentRating
-        let names = (model.activeWorkout?.guide?.rate ?? []).compactMap { id in model.activeWorkout?.items.first { $0.id == id }?.name }
         VStack(alignment: .leading, spacing: 8) {
-            Text((names.isEmpty ? "" : ListFormatter.localizedString(byJoining: names) + " done. ") + "How many more could you have done?")
-                .font(.headline).foregroundStyle(Palette.text)
-            Text("Optional. Tells your assistant whether to add weight.").font(.footnote).foregroundStyle(Palette.secondary)
+            Text("How many more could you have done?").font(.headline).foregroundStyle(Palette.text)
             HStack(spacing: 8) {
                 ForEach(RepsLeft.allCases, id: \.self) { r in
                     let on = current == r
                     Button {
                         model.guide { w, _ in w.rate(on ? nil : r); return [] }
                     } label: {
-                        VStack(spacing: 2) {
-                            Text(["0", "1–2", "3+"][r.rawValue]).font(.title2.weight(.heavy))
-                            Text(["none left", "a rep or two", "could do more"][r.rawValue]).font(.caption.weight(.semibold))
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 64)
-                        .foregroundStyle(on ? Palette.onVolt : Palette.text)
-                        .background(on ? Palette.volt : .clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay { if !on { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.stroke) } }
-                        .contentShape(Rectangle())
+                        Text(["None", "1–2", "3+"][r.rawValue]).font(.headline)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .foregroundStyle(on ? Palette.onAccent : Palette.text)
+                            .background(on ? Palette.accent : .clear, in: Capsule())
+                            .overlay { if !on { Capsule().strokeBorder(Palette.text, lineWidth: 2) } }
+                            .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(["None left", "One or two left", "Three or more left"][r.rawValue])
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
+            Text("Optional. Tells your assistant whether to add weight.").font(.footnote).foregroundStyle(Palette.secondary)
         }
+    }
+}
+
+/// The rest clock: stamped minutes and seconds, and a bar that empties.
+struct RestClock: View {
+    let endsAt: Date?
+    let total: Double?
+    let pausedLeft: Double?
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+            let left = pausedLeft ?? endsAt.map { max(0, $0.timeIntervalSince(ctx.date)) } ?? 0
+            let whole = Int(left.rounded(.up))
+            let fraction = total.map { $0 > 0 ? min(1, left / $0) : 0 } ?? 0
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Rest").font(.headline)
+                    Spacer()
+                    if let total { Text("of \(Duration.seconds(Int(total)).formatted(.time(pattern: .minuteSecond)))").font(.subheadline.weight(.semibold)).monospacedDigit() }
+                }
+                .foregroundStyle(Palette.text)
+                Text(Duration.seconds(whole).formatted(.time(pattern: .minuteSecond)))
+                    .font(.stamped(84)).monospacedDigit().foregroundStyle(Palette.text)
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .contentTransition(.numericText(countsDown: true))
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Palette.well)
+                        Capsule().fill(Palette.accent).frame(width: geo.size.width * fraction)
+                    }
+                }
+                .frame(height: 8)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Rest, \(Duration.seconds(whole).formatted(.units(allowed: [.minutes, .seconds], width: .wide))) left")
+        }
+    }
+}
+
+/// An outlined button for the glass rest panel: ink edge, 2 pt, so it holds on any blur.
+struct InkOutlineButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline).monospacedDigit()
+            .foregroundStyle(Palette.text)
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, 14)
+            .frame(minHeight: 60)
+            .overlay { Capsule().strokeBorder(Palette.text, lineWidth: 2) }
+            .contentShape(Capsule())
+            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 
@@ -577,15 +676,14 @@ struct ClockStepView: View {
             let seconds = s.targetTimeS ?? s.timeS ?? 30
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text((ready ? "GET READY · " : "HOLD · ") + w.setLabel(item: item, set: set))
-                        .font(.footnote.weight(.bold)).tracking(0.8).foregroundStyle(Palette.voltText)
+                    TapeTag((ready ? "Get ready: " : "Hold: ") + w.setLabel(item: item, set: set).lowercasedFirst)
                     Text(it.name).font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text).lineLimit(2).minimumScaleFactor(0.7)
                     Text(ready ? "Hold \(Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)))\(s.load.map { $0 != 0 ? " · \(TrainingMath.number($0)) \(model.units.load.rawValue)" : "" } ?? "")\(it.perSide == true ? " · switch sides halfway" : "")"
                                : (it.cue ?? (it.perSide == true ? "Switch sides halfway" : "Breathe")))
                         .font(.subheadline).foregroundStyle(Palette.secondary)
                 }
                 ClockRing(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft, size: 270,
-                          tint: ready ? Palette.text : Palette.volt, label: ready ? "STARTS IN" : nil, secondsOnly: ready)
+                          tint: ready ? Palette.text : Palette.accent, label: ready ? "Starts in" : nil, secondsOnly: ready)
                     .frame(maxWidth: .infinity)
                 Spacer(minLength: 8)
                 if ready, it.canHold == true, s.hold == true {
@@ -664,7 +762,7 @@ struct ClockRing: View {
                     .stroke(tint, style: StrokeStyle(lineWidth: size / 16, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: 2) {
-                    if let label { Text(label).font(.caption.weight(.bold)).tracking(0.6).foregroundStyle(Palette.tertiary) }
+                    if let label { Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary) }
                     Text(secondsOnly ? "\(whole)" : Duration.seconds(whole).formatted(.time(pattern: .minuteSecond)))
                         .font(.system(size: size * (secondsOnly ? 0.36 : 0.28), weight: .heavy)).monospacedDigit()
                         .foregroundStyle(Palette.text)
@@ -692,7 +790,7 @@ struct CardioStepView: View {
             let unit = CardioUnits.unit(c.modality, model.units)
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("CARDIO").font(.footnote.weight(.bold)).tracking(0.8).foregroundStyle(Palette.voltText)
+                    TapeTag("Cardio")
                     Label(CardioSection.label(c.modality), systemImage: CardioSection.symbol(c.modality))
                         .font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
                     if let plan = c.plan { Text(plan).font(.headline).foregroundStyle(Palette.text.opacity(0.85)) }
@@ -726,8 +824,8 @@ struct GuideDoneView: View {
         if let w = model.activeWorkout {
             let skipped = w.items.reduce(0) { $0 + $1.sets.filter { $0.skipped == true }.count }
             VStack(spacing: 16) {
-                Image(systemName: "checkmark").font(.system(size: 44, weight: .heavy)).foregroundStyle(Palette.onVolt)
-                    .frame(width: 96, height: 96).background(Palette.volt, in: Circle())
+                Image(systemName: "checkmark").font(.system(size: 44, weight: .heavy)).foregroundStyle(Palette.onAccent)
+                    .frame(width: 96, height: 96).background(Palette.accent, in: Circle())
                     .padding(.top, 28)
                 Text("Workout done").font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
                 Text([w.name, model.gyms.first { $0.id == w.gymId }?.name].compactMap { $0 }.joined(separator: " · "))
@@ -765,20 +863,20 @@ struct IntervalStepView: View {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(eyebrow(w, list: list, ready: ready))
-                        .font(.footnote.weight(.bold)).tracking(0.8).foregroundStyle(Palette.voltText)
+                        .font(.footnote.weight(.bold)).tracking(0.8).foregroundStyle(Palette.accentText)
                     Label(modality, systemImage: CardioSection.symbol(c.modality))
                         .font(.title2.weight(.heavy)).foregroundStyle(Palette.text)
                     if !ready, let now {
                         Text([now.label, now.targetText].compactMap { $0 }.joined(separator: " · "))
-                            .font(.largeTitle.weight(.heavy)).foregroundStyle(now.kind == "work" ? Palette.voltText : Palette.text)
+                            .font(.largeTitle.weight(.heavy)).foregroundStyle(now.kind == "work" ? Palette.accentText : Palette.text)
                     } else if let first = list.first {
                         Text((many ? "First: " : "") + [first.label, first.targetText].compactMap { $0 }.joined(separator: " · "))
                             .font(.headline).foregroundStyle(Palette.secondary)
                     }
                 }
                 ClockRing(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft, size: many ? 230 : 250,
-                          tint: ready ? Palette.text : (now?.kind == "work" || !many ? Palette.volt : Palette.secondary),
-                          label: ready ? "STARTS IN" : nil, secondsOnly: ready,
+                          tint: ready ? Palette.text : (now?.kind == "work" || !many ? Palette.accent : Palette.secondary),
+                          label: ready ? "Starts in" : nil, secondsOnly: ready,
                           under: ready ? nil : now.map { (many ? "of " : "left of ") + Duration.seconds($0.seconds).formatted(.time(pattern: .minuteSecond)) })
                     .frame(maxWidth: .infinity)
                 if many {
@@ -829,10 +927,10 @@ struct IntervalStepView: View {
     }
 
     func eyebrow(_ w: WorkoutDraft, list: [CardioInterval], ready: Bool) -> String {
-        let round = w.roundName(of: .cardio(index)).map { $0.uppercased() + " · " } ?? ""
-        if list.count > 1 { return round + (ready ? "GET READY · \(list.count) INTERVALS" : "INTERVALS") }
+        let round = w.roundName(of: .cardio(index)).map { $0 + ": " } ?? ""
+        if list.count > 1 { return round + (ready ? "get ready, \(list.count) intervals" : "intervals").capitalizedIf(round.isEmpty) }
         let minutes = Int((Double(list[0].seconds) / 60).rounded())
-        return round + (ready ? "GET READY" : "CARDIO · \(minutes) MIN")
+        return round + (ready ? "get ready" : "cardio, \(minutes) min").capitalizedIf(round.isEmpty)
     }
 
     /// Seconds left in the whole block: what's left of this interval and all after it.
@@ -881,7 +979,7 @@ struct IntervalStrip: View {
                     ForEach(Array(intervals.enumerated()), id: \.offset) { k, it in
                         let w = max(4, (geo.size.width - gaps) * CGFloat(Double(it.seconds) / max(total, 1)))
                         RoundedRectangle(cornerRadius: 5)
-                            .fill(k < current ? Palette.volt : Palette.chartMark)
+                            .fill(k < current ? Palette.accent : Palette.chartMark)
                             .overlay { if k == current { RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.text, lineWidth: 2) } }
                             .frame(width: w, height: it.kind == "work" ? 28 : 18)
                             .frame(height: 28, alignment: .bottom)

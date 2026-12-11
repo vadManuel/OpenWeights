@@ -41,7 +41,7 @@ enum GuideActivity {
         case let (.set?, .set(i, j)?):
             s.phase = .set
             s.title = w.items[i].name
-            s.detail = w.setLabel(item: i, set: j).sentenceCased
+            s.detail = w.setLabel(item: i, set: j)
             s.hero = w.hero(item: i, set: j).main
         case (.rest?, _):
             s.phase = .rest
@@ -54,7 +54,7 @@ enum GuideActivity {
         case let (.hold?, .set(i, j)?):
             s.phase = .hold
             s.title = w.items[i].name
-            s.detail = "Hold · " + w.setLabel(item: i, set: j).sentenceCased
+            s.detail = "Hold · " + w.setLabel(item: i, set: j)
         case let (.ready?, .cardio(k)?):
             s.phase = .ready
             s.title = CardioSection.label(w.cardio[k].modality)

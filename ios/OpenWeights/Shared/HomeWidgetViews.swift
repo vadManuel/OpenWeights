@@ -4,9 +4,12 @@ import WidgetKit
 // The home and lock screen widgets' content (#14). Shared with the app only so a debug
 // gallery can show them in the simulator; the widget itself is in Widgets/HomeWidgets.swift.
 
-let homeVolt = Color(red: 0xC8 / 255, green: 0xF2 / 255, blue: 0x5A / 255)
-let homeCard = Color(red: 0x16 / 255, green: 0x18 / 255, blue: 0x1C / 255)
-let homeGrey = Color(red: 0xA3 / 255, green: 0xA9 / 255, blue: 0xB3 / 255)
+/// Widgets sit on a dark iron card in every mode: the app's dark tokens. Violet means "now",
+/// green means done, as in the app.
+let homeVolt = Color(red: 0xB3 / 255, green: 0x9D / 255, blue: 0xFF / 255) // accent text on dark
+let homeDone = Color(red: 0x4C / 255, green: 0xC0 / 255, blue: 0x82 / 255)
+let homeCard = Color(red: 0x2A / 255, green: 0x2D / 255, blue: 0x31 / 255)
+let homeGrey = Color(red: 0xA9 / 255, green: 0xAE / 255, blue: 0xB3 / 255)
 let homeMark = Color(red: 0x7A / 255, green: 0x81 / 255, blue: 0x8C / 255)
 let homeLine = Color(red: 0x2A / 255, green: 0x2E / 255, blue: 0x35 / 255)
 
@@ -41,7 +44,7 @@ struct HomeState {
         let weekStart = days.weekStart(now)
         todayIndex = days.date(weekStart).flatMap { days.calendar.dateComponents([.day], from: $0, to: now).day } ?? 0
         guard let s else {
-            kind = .notSetUp; eyebrow = "OPENWEIGHTS"; name = "Open the app"; meta = "to set up this widget"; mediumMeta = meta
+            kind = .notSetUp; eyebrow = "OpenWeights"; name = "Open the app"; meta = "to set up this widget"; mediumMeta = meta
             week = Array(repeating: .rest, count: 7); done = 0; streak = 0
             return
         }
@@ -60,23 +63,23 @@ struct HomeState {
         let minutes = next.map { "\($0.minutes) min" } ?? ""
         let details = next.map { n in n.detail.map { "\($0) · \(n.minutes) min" } ?? "\(n.minutes) min · \(n.exercises) \(n.exercises == 1 ? "exercise" : "exercises")" } ?? ""
         if let w = s.inProgress, let since = s.inProgressSince, now.timeIntervalSince(since) < 12 * 3600 {
-            kind = .inProgress; eyebrow = "IN PROGRESS"; name = w; meta = ""; mediumMeta = ""; self.since = since
+            kind = .inProgress; eyebrow = "In progress"; name = w; meta = ""; mediumMeta = ""; self.since = since
         } else if s.lastWorkoutDay == today {
-            kind = .doneToday; eyebrow = "DONE TODAY"
+            kind = .doneToday; eyebrow = "Done today"
             name = next?.name ?? "Nice work"
             meta = next.map { n in ["Next", n.day.map { days.relative($0, now: now) }, minutes].compactMap { $0 }.joined(separator: " · ") } ?? "Nothing else planned"
             mediumMeta = meta
         } else if let n = next, n.day == today {
-            kind = .training; eyebrow = "TODAY"; name = n.name
+            kind = .training; eyebrow = "Today"; name = n.name
             meta = "\(minutes) · \(n.exercises) \(n.exercises == 1 ? "exercise" : "exercises")"; mediumMeta = details
         } else if let n = next, let day = n.day {
-            kind = .rest; eyebrow = "REST DAY · NEXT"; name = n.name
+            kind = .rest; eyebrow = "Rest day, next up"; name = n.name
             meta = "\(days.relative(day, now: now)) · \(minutes)"; mediumMeta = meta
         } else if let n = next {
-            kind = .upNext; eyebrow = "UP NEXT"; name = n.name
+            kind = .upNext; eyebrow = "Up next"; name = n.name
             meta = "\(minutes) · \(n.exercises) \(n.exercises == 1 ? "exercise" : "exercises")"; mediumMeta = details
         } else {
-            kind = .nothing; eyebrow = "NOTHING PLANNED"; name = "Ask your assistant"
+            kind = .nothing; eyebrow = "Nothing planned"; name = "Ask your assistant"
             let met = weekTarget.map { doneCount >= $0 } ?? false
             meta = met ? "for next week’s plan" : "for this week’s plan"; mediumMeta = meta
         }
@@ -85,8 +88,8 @@ struct HomeState {
     /// Lock screen, rectangular: first line.
     var lockHeading: String {
         switch kind {
-        case .training: "TODAY"
-        case .rest: meta.components(separatedBy: " · ").first?.uppercased() ?? "NEXT"
+        case .training: "Today"
+        case .rest: meta.components(separatedBy: " · ").first ?? "Next"
         default: eyebrow
         }
     }
@@ -114,7 +117,7 @@ struct HomeHeading: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
                 if s.kind == .doneToday { Image(systemName: "checkmark").font(.caption2.weight(.heavy)) }
-                Text(s.eyebrow).font(.caption2.weight(.heavy)).tracking(0.6).lineLimit(1)
+                Text(s.eyebrow).font(.caption.weight(.bold)).lineLimit(1)
             }
             .foregroundStyle([.rest, .nothing, .notSetUp].contains(s.kind) ? homeGrey : homeVolt)
             .widgetAccentable()
@@ -155,13 +158,13 @@ struct MediumHome: View {
             }
             Rectangle().fill(homeLine).frame(width: 1)
             VStack(alignment: .leading, spacing: 8) {
-                Text("THIS WEEK").font(.caption2.weight(.heavy)).tracking(0.6).foregroundStyle(homeGrey)
+                Text("This week").font(.caption.weight(.semibold)).foregroundStyle(homeGrey)
                 WeekDots(week: s.week, today: s.todayIndex)
                 Spacer(minLength: 2)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(s.target.map { s.targetMet ? "\(s.done) of \($0) · done" : "\(s.done) of \($0)" } ?? "\(s.done)")
                         .font(.headline.weight(.heavy)).monospacedDigit()
-                        .foregroundStyle(s.targetMet ? homeVolt : .white).widgetAccentable(s.targetMet)
+                        .foregroundStyle(s.targetMet ? homeDone : .white).widgetAccentable(s.targetMet)
                     Text(s.streakLine ?? "this week").font(.caption).foregroundStyle(homeGrey)
                 }
             }
@@ -183,7 +186,7 @@ struct WeekDots: View {
                         .foregroundStyle(i == today ? .white : homeGrey)
                     Group {
                         switch week[safe: i] ?? .rest {
-                        case .done: Circle().fill(homeVolt).widgetAccentable()
+                        case .done: Circle().fill(homeDone).widgetAccentable()
                         case .planned: Circle().strokeBorder(homeVolt, lineWidth: 2).widgetAccentable()
                         case .rest: Circle().fill(homeMark).frame(width: 5, height: 5)
                         }
@@ -220,7 +223,7 @@ struct CircularHome: View {
     var body: some View {
         if let target = s.target, target > 0 {
             Gauge(value: Double(min(s.done, target)), in: 0...Double(target)) {
-                Text("WEEK")
+                Text("Week")
             } currentValueLabel: {
                 Text("\(s.done)/\(target)").monospacedDigit()
             }

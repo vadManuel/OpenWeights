@@ -9,7 +9,7 @@ struct IncomingProgramCard: View {
     var body: some View {
         if let p = record.programPlan {
             VStack(alignment: .leading, spacing: 12) {
-                Text("NEW PROGRAM FROM YOUR ASSISTANT").font(.caption.weight(.bold)).tracking(0.8).foregroundStyle(Palette.voltText)
+                Text("NEW PROGRAM FROM YOUR ASSISTANT").font(.caption.weight(.bold)).tracking(0.8).foregroundStyle(Palette.accentText)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(p.name).font(.title2.weight(.heavy)).foregroundStyle(Palette.text)
                     Text("\(p.weeks.count) weeks · \(p.split) · starts \(model.relativeDay(p.start_date))")
@@ -58,7 +58,7 @@ struct ProgramDetail: View {
                                 Button { preview = Startable(plan: nil, entry: e, session: e.session) } label: {
                                     HStack(spacing: 12) {
                                         Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                                            .font(.title3).foregroundStyle(done ? Palette.voltText : Palette.tertiary)
+                                            .font(.title3).foregroundStyle(done ? Palette.done : Palette.tertiary)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(e.session.name).font(.headline).foregroundStyle(Palette.text)
                                             Text(model.relativeDay(e.date)).font(.subheadline).foregroundStyle(Palette.secondary)

@@ -11,9 +11,10 @@ struct OpenWeightsWidgets: WidgetBundle {
     }
 }
 
-private let volt = Color(red: 0xC8 / 255, green: 0xF2 / 255, blue: 0x5A / 255)
-private let ink = Color(red: 0x0B / 255, green: 0x0C / 255, blue: 0x0E / 255)
-private let card = Color(red: 0x16 / 255, green: 0x18 / 255, blue: 0x1C / 255)
+/// The lock screen card is dark iron in every mode; violet is the main action and "now".
+private let volt = Color(red: 0xA6 / 255, green: 0x8A / 255, blue: 0xF5 / 255)
+private let ink = Color(red: 0x17 / 255, green: 0x19 / 255, blue: 0x1C / 255)
+private let card = Color(red: 0x2A / 255, green: 0x2D / 255, blue: 0x31 / 255)
 private let grey = Color(red: 0xA3 / 255, green: 0xA9 / 255, blue: 0xB3 / 255)
 
 typealias GuideState = GuideActivityAttributes.ContentState
@@ -138,7 +139,7 @@ struct LockScreenCard: View {
     }
 }
 
-/// The buttons for each state. Skip is never the highlighted one.
+/// The buttons for each state. Starting early is never the highlighted one.
 struct ActionButtons: View {
     let state: GuideState
 
@@ -149,7 +150,7 @@ struct ActionButtons: View {
             case .rest:
                 button("+15 s", .plus15)
                 button("Pause", .pause)
-                button("Skip", .skipRest)
+                button("Start now", .skipRest)
             case .ready:
                 button("Start now", .startNow, primary: true)
                 button("Pause", .pause)

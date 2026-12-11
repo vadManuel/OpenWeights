@@ -176,7 +176,7 @@ struct SessionDetail: View {
                         Text(r.name).font(.headline).foregroundStyle(Palette.text)
                         ForEach(Array(r.sets.enumerated()), id: \.offset) { i, set in
                             HStack(spacing: 12) {
-                                Text("\(i + 1)").font(.subheadline.weight(.heavy)).foregroundStyle(Palette.voltText).frame(width: 22)
+                                Text("\(i + 1)").font(.subheadline.weight(.heavy)).foregroundStyle(Palette.accentText).frame(width: 22)
                                 Text(set).font(.body).monospacedDigit().foregroundStyle(Palette.text)
                             }
                         }
@@ -185,7 +185,7 @@ struct SessionDetail: View {
                 }
                 ForEach(cardio) { c in
                     HStack(spacing: 12) {
-                        Image(systemName: CardioSection.symbol(c.modality)).font(.title3).foregroundStyle(Palette.voltText).frame(width: 28)
+                        Image(systemName: CardioSection.symbol(c.modality)).font(.title3).foregroundStyle(Palette.accentText).frame(width: 28)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(CardioSection.label(c.modality)).font(.headline).foregroundStyle(Palette.text)
                             Text(cardioLine(c)).font(.subheadline).monospacedDigit().foregroundStyle(Palette.secondary)
@@ -411,7 +411,7 @@ struct LimitsSection: View {
     }
 
     func severityColor(_ s: String?) -> Color {
-        switch s { case "severe": Palette.warning; case "moderate": Palette.secondary; default: Palette.voltText }
+        switch s { case "severe": Palette.warning; case "moderate": Palette.secondary; default: Palette.accentText }
     }
 
     func detail(_ c: ConstraintRecord) -> String {
@@ -662,9 +662,9 @@ struct DayChipStyle: ToggleStyle {
         Button { configuration.isOn.toggle() } label: {
             configuration.label
                 .font(.subheadline.weight(.bold))
-                .foregroundStyle(configuration.isOn ? Palette.onVolt : Palette.text)
+                .foregroundStyle(configuration.isOn ? Palette.onAccent : Palette.text)
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background(configuration.isOn ? Palette.volt : Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(configuration.isOn ? Palette.accent : Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -693,7 +693,7 @@ struct YouView: View {
                 Section {
                     NavigationLink(value: YouRoute.profile) {
                         HStack(spacing: 14) {
-                            Image(systemName: "person.fill").font(.title2).foregroundStyle(Palette.voltText)
+                            Image(systemName: "person.fill").font(.title2).foregroundStyle(Palette.text)
                                 .frame(width: 52, height: 52).background(Palette.well, in: Circle())
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Profile and goals").font(.headline).foregroundStyle(Palette.text)
@@ -727,7 +727,7 @@ struct YouView: View {
                     Button("Delete my data from the server", role: .destructive) { confirmDelete = true }
                 } header: { Text("Account") }
             }
-            .tint(Palette.voltText)
+            .tint(Palette.text)
             .scrollContentBackground(.hidden)
             .screenBackground()
             .navigationTitle("You")
@@ -749,7 +749,7 @@ struct YouView: View {
 
     var profileLine: String {
         [model.goals.primary.replacingOccurrences(of: "_", with: " ").capitalizedFirst, model.profile.experience,
-         "\(model.schedulePrefs.target_sessions_per_week) days a week"].joined(separator: " · ")
+         "\(model.schedulePrefs.target_sessions_per_week) days a week"].joined(separator: ", ")
     }
 
     var cueLine: String {
@@ -780,7 +780,7 @@ struct YouScreen: View {
         case .body: BodyView()
         default:
             Form { content }
-                .tint(Palette.voltText)
+                .tint(Palette.text)
                 .scrollContentBackground(.hidden)
                 .screenBackground()
                 .navigationTitle(title)
@@ -822,7 +822,7 @@ struct YouScreen: View {
             Section {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 10) {
-                        Circle().fill(model.account?.lastSyncAt == nil ? Palette.warning : Palette.voltText).frame(width: 10, height: 10)
+                        Circle().fill(model.account?.lastSyncAt == nil ? Palette.warning : Palette.accentText).frame(width: 10, height: 10)
                         Text(syncTitle).font(.headline).foregroundStyle(Palette.text)
                         Spacer()
                         if model.syncing { ProgressView() }
@@ -915,7 +915,7 @@ struct VoicePicker: View {
                                 Text([quality(v), v.language].joined(separator: " · ")).font(.footnote).foregroundStyle(Palette.secondary)
                             }
                             Spacer()
-                            if v.identifier == chosen { Image(systemName: "checkmark").foregroundStyle(Palette.voltText) }
+                            if v.identifier == chosen { Image(systemName: "checkmark").foregroundStyle(Palette.accentText) }
                         }
                         .frame(minHeight: 44)
                     }

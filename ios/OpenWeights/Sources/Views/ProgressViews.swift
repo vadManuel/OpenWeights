@@ -122,7 +122,7 @@ struct ConsistencyCard: View {
                 ForEach(c.weeks) { w in
                     BarMark(x: .value("Week", cal.date(w.start) ?? .now, unit: .weekOfYear),
                             y: .value("Workouts", w.workouts))
-                        .foregroundStyle(target > 0 && w.workouts >= target ? Palette.volt : Palette.chartMark)
+                        .foregroundStyle(target > 0 && w.workouts >= target ? Palette.done : Palette.chartMark)
                         .cornerRadius(2)
                 }
                 if target > 0 {
@@ -139,7 +139,7 @@ struct ConsistencyCard: View {
             .frame(height: 96)
             .accessibilityChartDescriptor(WeeksDescriptor(weeks: c.weeks))
             if target > 0 {
-                Text("Last \(c.weeks.count) weeks · target \(target) · volt weeks reached it")
+                Text("The last \(c.weeks.count) weeks against your target of \(target)." + (c.weeks.contains { $0.workouts >= target } ? " Green weeks reached it." : ""))
                     .font(.footnote).foregroundStyle(Palette.secondary)
             }
         }
@@ -169,11 +169,11 @@ struct StrengthSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Eyebrow("Strength · est. 1-rep max")
+                Eyebrow("Strength, as an estimated 1-rep max")
                 Spacer()
                 if !lifts.isEmpty {
                     NavigationLink { AllLiftsView(lifts: lifts) } label: {
-                        Text("All lifts ›").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.voltText)
+                        Text("All lifts ›").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.accentText)
                             .frame(minHeight: 44)
                     }
                 }
@@ -210,9 +210,9 @@ struct LiftRow: View {
         let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
             VStack(alignment: .leading, spacing: 2) {
-                Text(lift.name).font(.body.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(type.isAccessibilitySize ? 3 : 1)
+                Text(lift.name).font(.body.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(type.isAccessibilitySize ? 3 : 2)
                 Text(delta(lift, units: units, range: range)).font(.footnote)
-                    .foregroundStyle(isUp(lift) ? Palette.voltText : Palette.secondary)
+                    .foregroundStyle(isUp(lift) ? Palette.text : Palette.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if lift.points.count > 1 {
@@ -246,7 +246,7 @@ struct Sparkline: View {
     var body: some View {
         Chart(Array(lift.points.enumerated()), id: \.offset) { k, p in
             LineMark(x: .value("n", k), y: .value("e1RM", lift.trend[k]), series: .value("Stretch", p.segment))
-                .foregroundStyle(isUp(lift) ? Palette.volt : Palette.chartMark)
+                .foregroundStyle(isUp(lift) ? Palette.text : Palette.chartMark)
                 .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
         }
         .chartXAxis(.hidden).chartYAxis(.hidden).chartLegend(.hidden)
@@ -322,7 +322,7 @@ struct MuscleRow: View {
                 let x = { (v: Double) in min(max(v / MuscleSection.scale, 0), 1) * w }
                 ZStack(alignment: .leading) {
                     Capsule().fill(Palette.well).frame(height: 12)
-                    Capsule().fill(row.thisWeek >= 10 ? Palette.volt : Palette.chartMark).frame(width: max(row.thisWeek > 0 ? 6 : 0, x(row.thisWeek)), height: 12)
+                    Capsule().fill(row.thisWeek >= 10 ? Palette.done : Palette.chartMark).frame(width: max(row.thisWeek > 0 ? 6 : 0, x(row.thisWeek)), height: 12)
                     Rectangle().fill(Palette.chartMark).frame(width: 1, height: 18).offset(x: x(10))
                     Rectangle().fill(Palette.chartMark).frame(width: 1, height: 18).offset(x: x(20))
                     if row.average > 0 {
@@ -435,7 +435,7 @@ struct LiftDetailView: View {
                         .foregroundStyle(Palette.chartMark).symbolSize(28)
                     LineMark(x: .value("Day", cal.date(p.day) ?? .now, unit: .day), y: .value("Trend", model.units.load(fromKg: d.lift.trend[k])),
                              series: .value("Stretch", p.segment))
-                        .foregroundStyle(Palette.volt).lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                        .foregroundStyle(Palette.accent).lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                 }
                 if let c = chosen {
                     RuleMark(x: .value("Day", cal.date(c.day) ?? .now, unit: .day))

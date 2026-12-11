@@ -3,6 +3,11 @@ import SwiftUI
 
 @main
 struct OpenWeightsApp: App {
+    init() {
+        // Badges are news, not errors: red is for errors and deleting only.
+        UITabBarItem.appearance().badgeColor = UIColor(Palette.accent)
+    }
+
     @State private var model: AppModel? = try? AppModel.live()
     @Environment(\.scenePhase) private var phase
 
@@ -69,7 +74,7 @@ struct RootView: View {
                     if let name = UserDefaults.standard.string(forKey: "OpenWeightsTab") { model.open(tabNamed: name) }
                 }
                 #endif
-                .tint(Palette.voltText)
+                .tint(Palette.accentText)
                 .tabBarMinimizeBehavior(.onScrollDown)
                 .tabViewBottomAccessory(isEnabled: model.activeWorkout != nil && !model.workoutOpen) { WorkoutAccessory() }
                 .fullScreenCover(isPresented: .init(get: { model.activeWorkout != nil && model.workoutOpen },
@@ -97,7 +102,7 @@ struct ToastModifier: ViewModifier {
                         .foregroundStyle(Palette.text)
                     if let undo = model.undo {
                         Button("Undo") { undo() }
-                            .font(.subheadline.weight(.bold)).foregroundStyle(Palette.voltText)
+                            .font(.subheadline.weight(.bold)).foregroundStyle(Palette.accentText)
                             .frame(minHeight: 44)
                     }
                 }

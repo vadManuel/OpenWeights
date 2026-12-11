@@ -21,6 +21,8 @@ extension AppModel {
     func applyDebugLaunchArguments() {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "OpenWeightsDemo"), !onboarded { seedDemo() }
+        // -OpenWeightsTab plan|progress|you: open on a tab (screenshots).
+        if let t = defaults.string(forKey: "OpenWeightsTab").flatMap(AppTab.init(rawValue:)) { tab = t }
         if let kind = defaults.string(forKey: "OpenWeightsDemoPlan"), onboarded, inbox.isEmpty { seedDemoPlan(kind: kind) }
         if defaults.bool(forKey: "OpenWeightsStartFirstPlan"), activeWorkout == nil,
            let plan = inbox.first, let session = plan.workoutPlan?.sessions.first {
@@ -99,10 +101,22 @@ extension AppModel {
            {"type":"cardio","modality":"walk","indoor":true,"segments":[{"kind":"steady","duration_s":1800,"target":{"zone":2},"incline_pct":12}]},
            {"type":"cardio","modality":"run","segments":[{"kind":"steady","distance":2}]}]}]}}
         """#
+        // -OpenWeightsDemoPlan lower: one of each kind of equipment (the redesign's Today).
+        let lower = #"""
+        {"plan_id":"demo-plan","plan":{"based_on_snapshot_id":"demo","rationale":"Lower body, heavy squats.",
+         "sessions":[{"ref":"A","name":"Lower B","estimated_minutes":60,"intent":"Squats go up to 280. Deadlifts stay light: your back was tight on Tuesday.",
+          "blocks":[
+           {"type":"straight","exercises":[{"exercise_id":"barbell_back_squat","name":"Back Squat","rest_s":180,"sets":[{"count":4,"reps":5,"intensity":{"load":280}}]}]},
+           {"type":"straight","exercises":[{"exercise_id":"romanian_deadlift","name":"Romanian Deadlift","sets":[{"count":3,"reps":8,"intensity":{"load":185}}]}]},
+           {"type":"straight","exercises":[{"exercise_id":"lat_pulldown","name":"Lat Pulldown","sets":[{"count":3,"reps":10,"intensity":{"load":130}}]}]},
+           {"type":"straight","exercises":[{"exercise_id":"dumbbell_lunge","name":"Dumbbell Lunge","sets":[{"count":3,"reps":10,"intensity":{"load":40}}]}]},
+           {"type":"straight","exercises":[{"exercise_id":"kettlebell_swing","name":"Kettlebell Swing","sets":[{"count":3,"reps":15,"intensity":{"load":53}}]}]},
+           {"type":"cardio","modality":"walk","indoor":true,"segments":[{"kind":"steady","duration_s":1800,"target":{"zone":2},"incline_pct":12}]}]}]}}
+        """#
         let cardioOnly = kind == "cardio"
-        if kind == "superset" || kind == "rounds" || kind == "hold" || kind == "treadmill",
+        if kind == "superset" || kind == "rounds" || kind == "hold" || kind == "treadmill" || kind == "lower",
            let payload = try? JSONDecoder().decode(JSONValue.self, from: Data(
-               (kind == "rounds" ? rounds : kind == "hold" ? hold : kind == "treadmill" ? treadmill : superset).utf8)) {
+               (kind == "rounds" ? rounds : kind == "hold" ? hold : kind == "treadmill" ? treadmill : kind == "lower" ? lower : superset).utf8)) {
             try? db.writer.write { db in
                 try PlanRecord(id: "demo-plan", kind: "plan", source: "import", receivedAt: .now, status: "inbox", payload: payload).save(db)
             }
@@ -148,7 +162,7 @@ extension AppModel {
             try db.setSetting(.profile, profile)
             try db.setSetting(.goals, Goals(primary: "strength"))
             try db.setSetting(.schedule, SchedulePrefs(target_sessions_per_week: 4, session_minutes: 60))
-            let home = Gym(name: "Home garage", items: ["barbell", "squat_rack", "incline_bench", "adjustable_dumbbells", "pull_up_bar", "resistance_bands"],
+            let home = Gym(name: "Home garage", items: ["barbell", "squat_rack", "incline_bench", "adjustable_dumbbells", "pull_up_bar", "resistance_bands", "kettlebells"],
                            weights: AvailableWeights(dumbbells: .range(min: 5, max: 52.5, step: 2.5), barbell: 45, plates: [45, 45, 25, 10, 5, 2.5]))
             let cal = LocalCalendar(timeZone: .current)
             try db.writer.write { db in

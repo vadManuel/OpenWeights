@@ -26,10 +26,10 @@ extension AppModel {
         let date = s.entry?.date ?? s.session.date
         let when = date.map { relativeDay($0) } ?? "Up next"
         if let e = s.entry, let schedule {
-            return [when, "Week \(e.week) of \(schedule.weeks)", e.phase.isEmpty ? nil : e.phase]
-                .compactMap { $0 }.joined(separator: " · ").uppercased()
+            return [when, "week \(e.week) of \(schedule.weeks)", e.phase.isEmpty ? nil : e.phase.lowercased()]
+                .compactMap { $0 }.joined(separator: ", ")
         }
-        return "\(when) · from your assistant".uppercased()
+        return "\(when), from your assistant"
     }
 
     /// "Tomorrow · 50 min · Work gym"

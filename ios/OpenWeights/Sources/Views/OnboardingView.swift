@@ -37,7 +37,7 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                ForEach(1...4, id: \.self) { n in Capsule().fill(n <= step ? Palette.volt : Palette.well).frame(height: 4) }
+                ForEach(1...4, id: \.self) { n in Capsule().fill(n <= step ? Palette.accent : Palette.well).frame(height: 4) }
             }
             .padding(.horizontal, 20).padding(.top, 12)
             .accessibilityElement().accessibilityLabel("Step \(step) of 4")
@@ -188,7 +188,7 @@ struct OnboardingView: View {
                         HStack {
                             Text(p.name).foregroundStyle(Palette.text)
                             Spacer()
-                            if p.id == presetId { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Palette.voltText) }
+                            if p.id == presetId { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Palette.accentText) }
                         }
                         .padding(.horizontal, 16).frame(minHeight: 50)
                         .contentShape(Rectangle())

@@ -113,7 +113,7 @@ extension AppModel {
         switch event {
         case .go(let newExercise):
             player.play(.go, say: w.spokenStep(newExercise: newExercise, units: units))
-            flashCue(Palette.volt)
+            flashCue(Palette.accent)
         case let .rest(seconds, roundDone):
             let rest = Self.spoken(seconds: seconds)
             player.play(.rest, say: roundDone ? "Round done. Rest, \(rest)." : "Rest, \(rest).")
@@ -134,13 +134,13 @@ extension AppModel {
                 text = [it.label, it.targetText, Self.spoken(seconds: it.seconds)].compactMap { $0 }.joined(separator: ". ") + "."
             }
             player.play(push ? .go : .rest, say: text)
-            flashCue(push ? Palette.volt : Palette.secondary)
+            flashCue(push ? Palette.accent : Palette.secondary)
         case .intervalsDone:
             let single = { if case let .cardio(k)? = w.guideStep { return w.cardio[k].intervals?.count == 1 }; return false }()
             player.play(.rest, say: single ? "Time. Log it." : "Intervals done.")
         case .done:
             player.play(.done, say: "Workout done.")
-            flashCue(Palette.volt)
+            flashCue(Palette.accent)
             CuePlayer.shared.keepAlive(false)
         }
     }
@@ -235,19 +235,19 @@ extension WorkoutDraft {
         step.flatMap { phase(of: $0) }.map { $0 == "warmup" ? "Warm-up" : "Cool-down" }
     }
 
-    /// "SET 2 OF 4", "SET 4 OF 4 · LAST SET", "SUPERSET A · ROUND 2 OF 3".
+    /// "Set 2 of 4", "Set 4 of 4, last set", "Superset A, round 2 of 3".
     func setLabel(item i: Int, set j: Int) -> String {
         let groups = displayGroups
         if let run = groups.first(where: { $0.contains(i) }), run.count > 1 {
             let letter = WorkoutView.letter(for: run, in: groups)
             let rounds = run.map { items[$0].sets.count }.max() ?? 0
-            let kind = roundName(of: .set(item: i, set: j))?.uppercased() ?? (items[i].groupKind == "circuit" ? "CIRCUIT \(letter)" : "SUPERSET \(letter)")
-            return "\(kind) · ROUND \(j + 1) OF \(rounds)"
+            let kind = roundName(of: .set(item: i, set: j)) ?? (items[i].groupKind == "circuit" ? "Circuit \(letter)" : "Superset \(letter)")
+            return "\(kind), round \(j + 1) of \(rounds)"
         }
         let n = items[i].sets.count
-        if let round = roundName(of: .set(item: i, set: j)) { return "\(round.uppercased()) · \(n > 1 ? "SET \(j + 1) OF \(n)" : "OPTIONAL")" }
-        let kind = items[i].sets[j].kind.flatMap { $0 == "working" ? nil : $0.uppercased() }
-        return ["SET \(j + 1) OF \(n)", kind, j == n - 1 && n > 1 ? "LAST SET" : nil].compactMap { $0 }.joined(separator: " · ")
+        if let round = roundName(of: .set(item: i, set: j)) { return "\(round), \(n > 1 ? "set \(j + 1) of \(n)" : "optional")" }
+        let kind = items[i].sets[j].kind.flatMap { $0 == "working" ? nil : $0 }
+        return ["Set \(j + 1) of \(n)", kind, j == n - 1 && n > 1 ? "last set" : nil].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// "280 × 5", "+20 × 8", "12 reps", "0:45", "100 · 40 m".
@@ -332,13 +332,13 @@ struct WorkoutAccessory: View {
                         ZStack {
                             Circle().stroke(Palette.text.opacity(0.2), lineWidth: 3)
                             Circle().trim(from: 0, to: min(1, left / max(total, 1)))
-                                .stroke(Palette.volt, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+                                .stroke(Palette.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
                         }
                         .frame(width: 26, height: 26)
                     }
                 } else {
                     Image(systemName: g?.isPaused == true ? "pause.fill" : "figure.strengthtraining.traditional")
-                        .foregroundStyle(Palette.voltText).frame(width: 26)
+                        .foregroundStyle(Palette.accentText).frame(width: 26)
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(title(w)).font(.subheadline.weight(.bold)).lineLimit(1)
@@ -390,4 +390,7 @@ struct WorkoutAccessory: View {
 extension String {
     /// "SET 2 OF 3 · LAST SET" → "Set 2 of 3 · last set"
     var sentenceCased: String { prefix(1).uppercased() + dropFirst().lowercased() }
+    /// "Set 2 of 4" → "set 2 of 4", for a label after a prefix.
+    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
+    func capitalizedIf(_ yes: Bool) -> String { yes ? prefix(1).uppercased() + dropFirst() : self }
 }

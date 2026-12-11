@@ -32,6 +32,9 @@ struct HistoryTests {
         #expect(warmups == 1 && custom == 1 && cardio.first?.durationS == 360)
         // Imported strength counts toward the estimate (the warm-up doesn't drive it).
         #expect(try Workouts(db: db).currentE1rmKg("barbell_bench_press") != nil)
+        // The all-time best (the "Best" mark during rest) skips warm-ups: 82.5 × 5 wins.
+        #expect(try Workouts(db: db).bestE1rmKg("barbell_bench_press") == TrainingMath.e1rm(load: 82.5, reps: 5, rpe: nil))
+        #expect(try Workouts(db: db).bestE1rmKg("barbell_back_squat") == nil)
         // The same sessions again, in a new item: nothing is added twice.
         try InboxApplier().apply([try item("h2")], source: "outbox", to: db)
         #expect(try db.writer.read { try WorkoutSession.fetchCount($0) } == 2)

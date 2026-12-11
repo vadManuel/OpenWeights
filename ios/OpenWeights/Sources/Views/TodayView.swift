@@ -17,22 +17,25 @@ struct TodayView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    if model.account?.lastSyncAt == nil { ConnectCard() }
+                VStack(alignment: .leading, spacing: 28) {
                     if let next = model.upNext {
                         UpNextCard(item: next) { preview = next }
                     } else {
                         EmptyPlanCard()
                     }
+                    // Below the session, so Start stays above the fold.
+                    if model.account?.lastSyncAt == nil { ConnectCard() }
                     // The rest of the week, programs and new plans live on the Plan tab.
                     WeekStrip()
                     Button { startingEmpty = true } label: { Label("Empty workout", systemImage: "plus") }
                         .buttonStyle(SecondaryButtonStyle())
                 }
-                .padding(.horizontal, 16).padding(.bottom, 24)
+                .padding(.horizontal, 20).padding(.bottom, 24)
             }
             .screenBackground()
             .navigationTitle("Today")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(removing: .title) // the tag under it says when
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     if model.syncing { ProgressView() } else {
@@ -52,50 +55,141 @@ struct TodayView: View {
 
 // MARK: Up next
 
+/// The next session laid flat on the page: when, what, the assistant's note, each lift with
+/// the equipment it takes, and one solid button to start.
 struct UpNextCard: View {
     @Environment(AppModel.self) private var model
     let item: Startable
     let open: () -> Void
     @State private var gym: Gym?
+    @State private var draft: WorkoutDraft?
+    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 34
 
     var body: some View {
         let session = item.session
         let chosen = gym ?? model.gymFor(session: session)
-        VStack(alignment: .leading, spacing: 16) {
-            // Where you're training sits with when: one row, wrapping at large text sizes.
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center) {
-                    eyebrow
-                    Spacer(minLength: 8)
-                    GymMenu(selected: chosen) { gym = $0 }
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 8) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 10) {
+                        when
+                        Spacer(minLength: 8)
+                        GymMenu(selected: chosen) { gym = $0 }
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        when
+                        GymMenu(selected: chosen) { gym = $0 }
+                    }
                 }
-                VStack(alignment: .leading, spacing: 10) {
-                    eyebrow
-                    GymMenu(selected: chosen) { gym = $0 }
-                }
+                Text(session.name).font(.stamped(titleSize)).foregroundStyle(Palette.text)
+                    .lineLimit(2).minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+                if let note = assistantNote { AssistantNote(text: note) }
             }
             Button(action: open) {
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(session.name).font(.title.weight(.heavy)).foregroundStyle(Palette.text)
-                            .multilineTextAlignment(.leading)
-                        Text(session.summary).font(.subheadline).foregroundStyle(Palette.secondary)
+                VStack(spacing: 0) {
+                    ForEach(Array(rows.prefix(6).enumerated()), id: \.offset) { _, row in
+                        SessionLiftRow(row: row, kg: model.units.load == .kg)
+                        Divider().overlay(Palette.hairline)
                     }
-                    ExerciseLines(session: session, limit: 3)
+                    if rows.count > 6 {
+                        Text("+ \(rows.count - 6) more").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityHint("Shows the whole session")
-            Button { model.start(item, gym: chosen) } label: { Label("Start workout", systemImage: "play.fill") }
-                .buttonStyle(PrimaryButtonStyle())
+            Button { model.start(item, gym: chosen) } label: { Text("Start \(session.name)").lineLimit(1) }
+                .buttonStyle(PrimaryButtonStyle(height: 60))
         }
-        .card(padding: 20, radius: 28)
+        .task(id: "\(item.id)/\(chosen?.id ?? "")") {
+            draft = try? model.workouts.draft(plan: item.plan, session: session, gym: chosen)
+        }
     }
 
-    var eyebrow: some View {
-        Text(model.upNextLabel(item)).font(.caption.weight(.bold)).tracking(0.8).foregroundStyle(Palette.voltText)
+    var when: some View {
+        HStack(spacing: 8) {
+            TapeTag((item.entry?.date ?? item.session.date).map { model.relativeDay($0) == "Today" ? "Today" : "Next" } ?? "Up next")
+            Text(detail).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary).lineLimit(1)
+        }
+    }
+
+    /// "Thursday, week 2 of 6" after the tag.
+    var detail: String {
+        let label = model.upNextLabel(item)
+        for prefix in ["Today, ", "Up next, "] where label.hasPrefix(prefix) { return String(label.dropFirst(prefix.count)).capitalizedFirst }
+        return label
+    }
+
+    var assistantNote: String? {
+        let text = item.session.intent ?? item.plan?.workoutPlan?.rationale
+        guard let text, !text.isEmpty else { return nil }
+        return text
+    }
+
+    /// The lifts with their load and equipment once the draft is ready; the plan's lines until then.
+    var rows: [SessionLiftRow.Row] {
+        let unit = model.units.load == .kg ? "kg" : "lb"
+        guard let draft, !draft.items.isEmpty || !draft.cardio.isEmpty else {
+            return item.session.lines.map { SessionLiftRow.Row(name: $0.name, dose: $0.dose, picture: nil) }
+        }
+        let lifts = draft.items.filter { $0.phase == nil }.map { it -> SessionLiftRow.Row in
+            let working = it.sets.first { $0.kind == nil || $0.kind == "working" || $0.kind == "top" } ?? it.sets.first
+            let load = working?.suggestedLoad
+            let picture = LoadPicture(implement: it.implement, load: load, unit: unit)
+            var dose = "\(it.sets.count) × " + (working?.targetReps?.label ?? working?.targetTimeS.map { "\($0)s" } ?? "1")
+            if let words = picture.words, case .stack = picture.kind { dose += ", \(words.lowercased().capitalizedFirst)" }
+            else if let load, load > 0 { dose += ", \(TrainingMath.number(load)) \(unit)" + (it.implement.map { if case .dumbbells = $0 { " each" } else { "" } } ?? "") }
+            return SessionLiftRow.Row(name: it.name, dose: dose, picture: picture)
+        }
+        let cardio = draft.cardio.filter { $0.phase == nil }.map { c in
+            SessionLiftRow.Row(name: CardioSection.label(c.modality), dose: c.plan ?? "", picture: nil, incline: c.onTreadmill && (c.incline ?? 0) > 0)
+        }
+        return lifts + cardio
+    }
+}
+
+/// "Assistant" over its note: ink, with a glyph, never a colour (blue is a plate).
+struct AssistantNote: View {
+    let text: String
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "text.bubble").font(.body.weight(.semibold)).foregroundStyle(Palette.text).padding(.top, 2)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Assistant").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary)
+                Text(text).font(.callout.weight(.medium)).foregroundStyle(Palette.text).lineLimit(3)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// One lift on Today: name and dose on the left, what you'll load on the right.
+struct SessionLiftRow: View {
+    struct Row { var name: String; var dose: String; var picture: LoadPicture?; var incline = false }
+    let row: Row
+    let kg: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.name).font(.body.weight(.semibold)).foregroundStyle(Palette.text)
+                Text(row.dose).font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(Palette.secondary)
+            }
+            Spacer(minLength: 8)
+            Group {
+                if let p = row.picture { EquipmentThumb(picture: p, kg: kg) }
+                else if row.incline { InclineView(scale: 0.6) }
+            }
+            .frame(width: 96, alignment: .trailing)
+            .accessibilityHidden(true)
+        }
+        .padding(.vertical, 8)
+        .frame(minHeight: 56)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -116,13 +210,12 @@ struct GymMenu: View {
             Button { model.manageGyms() } label: { Label("Manage gyms…", systemImage: "slider.horizontal.3") }
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: "mappin.and.ellipse").foregroundStyle(Palette.secondary)
                 Text(selected?.name ?? "Choose gym").foregroundStyle(Palette.text)
                 Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Palette.secondary)
             }
-            .font(.subheadline.weight(.medium))
+            .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 14).frame(minHeight: 44)
-            .overlay { Capsule().strokeBorder(Palette.stroke) } // 3:1 (#16)
+            .glassEffect(.regular.interactive(), in: Capsule())
             .contentShape(Capsule())
         }
         .accessibilityLabel("Gym: \(selected?.name ?? "none")")
@@ -169,7 +262,7 @@ struct EmptyPlanCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Image(systemName: "sparkles").font(.title2).foregroundStyle(Palette.voltText)
+            Image(systemName: "sparkles").font(.title2).foregroundStyle(Palette.accentText)
             if model.incomingPrograms.isEmpty {
                 Text("Nothing planned yet").font(.title3.bold()).foregroundStyle(Palette.text)
                 Text("Ask your assistant: \u{201C}Plan tomorrow's workout with OpenWeights.\u{201D} It shows up here after the next sync.")
@@ -186,42 +279,39 @@ struct EmptyPlanCard: View {
 
 // MARK: Week
 
+/// Seven days: done (green tick), today (accent ring), planned (ink ring), rest (a dot).
 struct WeekStrip: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         Button { model.tab = .plan } label: {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("This week").font(.title3.bold()).foregroundStyle(Palette.text)
+                    Text("This week").font(.headline).foregroundStyle(Palette.text)
                     Spacer()
-                    Text("Plan").font(.body.weight(.semibold)).foregroundStyle(Palette.voltText)
-                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.voltText)
+                    Text("Plan").font(.body.weight(.semibold)).foregroundStyle(Palette.accentText)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.accentText)
                 }
-                .padding(.horizontal, 4)
-                HStack(spacing: 6) {
+                HStack(spacing: 0) {
                     ForEach(model.weekDays) { d in
-                        VStack(spacing: 8) {
-                            Text(d.letter).font(.caption.weight(.semibold)).foregroundStyle(Palette.secondary)
+                        VStack(spacing: 6) {
                             ZStack {
                                 switch d.state {
                                 case .done:
-                                    Circle().fill(Palette.volt)
-                                    Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(Palette.onVolt)
+                                    Circle().fill(Palette.done)
+                                    Image(systemName: "checkmark").font(.footnote.weight(.heavy)).foregroundStyle(Palette.onDone)
                                 case .planned:
-                                    Circle().strokeBorder(Palette.secondary, lineWidth: 2)
+                                    Circle().strokeBorder(d.isToday ? Palette.accent : Palette.text, lineWidth: d.isToday ? 3 : 2)
                                 case .rest:
-                                    // A dash and a solid ring: the old dashed ring vanished from a meter away.
-                                    Circle().strokeBorder(Palette.tertiary, lineWidth: 2)
-                                    Image(systemName: "minus").font(.caption.weight(.heavy)).foregroundStyle(Palette.tertiary)
+                                    if d.isToday { Circle().strokeBorder(Palette.accent, lineWidth: 3) }
+                                    Circle().fill(Palette.tertiary).frame(width: 5, height: 5)
                                 }
-                                if d.isToday && d.state != .done { Circle().fill(Palette.voltText).frame(width: 8, height: 8) }
                             }
                             .frame(width: 30, height: 30)
+                            Text(d.letter).font(.caption.weight(d.isToday ? .heavy : .semibold))
+                                .foregroundStyle(d.isToday ? Palette.accentText : Palette.secondary)
                         }
-                        .padding(.vertical, 10)
                         .frame(maxWidth: .infinity)
-                        .background(d.isToday ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                 }
             }
@@ -323,7 +413,7 @@ struct ConnectCard: View {
                     UIPasteboard.general.string = url.absoluteString
                     copied = true
                 } label: { Label(copied ? "Copied" : "Copy connector link", systemImage: copied ? "checkmark" : "doc.on.doc") }
-                    .buttonStyle(PrimaryButtonStyle(height: 50))
+                    .buttonStyle(SecondaryButtonStyle(height: 50, emphasized: true))
             } else {
                 ProgressView()
             }

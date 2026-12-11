@@ -244,7 +244,7 @@ struct BodyView: View {
             }
             if !DebugFlags.bool("OpenWeightsCalipersFirst") { caliperSections }
         }
-        .tint(Palette.voltText)
+        .tint(Palette.accentText)
         .scrollContentBackground(.hidden)
         .screenBackground()
         .navigationTitle("Body")

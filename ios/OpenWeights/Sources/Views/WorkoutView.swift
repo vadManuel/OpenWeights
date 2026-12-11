@@ -76,9 +76,9 @@ struct WorkoutView: View {
                     } else if !workout.guideSteps.isEmpty {
                         Button { model.endRest(); model.enterGuide() } label: {
                             Label(workout.guide == nil ? "Guide me through it" : "Back to guided", systemImage: "play.fill")
-                                .font(.headline).foregroundStyle(Palette.onVolt).frame(maxWidth: .infinity)
+                                .font(.headline).foregroundStyle(Palette.onAccent).frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.glassProminent).tint(Palette.volt).controlSize(.extraLarge)
+                        .buttonStyle(.glassProminent).tint(Palette.accent).controlSize(.extraLarge)
                         .padding(.horizontal, 16).padding(.bottom, 4)
                     }
                 }
@@ -101,8 +101,8 @@ struct WorkoutView: View {
                             .accessibilityLabel("More")
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button { finishing = true } label: { Text("Finish").fontWeight(.bold).foregroundStyle(Palette.onVolt) }
-                            .buttonStyle(.glassProminent).tint(Palette.volt)
+                        Button { finishing = true } label: { Text("Finish").fontWeight(.bold).foregroundStyle(Palette.onAccent) }
+                            .buttonStyle(.glassProminent).tint(Palette.accent)
                     }
                     ToolbarItemGroup(placement: .keyboard) {
                         Spacer()
@@ -153,7 +153,7 @@ struct ProgressHeader: View {
     var body: some View {
         HStack(spacing: 10) {
             ProgressView(value: Double(done), total: Double(max(total, 1)))
-                .tint(Palette.volt)
+                .tint(Palette.accent)
                 .background(Palette.well, in: Capsule())
                 .scaleEffect(x: 1, y: 1.6)
             Text("\(done) of \(total) sets").font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.secondary)
@@ -194,7 +194,7 @@ struct ExerciseCard: View {
                         }
                     }
                     Button("Add set") { model.addSet(item: index) }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.voltText)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.accentText)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .card(padding: 14)
@@ -273,8 +273,8 @@ struct CollapsedCard: View {
     var body: some View {
         Button(action: expand) {
             HStack(spacing: 12) {
-                Image(systemName: "checkmark").font(.subheadline.weight(.heavy)).foregroundStyle(Palette.onVolt)
-                    .frame(width: 32, height: 32).background(Palette.volt, in: Circle())
+                Image(systemName: "checkmark").font(.subheadline.weight(.heavy)).foregroundStyle(Palette.onAccent)
+                    .frame(width: 32, height: 32).background(Palette.accent, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.headline).foregroundStyle(Palette.text)
                     Text(summary).font(.footnote).monospacedDigit().foregroundStyle(Palette.secondary)
@@ -334,7 +334,7 @@ struct SetRow: View {
             }
             HStack(spacing: 8) {
                 Text(label).font(.subheadline.weight(.heavy)).monospacedDigit()
-                    .foregroundStyle(set.done ? Palette.voltText : Palette.secondary)
+                    .foregroundStyle(set.done ? Palette.done : Palette.secondary)
                     .frame(width: 32)
                 if measure.hasLoad {
                     NumberWell(unit: unit, value: $set.load, done: set.done, height: height)
@@ -383,7 +383,7 @@ struct SetRow: View {
         .padding(.vertical, 8).padding(.horizontal, 6)
         .background(isCurrent ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(alignment: .leading) {
-            if isCurrent { Capsule().fill(Palette.volt).frame(width: 4).padding(.vertical, 10) }
+            if isCurrent { Capsule().fill(Palette.accent).frame(width: 4).padding(.vertical, 10) }
         }
     }
 }
@@ -480,9 +480,9 @@ struct DoneButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "checkmark").font(.title3.weight(.heavy))
-                .foregroundStyle(done ? Palette.onVolt : Palette.secondary)
+                .foregroundStyle(done ? Palette.onDone : Palette.secondary)
                 .frame(width: 58, height: height)
-                .background(done ? Palette.volt : Palette.well, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(done ? Palette.done : Palette.well, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay {
                     if !done { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.stroke) }
                 }
@@ -519,7 +519,7 @@ struct GroupCard: View {
                 ForEach(Array(indices.enumerated()), id: \.element) { n, i in
                     if let item = w.items[safe: i] {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text("\(letter)\(n + 1)").font(.subheadline.weight(.heavy)).foregroundStyle(Palette.voltText).frame(width: 28, alignment: .leading)
+                            Text("\(letter)\(n + 1)").font(.subheadline.weight(.heavy)).foregroundStyle(Palette.accentText).frame(width: 28, alignment: .leading)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.name).font(.headline).foregroundStyle(Palette.text)
                                 if let last = item.lastTime { Text("Last · \(last)").font(.caption).foregroundStyle(Palette.secondary) }
@@ -556,7 +556,7 @@ struct GroupCard: View {
                     }
                 }
                 Button("Add round") { for i in indices { model.addSet(item: i) } }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.voltText)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.accentText)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .card(padding: 14)
@@ -587,7 +587,7 @@ struct CardioCard: View {
             let unit = CardioUnits.unit(c.modality, model.units)
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
-                    Image(systemName: CardioSection.symbol(c.modality)).font(.title3).foregroundStyle(Palette.voltText)
+                    Image(systemName: CardioSection.symbol(c.modality)).font(.title3).foregroundStyle(Palette.accentText)
                     let canTreadmill = WorkoutDraft.CardioItem.treadmillModalities.contains(c.modality)
                     Text(CardioSection.label(c.modality) + (c.indoor == true && !canTreadmill ? " · indoor" : ""))
                         .font(.title3.bold()).foregroundStyle(Palette.text)
@@ -671,10 +671,10 @@ struct RestTimerBar: View {
                 ZStack {
                     Circle().stroke(Palette.well, lineWidth: 6)
                     Circle().trim(from: 0, to: CGFloat(Double(left) / total))
-                        .stroke(Palette.volt, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                        .stroke(Palette.accent, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .animation(.linear(duration: 1), value: left)
-                    if left == 0 { Image(systemName: "bell.fill").foregroundStyle(Palette.voltText) }
+                    if left == 0 { Image(systemName: "bell.fill").foregroundStyle(Palette.accentText) }
                 }
                 .frame(width: 52, height: 52)
                 .accessibilityHidden(true)
@@ -791,9 +791,9 @@ struct RPEChipStyle: ToggleStyle {
         Button { configuration.isOn = true } label: {
             configuration.label
                 .font(.title3.weight(.bold)).monospacedDigit()
-                .foregroundStyle(configuration.isOn ? Palette.onVolt : Palette.text)
+                .foregroundStyle(configuration.isOn ? Palette.onAccent : Palette.text)
                 .frame(maxWidth: .infinity, minHeight: 52)
-                .background(configuration.isOn ? Palette.volt : Palette.well, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(configuration.isOn ? Palette.accent : Palette.well, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -901,7 +901,7 @@ struct HoldTimerSheet: View {
                         Text(Duration.seconds(Int(held)).formatted(.time(pattern: .minuteSecond)))
                             .font(.system(size: 72, weight: .heavy)).monospacedDigit().foregroundStyle(Palette.text)
                         Text("target \(Duration.seconds(Int(target)).formatted(.time(pattern: .minuteSecond)))")
-                            .font(.subheadline).foregroundStyle(held >= target ? Palette.voltText : Palette.secondary)
+                            .font(.subheadline).foregroundStyle(held >= target ? Palette.accentText : Palette.secondary)
                     }
                     .accessibilityElement(children: .combine)
                 }

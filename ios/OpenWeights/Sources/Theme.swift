@@ -1,36 +1,60 @@
 import SwiftUI
 import UIKit
 
-/// "Iron & Volt": graphite surfaces, one volt accent kept for the primary action and
-/// done states, big tabular numbers. Every color adapts to light and dark mode.
+/// Chalk and ink with one violet accent (the design canvas, "Direction: simple + glass +
+/// violet"). Light mode is the gym whiteboard, dark mode rubber floor and cast iron. Colour
+/// has one meaning each: violet = act / now, green = done, yellow = a personal best, red =
+/// errors and deleting, and real competition colours only on drawn plates. Every colour
+/// adapts to light and dark mode.
 enum Palette {
-    /// Screen background.
-    static let ground = dynamic(light: 0xF2F3F5, dark: 0x0B0C0E)
-    /// Cards.
-    static let surface = dynamic(light: 0xFFFFFF, dark: 0x16181C)
+    /// Screen background: whiteboard / rubber.
+    static let ground = dynamic(light: 0xF3F4F1, dark: 0x1A1B1D)
+    /// Cards and panels: white / cast iron.
+    static let surface = dynamic(light: 0xFFFFFF, dark: 0x2A2D31)
     /// Rows and tiles inside a card; the current set.
-    static let raised = dynamic(light: 0xF0F1F4, dark: 0x1F2228)
+    static let raised = dynamic(light: 0xECEDEA, dark: 0x33363B)
     /// Input wells, idle buttons.
-    static let well = dynamic(light: 0xE6E8EC, dark: 0x2A2E35)
-    static let hairline = dynamic(light: 0xDDE0E5, dark: 0x2A2E35)
+    static let well = dynamic(light: 0xE4E6E2, dark: 0x3A3D42)
+    static let hairline = dynamic(light: 0xC3C7C2, dark: 0x3A3D42)
     /// Edges of inputs and buttons you tap: at least 3:1 against the card.
-    static let stroke = dynamic(light: 0x8A9099, dark: 0x646B76)
+    static let stroke = dynamic(light: 0x7A8086, dark: 0x737980)
 
-    static let text = dynamic(light: 0x0B0C0E, dark: 0xF4F5F6)
+    static let text = dynamic(light: 0x17191C, dark: 0xECEEEA)
     /// Secondary text: at least 4.5:1 on every surface above.
-    static let secondary = dynamic(light: 0x545A64, dark: 0xA3A9B3)
+    static let secondary = dynamic(light: 0x5A6067, dark: 0xA9AEB3)
     /// Captions and column labels: at least 4.5:1 on ground, surface and raised.
-    static let tertiary = dynamic(light: 0x60666F, dark: 0x8F96A1)
+    static let tertiary = dynamic(light: 0x5F656C, dark: 0x9EA4AA)
 
-    /// The volt fill for primary buttons and done ticks. Text on it is `onVolt`.
-    static let volt = Color(hex: 0xC8F25A)
-    static let onVolt = Color(hex: 0x0B0C0E)
-    /// Volt as text or an icon on a surface: darker in light mode so it stays readable.
-    static let voltText = dynamic(light: 0x4A7300, dark: 0xC8F25A)
+    /// The accent fill for the main action and "now". Text on it is `onAccent`. Violet: the
+    /// one hue competition plates don't use, and set apart from the blue plate by brightness.
+    static let accent = dynamic(light: 0x6E36D9, dark: 0xA68AF5)
+    static let onAccent = dynamic(light: 0xFFFFFF, dark: 0x17191C)
+    /// The accent as text or an icon on a surface.
+    static let accentText = dynamic(light: 0x6E36D9, dark: 0xB39DFF)
+    /// Done: ticks, trained days. Text on it is `onDone`.
+    static let done = dynamic(light: 0x1B7A47, dark: 0x4CC082)
+    static let onDone = dynamic(light: 0xFFFFFF, dark: 0x0E0F10)
+    /// A personal best, always as a fill with ink text on it.
+    static let best = Color(hex: 0xF2C230)
+    static let onBest = Color(hex: 0x17191C)
     /// Chart bars and dots that aren't the highlight: 3:1+ against cards in both modes.
     static let chartMark = dynamic(light: 0x7D838D, dark: 0x7A818C)
     static let danger = dynamic(light: 0xC4321F, dark: 0xFF8A7A)
-    static let warning = dynamic(light: 0x9A5B00, dark: 0xFFB35C)
+    /// Warnings read as errors: there is no amber, it would look like a yellow plate.
+    static let warning = danger
+
+    /// Equipment drawings. Plates in competition colours (the blue deeper in light mode so it
+    /// never reads as the accent); everything else is iron.
+    static let plateRed = dynamic(light: 0xC8323A, dark: 0xE5525A)
+    static let plateBlue = dynamic(light: 0x142B70, dark: 0x2B4FB0)
+    static let plateYellow = dynamic(light: 0xE3B21C, dark: 0xEBC03A)
+    static let plateGreen = dynamic(light: 0x4CB97A, dark: 0x7FD9A3)
+    static let plateWhite = dynamic(light: 0xFFFFFF, dark: 0xF2F2EE)
+    static let steel = dynamic(light: 0x8E949A, dark: 0x9AA0A6)
+    static let iron = dynamic(light: 0x2E3136, dark: 0xC9CDD2)
+    static let onIron = dynamic(light: 0xF3F4F1, dark: 0x1A1B1D)
+    /// The edge around light plates and the bar, so they hold their shape on any ground.
+    static let edge = dynamic(light: 0x5A6067, dark: 0x0E0F10)
 
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
@@ -64,14 +88,13 @@ extension View {
     }
 }
 
-/// Small caps label above a group ("THIS WEEK", "EQUIPMENT").
+/// A small label above a group ("This week", "Equipment"): sentence case, no tracking.
 struct Eyebrow: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text.uppercased())
-            .font(.footnote.weight(.bold))
-            .tracking(0.6)
+        Text(text.prefix(1).uppercased() + text.dropFirst().lowercased())
+            .font(.subheadline.weight(.semibold))
             .foregroundStyle(Palette.tertiary)
             .accessibilityAddTraits(.isHeader)
     }
@@ -92,16 +115,16 @@ struct SectionTitle: View {
     }
 }
 
-/// The one big volt button per screen.
+/// The one big accent button per screen: solid, never glass.
 struct PrimaryButtonStyle: ButtonStyle {
     var height: CGFloat = 56
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
-            .foregroundStyle(Palette.onVolt)
+            .foregroundStyle(Palette.onAccent)
             .frame(maxWidth: .infinity, minHeight: height)
-            .background(Palette.volt.opacity(enabled ? 1 : 0.4), in: Capsule())
+            .background(Palette.accent.opacity(enabled ? 1 : 0.4), in: Capsule())
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
@@ -148,9 +171,9 @@ struct ChipToggleStyle: ToggleStyle {
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
-            .foregroundStyle(configuration.isOn ? Palette.onVolt : Palette.text)
-            .background(configuration.isOn ? Palette.volt : .clear, in: Capsule())
-            .overlay { Capsule().strokeBorder(configuration.isOn ? Palette.volt : Palette.hairline) }
+            .foregroundStyle(configuration.isOn ? Palette.onAccent : Palette.text)
+            .background(configuration.isOn ? Palette.accent : .clear, in: Capsule())
+            .overlay { Capsule().strokeBorder(configuration.isOn ? Palette.accent : Palette.stroke) }
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -167,8 +190,8 @@ struct Badge: View {
         Text(text)
             .font(.caption.weight(.bold))
             .padding(.horizontal, 10).padding(.vertical, 4)
-            .foregroundStyle(prominent ? Palette.onVolt : Palette.secondary)
-            .background(prominent ? Palette.volt : Palette.raised, in: Capsule())
+            .foregroundStyle(prominent ? Palette.onAccent : Palette.secondary)
+            .background(prominent ? Palette.accent : Palette.raised, in: Capsule())
     }
 }
 
@@ -229,4 +252,31 @@ struct FlowLayout: Layout {
         }
         return rows
     }
+}
+
+// MARK: Type
+
+extension Font {
+    /// Loads, reps and clocks: SF Pro Expanded, heavy, like the numbers stamped on plates.
+    static func stamped(_ size: CGFloat, weight: Font.Weight = .heavy) -> Font {
+        .system(size: size, weight: weight).width(.expanded)
+    }
+}
+
+/// A square-ended tag ("Today", "Set 2 of 4"), like a strip of gym tape.
+struct TapeTag: View {
+    enum Kind { case accent, ink, best, outline }
+    let text: String
+    var kind: Kind = .accent
+    init(_ text: String, _ kind: Kind = .accent) { self.text = text; self.kind = kind }
+    var body: some View {
+        Text(text)
+            .font(.footnote.weight(.bold))
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .foregroundStyle(fg)
+            .background(bg, in: RoundedRectangle(cornerRadius: 2))
+            .overlay { if kind == .outline { RoundedRectangle(cornerRadius: 2).strokeBorder(Palette.text, lineWidth: 1.5) } }
+    }
+    var fg: Color { switch kind { case .accent: Palette.onAccent; case .ink: Palette.ground; case .best: Palette.onBest; case .outline: Palette.text } }
+    var bg: Color { switch kind { case .accent: Palette.accent; case .ink: Palette.text; case .best: Palette.best; case .outline: .clear } }
 }

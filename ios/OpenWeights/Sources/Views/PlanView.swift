@@ -80,7 +80,7 @@ struct ProgramCard: View {
                     .multilineTextAlignment(.leading)
                 HStack(spacing: 4) {
                     ForEach(1...max(1, schedule.weeks), id: \.self) { w in
-                        Capsule().fill(w < week ? Palette.volt.opacity(0.45) : w == week ? Palette.volt : Palette.well)
+                        Capsule().fill(w < week ? Palette.accent.opacity(0.45) : w == week ? Palette.accent : Palette.well)
                             .frame(height: 6)
                     }
                 }
@@ -154,14 +154,14 @@ struct WeekList: View {
         let isToday = r.day == model.today
         let label = HStack(spacing: 12) {
             Text(model.calendar.date(r.day)?.formatted(.dateTime.weekday(.abbreviated)).uppercased() ?? "")
-                .font(.footnote.weight(.bold)).foregroundStyle(isToday ? Palette.voltText : Palette.secondary)
+                .font(.footnote.weight(.bold)).foregroundStyle(isToday ? Palette.accentText : Palette.secondary)
                 .frame(width: 36, alignment: .leading)
             Text(r.name).font(.body.weight(isToday ? .bold : .medium))
                 .foregroundStyle(r.startable == nil && r.done == nil ? Palette.tertiary : Palette.text)
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 8)
             Text(r.status).font(.footnote.weight(.semibold))
-                .foregroundStyle((isToday && r.done == nil) || r.status == "Review" ? Palette.voltText : Palette.secondary)
+                .foregroundStyle(r.done != nil ? Palette.done : (isToday && r.done == nil) || r.status == "Review" ? Palette.accentText : Palette.secondary)
             if r.startable != nil || r.done != nil {
                 Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
             }
@@ -186,7 +186,7 @@ struct WeekList: View {
         return (0..<7).flatMap { i -> [Row] in
             let day = model.calendar.adding(days: i, to: monday)
             var out: [Row] = model.history.filter { $0.localDate == day }.reversed().map {
-                Row(id: "done-\($0.id)", day: day, name: $0.name ?? "Workout", status: "Done ✓", done: $0)
+                Row(id: "done-\($0.id)", day: day, name: $0.name ?? "Workout", status: "Done", done: $0)
             }
             for s in open where (s.entry?.date ?? s.session.date) == day {
                 let isNew = (s.plan?.receivedAt).map { $0 > newSince } ?? false
@@ -206,7 +206,7 @@ struct PlanEmptyCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Image(systemName: "list.bullet.clipboard").font(.title).foregroundStyle(Palette.voltText)
+            Image(systemName: "list.bullet.clipboard").font(.title).foregroundStyle(Palette.accentText)
             VStack(alignment: .leading, spacing: 8) {
                 Text("No plan yet").font(.title2.weight(.heavy)).foregroundStyle(Palette.text)
                 Text("Ask your assistant for a program or a single workout. It shows up here to review, then on Today.")
@@ -229,7 +229,7 @@ struct PlanEmptyCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(padding: 20, radius: 28)
         Button { model.tab = .today } label: {
-            Text("Or start an empty workout on Today ›").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.voltText)
+            Text("Or start an empty workout on Today ›").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.accentText)
                 .frame(minHeight: 44)
         }
         .padding(.horizontal, 4)

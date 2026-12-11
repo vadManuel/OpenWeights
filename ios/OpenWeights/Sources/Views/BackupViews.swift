@@ -48,7 +48,7 @@ struct BackupSection: View {
     @ViewBuilder var statusIcon: some View {
         switch model.backup.status {
         case .backingUp, .restoring, .unknown: ProgressView().frame(width: 24, height: 24)
-        case .done: Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(Palette.voltText)
+        case .done: Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(Palette.done)
         case .never: Image(systemName: "minus.circle").font(.title2).foregroundStyle(Palette.secondary)
         case .failed, .signedOut, .unavailable: Image(systemName: "exclamationmark.circle.fill").font(.title2).foregroundStyle(Palette.danger)
         }
@@ -109,7 +109,7 @@ struct RestoreSheet: View {
             List {
                 Section {
                     VStack(spacing: 10) {
-                        Image(systemName: "icloud.and.arrow.down").font(.system(size: 40)).foregroundStyle(Palette.voltText)
+                        Image(systemName: "icloud.and.arrow.down").font(.system(size: 40)).foregroundStyle(Palette.accentText)
                         Text(fromSettings ? "Restore a backup" : "Found a backup").font(.title2.bold())
                         Text(fromSettings
                              ? "Replaces everything on this iPhone with the backup you pick. What's here now is backed up first."
@@ -128,7 +128,7 @@ struct RestoreSheet: View {
                                 Button { selected = e.id } label: { row(e) }
                             }
                             if entries.count > 3 && !showAll {
-                                Button("Older backups") { showAll = true }.foregroundStyle(Palette.voltText)
+                                Button("Older backups") { showAll = true }.foregroundStyle(Palette.accentText)
                             }
                         }
                     }
@@ -157,7 +157,7 @@ struct RestoreSheet: View {
                 Button {
                     if fromSettings { confirm = true } else { Task { await restore() } }
                 } label: {
-                    if working { ProgressView().tint(Palette.onVolt) } else { Text("Restore") }
+                    if working { ProgressView().tint(Palette.onAccent) } else { Text("Restore") }
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(selectedEntry == nil || working || selectedEntry.map(isNewer) == true)
@@ -199,7 +199,7 @@ struct RestoreSheet: View {
                     .font(.footnote).foregroundStyle(isNewer(e) ? Palette.warning : Palette.secondary)
             }
             Spacer()
-            if selected == e.id { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Palette.voltText) }
+            if selected == e.id { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Palette.accentText) }
         }
         .frame(minHeight: 52)
         .contentShape(Rectangle())

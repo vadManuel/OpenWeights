@@ -289,6 +289,22 @@ public struct Workouts: Sendable {
 
     public func units() throws -> Units { try db.setting(.units, as: Units.self) ?? .metric }
 
+    /// The best estimated 1RM (kg) ever logged for the exercise, from working sets.
+    public func bestE1rmKg(_ exerciseId: String, excludingSession: String? = nil) throws -> Double? {
+        try db.writer.read { db in
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT l.load_kg AS load, l.reps AS reps, l.rpe AS rpe
+                FROM set_log l JOIN session_exercise e ON e.id = l.session_exercise_id
+                WHERE e.exercise_id = ? AND e.session_id IS NOT ? AND l.is_warmup = 0
+                  AND l.load_kg IS NOT NULL AND l.reps IS NOT NULL AND l.reps > 0
+                """, arguments: [exerciseId, excludingSession])
+            return rows.compactMap { r -> Double? in
+                let load: Double = r["load"], reps: Int = r["reps"]
+                return TrainingMath.e1rm(load: load, reps: reps, rpe: nil)
+            }.max()
+        }
+    }
+
     /// Best recent estimated 1RM (kg) from the last three sessions with the exercise.
     public func currentE1rmKg(_ exerciseId: String) throws -> Double? {
         try db.writer.read { db in
