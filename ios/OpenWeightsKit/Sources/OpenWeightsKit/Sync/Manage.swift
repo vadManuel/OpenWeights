@@ -172,7 +172,8 @@ extension InboxApplier {
         if let list = c.cardio {
             stored.cardio = list.enumerated().map { k, c in
                 CardioLog(sessionId: sessionId, position: k, modality: c.modality, indoor: c.indoor, durationS: c.duration_s,
-                          distanceM: c.distance_m, avgHr: c.avg_hr, maxHr: c.max_hr, avgPowerW: c.avg_power_w, rpe: c.rpe)
+                          distanceM: c.distance_m, avgHr: c.avg_hr, maxHr: c.max_hr, avgPowerW: c.avg_power_w,
+                          inclinePct: c.incline_pct, rpe: c.rpe)
             }
         }
         try stored.insert(db)
@@ -285,7 +286,7 @@ public struct WorkoutRecord: Codable, Sendable, Equatable {
         }
         cardio = w.cardio.map {
             .init(modality: $0.modality, indoor: $0.indoor, duration_s: max(1, $0.durationS), distance_m: $0.distanceM,
-                  avg_hr: $0.avgHr, max_hr: $0.maxHr, avg_power_w: $0.avgPowerW, rpe: $0.rpe)
+                  avg_hr: $0.avgHr, max_hr: $0.maxHr, avg_power_w: $0.avgPowerW, incline_pct: $0.inclinePct, rpe: $0.rpe)
         }
     }
 }

@@ -286,6 +286,7 @@ interface CardioBlock {
   zone_minutes?: [number, number, number, number, number]; // Z1–Z5
   elevation_gain_m?: number;
   avg_power_w?: number;               // bike, row, ski erg
+  incline_pct?: number;               // treadmill walks, runs, hikes
   rpe?: number;
   intervals?: string;                 // "6x400m @ 1:42, 90s jog"
 }

@@ -168,6 +168,9 @@ public final class AppDatabase: Sendable {
                 t.column("payload", .jsonText).notNull()
             }
         }
+        m.registerMigration("v5: treadmill incline") { db in
+            try db.alter(table: "cardio_log") { t in t.add(column: "incline_pct", .double) }
+        }
         return m
     }
 }

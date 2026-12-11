@@ -97,6 +97,10 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         public var minutes: Double?
         public var distance: Double?
         public var avgHr: Double?
+        /// Treadmill incline, %: pre-filled from the plan, logged for treadmill walks, runs, hikes.
+        public var incline: Double?
+        /// The plan's segments had different inclines: `incline` is their time-weighted average.
+        public var inclineVaries: Bool?
         public var rpe: Double?
         /// Passed over in guided mode.
         public var skipped: Bool?
@@ -236,15 +240,42 @@ public enum CardioPlanText {
         } else if let dist = s.distance {
             amount = "\(TrainingMath.number(dist, places: 2)) \(unit ?? "")".trimmingCharacters(in: .whitespaces)
         }
-        guard let t = s.target else { return amount }
+        let incline = s.incline_pct.map { "\(TrainingMath.number($0))% incline" }
+        guard let t = s.target else { return [amount, incline].compactMap { $0 }.joined(separator: " · ") }
         let target: String? =
             t.zone.map { "Z\($0)" }
             ?? t.zone_range.flatMap { $0.count == 2 ? "Z\($0[0])–\($0[1])" : nil }
             ?? t.pace
             ?? t.power_w.map { "\(TrainingMath.number($0, places: 0)) W" }
             ?? t.rpe.map { "RPE \(TrainingMath.number($0))" }
-        return [amount, target].compactMap { $0 }.joined(separator: " ")
+        return [[amount, target].compactMap { $0 }.joined(separator: " "), incline].compactMap { $0 }.joined(separator: " · ")
     }
+
+    /// The incline a block's segments call for, and whether it changes between them: the
+    /// time-weighted average to the nearest 0.5 % (a plain average if any segment is by distance).
+    public static func incline(_ segments: [Segment]) -> (Double, varies: Bool)? {
+        var parts: [(pct: Double, weight: Double)] = []
+        func add(_ s: Segment, times: Int) {
+            guard let pct = s.incline_pct else { return }
+            parts.append((pct, Double((s.duration_s ?? 1) * times)))
+        }
+        for s in segments {
+            if s.kind == "repeat" { for inner in s.segments ?? [] { add(inner, times: s.times ?? 1) } } else { add(s, times: 1) }
+        }
+        guard !parts.isEmpty else { return nil }
+        let byTime = segments.allSatisfy { $0.kind == "repeat" ? ($0.segments ?? []).allSatisfy { $0.duration_s != nil } : $0.duration_s != nil }
+        let weights = parts.map { byTime ? $0.weight : 1 }
+        let avg = zip(parts, weights).reduce(0) { $0 + $1.0.pct * $1.1 } / weights.reduce(0, +)
+        return ((avg * 2).rounded() / 2, Set(parts.map(\.pct)).count > 1)
+    }
+}
+
+extension WorkoutDraft.CardioItem {
+    /// Walks, runs and hikes can be on a treadmill; only then is there an incline.
+    public static let treadmillModalities: Set<String> = ["walk", "run", "hike"]
+    public var onTreadmill: Bool { Self.treadmillModalities.contains(modality) && indoor == true }
+    /// What gets saved: the incline on a treadmill, 0–40 %; nothing otherwise.
+    public var loggedIncline: Double? { onTreadmill ? incline.map { min(40, max(0, $0)) } : nil }
 }
 
 public struct Workouts: Sendable {
@@ -354,6 +385,10 @@ public struct Workouts: Sendable {
                                     plan: segments.isEmpty ? nil : CardioPlanText.describe(segments, unit: CardioUnits.unit(modality, units)?.label),
                                     minutes: CardioPlanText.seconds(segments).map { Double($0) / 60 })
                 item.segments = segments.isEmpty ? nil : segments
+                if let (incline, varies) = CardioPlanText.incline(segments) {
+                    item.incline = incline
+                    item.inclineVaries = varies ? true : nil
+                }
                 item.phase = WorkoutDraft.optionalPhase(block.phase)
                 item.block = g
                 cardio.append(item)
@@ -459,7 +494,7 @@ public struct Workouts: Sendable {
                 let meters = CardioUnits.unit(c.modality, units).flatMap { u in c.distance.map { $0 * u.meters } }
                 try CardioLog(sessionId: session.id, position: k, modality: c.modality, indoor: c.indoor,
                               durationS: Int(((c.minutes ?? 0) * 60).rounded()), distanceM: meters, avgHr: c.avgHr,
-                              rpe: c.rpe, intervals: c.plan).insert(db)
+                              inclinePct: c.loggedIncline, rpe: c.rpe, intervals: c.plan).insert(db)
             }
             if let planId = draft.planId, var plan = try PlanRecord.fetchOne(db, key: planId) {
                 // Warm-up and cool-down rounds are optional: they don't count toward completion.

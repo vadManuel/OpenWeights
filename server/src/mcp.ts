@@ -494,7 +494,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     {
       title: "Save workout plan",
       description:
-        "Saves one to seven workout sessions to the user's OpenWeights app. Each session is a list of blocks (straight sets, supersets, circuits, cardio) prescribing sets, reps, and effort; the app picks the weights. The server checks exercises, gym equipment, injuries, and recovery: errors mean nothing was saved, warnings are worth mentioning to the user.",
+        "Saves one to seven workout sessions to the user's OpenWeights app. Each session is a list of blocks (straight sets, supersets, circuits, cardio) prescribing sets, reps, and effort; the app picks the weights. Treadmill walks, runs and hikes can set incline_pct on each cardio segment. The server checks exercises, gym equipment, injuries, and recovery: errors mean nothing was saved, warnings are worth mentioning to the user.",
       inputSchema: WorkoutPlan,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },

@@ -153,6 +153,13 @@ describe("list_workouts and get_workout", () => {
       cardio: [{ modality: "bike", duration_s: 1800 }],
     });
     expect(logged.isError, logged.text).toBe(false);
+    const walk = await callJson(client, "log_workout", {
+      started_at: "2026-12-09T05:00:00-06:00",
+      cardio: [{ modality: "walk", indoor: true, duration_s: 1800, incline_pct: 12 }],
+    });
+    expect(walk.isError, walk.text).toBe(false);
+    expect((await phoneOutbox()).at(-1).payload.history.sessions[0].cardio[0].incline_pct).toBe(12);
+    await callJson(client, "delete_workouts", { session_ids: [walk.body.session_id] });
 
     const list = await callJson(client, "list_workouts", { include_deleted: true });
     expect(list.body.note).toMatch(/4 change\(s\) saved from chat/);

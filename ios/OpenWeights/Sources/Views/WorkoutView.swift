@@ -399,6 +399,8 @@ struct NumberWell: View {
     var done = false
     var height: CGFloat = 52
     var decimals = true
+    /// A small label in the top corner, for a field whose unit alone doesn't say what it is ("Incline").
+    var caption: String? = nil
     @State private var text = ""
     @FocusState private var focused: Bool
 
@@ -426,12 +428,18 @@ struct NumberWell: View {
         }
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, minHeight: height)
+        .overlay(alignment: .topLeading) {
+            if let caption {
+                Text(caption).font(.caption2.weight(.semibold)).foregroundStyle(Palette.secondary)
+                    .padding(.leading, 10).padding(.top, 5).accessibilityHidden(true)
+            }
+        }
         .background(done ? Color.clear : Palette.well, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
             if !done { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.stroke, lineWidth: 1) }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(unit)
+        .accessibilityLabel(caption.map { "\($0), \(unit == "%" ? "percent" : unit)" } ?? unit)
     }
 }
 
@@ -574,14 +582,23 @@ struct CardioCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
                     Image(systemName: CardioSection.symbol(c.modality)).font(.title3).foregroundStyle(Palette.voltText)
-                    Text(CardioSection.label(c.modality) + (c.indoor == true ? " · indoor" : ""))
+                    let canTreadmill = WorkoutDraft.CardioItem.treadmillModalities.contains(c.modality)
+                    Text(CardioSection.label(c.modality) + (c.indoor == true && !canTreadmill ? " · indoor" : ""))
                         .font(.title3.bold()).foregroundStyle(Palette.text)
+                    if canTreadmill {
+                        Spacer(minLength: 4)
+                        TreadmillChip(indoor: binding.indoor)
+                    }
                 }
                 if let plan = c.plan { Text(plan).font(.subheadline).foregroundStyle(Palette.secondary) }
+                // No heart rate: nobody knows it mid-workout (#10). Incline on a treadmill (#11).
                 HStack(spacing: 8) {
                     NumberWell(unit: "min", value: binding.minutes, done: c.done, height: height)
                     if let unit { NumberWell(unit: unit.label, value: binding.distance, done: c.done, height: height) }
-                    NumberWell(unit: "bpm", value: binding.avgHr, done: c.done, height: height)
+                    if c.onTreadmill {
+                        NumberWell(unit: "%", value: binding.incline, done: c.done, height: height,
+                                   caption: c.inclineVaries == true ? "Avg incline" : "Incline")
+                    }
                 }
                 HStack(spacing: 8) {
                     RPEMenu(rpe: binding.rpe, height: height, values: Array(stride(from: 1.0, through: 10, by: 1)))
@@ -592,6 +609,29 @@ struct CardioCard: View {
             }
             .card(padding: 14)
         }
+    }
+}
+
+/// Where a walk, run or hike happens: on a treadmill (it has an incline) or outdoors.
+struct TreadmillChip: View {
+    @Binding var indoor: Bool?
+
+    var body: some View {
+        Menu {
+            Picker("Where", selection: Binding(get: { indoor == true }, set: { indoor = $0 })) {
+                Text("Treadmill").tag(true)
+                Text("Outdoor").tag(false)
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(indoor == true ? "Treadmill" : "Outdoor")
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold))
+            }
+            .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
+            .padding(.horizontal, 14).frame(minHeight: 44)
+            .overlay { Capsule().strokeBorder(Palette.stroke) }
+        }
+        .accessibilityLabel("Where: \(indoor == true ? "treadmill" : "outdoor")")
     }
 }
 

@@ -92,6 +92,17 @@ describe("tool schemas", () => {
 });
 
 describe("save_workout_plan", () => {
+  it("takes a treadmill incline per cardio segment, beside the target", async () => {
+    const { client, phoneOutbox } = await setup();
+    const walk = { type: "cardio", modality: "walk", indoor: true,
+      segments: [{ kind: "steady", duration_s: 1800, target: { zone: 2 }, incline_pct: 12 }] };
+    const res = await callJson(client, "save_workout_plan", withBlocks([walk]));
+    expect(res.isError, res.text).toBe(false);
+    expect((await phoneOutbox())[0].payload.plan.sessions[0].blocks[0].segments[0].incline_pct).toBe(12);
+    const steep = await callJson(client, "save_workout_plan", withBlocks([{ ...walk, segments: [{ ...walk.segments[0], incline_pct: 60 }] }]));
+    expect(steep.isError).toBe(true);
+  });
+
   it("saves a valid plan to the encrypted outbox for the phone", async () => {
     const { client, phoneOutbox } = await setup();
     const res = await callJson(client, "save_workout_plan", upperPlan());

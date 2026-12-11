@@ -464,7 +464,7 @@ public struct SnapshotBuilder: Sendable {
         }
         return .init(modality: c.modality, indoor: c.indoor, duration_s: c.durationS, distance: dist.map { ($0 * 100).rounded() / 100 },
                      pace: pace, avg_hr: c.avgHr, max_hr: c.maxHr, zone_minutes: c.zoneMinutes, elevation_gain_m: c.elevationGainM,
-                     avg_power_w: c.avgPowerW, rpe: c.rpe, intervals: c.intervals)
+                     avg_power_w: c.avgPowerW, incline_pct: c.inclinePct, rpe: c.rpe, intervals: c.intervals)
     }
 
     static func average(_ metrics: [BodyMetric], _ type: String, lastDays: Int, today: String, cal: LocalCalendar) -> Double? {

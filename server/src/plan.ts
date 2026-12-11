@@ -130,6 +130,12 @@ const segmentFields = {
     .optional()
     .describe("In the user's distance unit; meters for row/ski; the swim unit for swims."),
   target: CardioTarget.optional(),
+  incline_pct: z
+    .number()
+    .min(-5)
+    .max(40)
+    .optional()
+    .describe("Treadmill incline in % for this segment (walks, runs, hikes on a treadmill), e.g. 12. Not an intensity target: set it beside target."),
 };
 const SEGMENT_KINDS = ["warmup", "steady", "work", "recover", "cooldown"] as const;
 
@@ -371,6 +377,7 @@ export const HistoryCardio = z.strictObject({
   avg_hr: z.number().min(30).max(250).optional(),
   max_hr: z.number().min(30).max(250).optional(),
   avg_power_w: z.number().min(0).max(3000).optional(),
+  incline_pct: z.number().min(-5).max(40).optional().describe("Treadmill incline in %, e.g. 12 or 2.5 (walks, runs and hikes on a treadmill)."),
   rpe: z.number().min(1).max(10).optional(),
 });
 

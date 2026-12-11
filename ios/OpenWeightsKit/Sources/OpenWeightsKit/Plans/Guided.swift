@@ -555,6 +555,8 @@ public struct CardioInterval: Equatable, Sendable {
     public var kind: String // warmup | steady | work | recover | cooldown
     public var seconds: Int
     public var target: CardioTarget?
+    /// Treadmill incline, %.
+    public var incline: Double? = nil
 
     /// "Push", "Ease off", "Warm-up"…
     public var label: String {
@@ -567,8 +569,13 @@ public struct CardioInterval: Equatable, Sendable {
         }
     }
 
-    /// "Zone 4", "Zone 2–3", "5:00 /km", "250 W", "RPE 7".
+    /// "Zone 4", "Zone 2–3", "5:00 /km", "250 W", "RPE 7", then the incline: "Zone 2 · 12% incline".
     public var targetText: String? {
+        let parts = [intensityText, incline.map { "\(TrainingMath.number($0))% incline" }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    var intensityText: String? {
         guard let t = target else { return nil }
         if let z = t.zone { return "Zone \(z)" }
         if let r = t.zone_range, r.count == 2 { return "Zone \(r[0])–\(r[1])" }
@@ -606,12 +613,12 @@ extension WorkoutDraft.CardioItem {
                 for _ in 0..<max(1, s.times ?? 1) {
                     for p in inner {
                         guard let d = p.duration_s, d > 0 else { return nil }
-                        out.append(.init(kind: p.kind, seconds: d, target: p.target))
+                        out.append(.init(kind: p.kind, seconds: d, target: p.target, incline: p.incline_pct))
                     }
                 }
             } else {
                 guard let d = s.duration_s, d > 0 else { return nil }
-                out.append(.init(kind: s.kind, seconds: d, target: s.target))
+                out.append(.init(kind: s.kind, seconds: d, target: s.target, incline: s.incline_pct))
             }
         }
         return out.isEmpty ? nil : out

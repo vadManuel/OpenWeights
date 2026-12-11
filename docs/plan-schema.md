@@ -177,6 +177,7 @@ interface Segment {
   duration_s?: number;                // one of duration_s / distance required (except repeat)
   distance?: number;                  // units.distance; m for row/ski; swim_distance for swim
   target?: CardioTarget;
+  incline_pct?: number;               // treadmill incline, −5 to 40 (not a target: set beside one)
   times?: number;                     // repeat only: 2–30
   segments?: PlainSegment[];          // repeat only: the segments to repeat
 }
@@ -487,7 +488,7 @@ interface HistorySession {
   session_rpe?: number;
   exercises?: { exercise_id: string; sets: HistorySet[] }[];
   cardio?: { modality: CardioModality; indoor?: boolean; duration_s: number; distance_m?: number;
-             avg_hr?: number; max_hr?: number; avg_power_w?: number; rpe?: number }[];
+             avg_hr?: number; max_hr?: number; avg_power_w?: number; incline_pct?: number; rpe?: number }[];
 }
 
 interface HistorySet {
@@ -536,7 +537,7 @@ interface WorkoutRecord {
                sets: { reps?: number; load_kg?: number; time_s?: number; distance_m?: number;
                        rpe?: number; warmup?: boolean }[] }[];
   cardio: { modality: string; indoor?: boolean; duration_s: number; distance_m?: number;
-            avg_hr?: number; max_hr?: number; avg_power_w?: number; rpe?: number }[];
+            avg_hr?: number; max_hr?: number; avg_power_w?: number; incline_pct?: number; rpe?: number }[];
 }
 interface DeletedWorkout {
   trash_id: string;

@@ -12,6 +12,7 @@ import GRDB
 ///   -OpenWeightsDemoPlan superset   …or one that starts with a superset
 ///   -OpenWeightsDemoPlan rounds     …or one with an optional warm-up and cool-down round
 ///   -OpenWeightsDemoPlan hold       …or one with reps-or-hold sets (tibialis raise, wrist curl) and a grip hold
+///   -OpenWeightsDemoPlan treadmill  …or a 30-minute incline walk and a run by distance
 ///   -OpenWeightsDemoRest YES        start a 75 s rest period in the open workout
 ///   -OpenWeightsGuideSteps N        start guided mode and complete N steps
 ///   -OpenWeightsList YES            show the open workout as the list of all sets
@@ -81,9 +82,16 @@ extension AppModel {
              {"count":3,"time_s":30,"intensity":{"load":10}}]}]},
            {"type":"straight","exercises":[{"exercise_id":"dumbbell_grip_hold","name":"Dumbbell Grip Hold","sets":[{"count":2,"time_s":45,"intensity":{"load":50}}]}]}]}]}}
         """#
+        let treadmill = #"""
+        {"plan_id":"demo-plan","plan":{"based_on_snapshot_id":"demo","rationale":"An incline walk for the engine.",
+         "sessions":[{"ref":"A","name":"Incline walk","estimated_minutes":45,"blocks":[
+           {"type":"cardio","modality":"walk","indoor":true,"segments":[{"kind":"steady","duration_s":1800,"target":{"zone":2},"incline_pct":12}]},
+           {"type":"cardio","modality":"run","segments":[{"kind":"steady","distance":2}]}]}]}}
+        """#
         let cardioOnly = kind == "cardio"
-        if kind == "superset" || kind == "rounds" || kind == "hold",
-           let payload = try? JSONDecoder().decode(JSONValue.self, from: Data((kind == "rounds" ? rounds : kind == "hold" ? hold : superset).utf8)) {
+        if kind == "superset" || kind == "rounds" || kind == "hold" || kind == "treadmill",
+           let payload = try? JSONDecoder().decode(JSONValue.self, from: Data(
+               (kind == "rounds" ? rounds : kind == "hold" ? hold : kind == "treadmill" ? treadmill : superset).utf8)) {
             try? db.writer.write { db in
                 try PlanRecord(id: "demo-plan", kind: "plan", source: "import", receivedAt: .now, status: "inbox", payload: payload).save(db)
             }

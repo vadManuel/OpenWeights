@@ -697,12 +697,17 @@ struct CardioStepView: View {
                         .font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
                     if let plan = c.plan { Text(plan).font(.headline).foregroundStyle(Palette.text.opacity(0.85)) }
                 }
-                Text(c.intervals == nil ? "Do it, then log what you did." : "Intervals done. Check the numbers and log it.")
+                Text(c.intervals == nil ? "Do it, then log what you did."
+                     : c.intervals?.count == 1 ? "Time's up. Check the numbers and log it." : "Intervals done. Check the numbers and log it.")
                     .font(.subheadline).foregroundStyle(Palette.secondary)
+                // No heart rate (#10); incline on a treadmill, pre-filled from the plan (#11).
                 HStack(spacing: 8) {
                     NumberWell(unit: "min", value: binding.minutes, height: height)
                     if let unit { NumberWell(unit: unit.label, value: binding.distance, height: height) }
-                    NumberWell(unit: "bpm", value: binding.avgHr, height: height)
+                    if c.onTreadmill {
+                        NumberWell(unit: "%", value: binding.incline, height: height,
+                                   caption: c.inclineVaries == true ? "Avg incline" : "Incline")
+                    }
                 }
                 Spacer(minLength: 8)
                 Button { model.guide { w, now in w.completeStep(now: now) } } label: { Label("Done", systemImage: "checkmark").font(.title3.weight(.heavy)) }

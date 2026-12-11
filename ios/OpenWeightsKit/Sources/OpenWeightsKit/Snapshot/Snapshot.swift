@@ -160,6 +160,7 @@ public struct Snapshot: Codable, Sendable, Equatable {
         public var zone_minutes: [Double]?
         public var elevation_gain_m: Double?
         public var avg_power_w: Double?
+        public var incline_pct: Double?
         public var rpe: Double?
         public var intervals: String?
     }

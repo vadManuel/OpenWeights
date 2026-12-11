@@ -37,6 +37,7 @@ const WorkoutCardio = z.looseObject({
   avg_hr: z.number().optional(),
   max_hr: z.number().optional(),
   avg_power_w: z.number().optional(),
+  incline_pct: z.number().optional(),
   rpe: z.number().optional(),
 });
 
@@ -263,7 +264,8 @@ const gymName = (id: string | undefined, gyms: Gyms) => (id ? (gyms.gyms.find((g
 function cardioSummary(w: WorkoutRecord, units: RenderContext["units"]): string | undefined {
   if (!w.cardio.length) return undefined;
   return w.cardio
-    .map((c) => [c.modality, `${Math.round(c.duration_s / 60)} min`, c.distance_m ? formatDistance(c.distance_m, c.modality, units) : undefined].filter(Boolean).join(" "))
+    .map((c) => [c.modality, `${Math.round(c.duration_s / 60)} min`, c.distance_m ? formatDistance(c.distance_m, c.modality, units) : undefined,
+      c.incline_pct !== undefined ? `at ${c.incline_pct}% incline` : undefined].filter(Boolean).join(" "))
     .join("; ");
 }
 

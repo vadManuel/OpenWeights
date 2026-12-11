@@ -119,6 +119,8 @@ public struct Segment: Codable, Sendable, Equatable {
     public var duration_s: Int?
     public var distance: Double?
     public var target: CardioTarget?
+    /// Treadmill incline, %, beside the target.
+    public var incline_pct: Double?
     public var times: Int?
     public var segments: [Segment]?
 }
