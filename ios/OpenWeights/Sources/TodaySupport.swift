@@ -88,13 +88,14 @@ extension AppModel {
 }
 
 extension SessionPlan {
-    /// "55 min · 6 exercises"
-    /// "55 min · 6 exercises · warm-up and cool-down"
-    var summary: String {
-        let n = lines.count
-        let rounds = [hasRound("warmup") ? "warm-up" : nil, hasRound("cooldown") ? "cool-down" : nil].compactMap { $0 }
-        return ["\(estimated_minutes) min", "\(n) \(n == 1 ? "exercise" : "exercises")", rounds.isEmpty ? nil : rounds.joined(separator: " and ")]
-            .compactMap { $0 }.joined(separator: " · ")
+    /// Today's one line: "About 55 min · 6 exercises", "About 40 min · 4 exercises + cardio".
+    var glance: String {
+        let main = blocks.filter { $0.phase != "warmup" && $0.phase != "cooldown" }
+        let n = main.reduce(0) { $0 + ($1.exercises?.count ?? 0) }
+        let cardio = main.contains { $0.exercises == nil && $0.modality != nil }
+        var parts = ["About \(estimated_minutes) min"]
+        if n > 0 { parts.append("\(n) \(n == 1 ? "exercise" : "exercises")" + (cardio ? " + cardio" : "")) }
+        return parts.joined(separator: " · ")
     }
 
     func hasRound(_ phase: String) -> Bool { blocks.contains { $0.phase == phase } }

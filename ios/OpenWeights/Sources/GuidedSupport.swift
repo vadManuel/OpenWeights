@@ -226,7 +226,7 @@ extension AppModel {
         }
         let interval = end.timeIntervalSinceNow
         Task {
-            guard !AppModel.quietPrompts, (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+            guard await AppModel.mayNotify() else { return }
             try? await center.add(UNNotificationRequest(identifier: "guide", content: content,
                                                         trigger: UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)))
         }

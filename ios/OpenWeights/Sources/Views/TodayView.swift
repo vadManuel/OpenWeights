@@ -60,6 +60,7 @@ struct TodayView: View {
             }
             .refreshable { await model.syncNow() }
             .sheet(item: $preview) { SessionPreview(item: $0) }
+            .task { if DebugFlags.bool("OpenWeightsPreview"), preview == nil { preview = model.upNext } }
             .confirmationDialog("Where are you training?", isPresented: $startingEmpty, titleVisibility: .visible) {
                 ForEach(model.gyms) { g in Button(g.id == model.todaysGym?.id ? "\(g.name) (today)" : g.name) { model.startEmpty(gym: g) } }
             }
@@ -69,57 +70,43 @@ struct TodayView: View {
 
 // MARK: Up next
 
-/// The next session laid flat on the page: when, what, the assistant's note, each lift with
-/// the equipment it takes, and one solid button to start.
+/// The next session at a glance: when, where, what it's called, how long, and Start. The
+/// lifts, loads and the assistant's note are one tap away (See the lifts), so Today stays calm.
 struct UpNextCard: View {
     @Environment(AppModel.self) private var model
     let item: Startable
     let open: () -> Void
     @State private var gym: Gym?
-    @State private var draft: WorkoutDraft?
-    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 34
+    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 44
 
     var body: some View {
         let session = item.session
         let chosen = gym ?? model.gymFor(session: session)
         VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 8) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: 10) {
-                        when
-                        Spacer(minLength: 8)
-                        GymMenu(selected: chosen) { gym = $0 }
+            VStack(alignment: .leading, spacing: 12) {
+                when
+                GymMenu(selected: chosen) { gym = $0 }
+                // The title and its summary open the session too, for those who reach for it.
+                Button(action: open) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(session.name).font(.stamped(titleSize)).foregroundStyle(Palette.text)
+                            .lineLimit(2).minimumScaleFactor(0.7)
+                        Text(session.glance).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.secondary)
                     }
-                    VStack(alignment: .leading, spacing: 10) {
-                        when
-                        GymMenu(selected: chosen) { gym = $0 }
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
-                Text(session.name).font(.stamped(titleSize)).foregroundStyle(Palette.text)
-                    .lineLimit(2).minimumScaleFactor(0.7)
-                    .accessibilityAddTraits(.isHeader)
-                if let note = assistantNote { AssistantNote(text: note) }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityHint("Shows the lifts")
+                .padding(.top, 6)
             }
-            Button(action: open) {
-                VStack(spacing: 0) {
-                    ForEach(Array(rows.prefix(6).enumerated()), id: \.offset) { _, row in
-                        SessionLiftRow(row: row, kg: model.units.load == .kg)
-                        Divider().overlay(Palette.hairline)
-                    }
-                    if rows.count > 6 {
-                        Text("+ \(rows.count - 6) more").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
-                    }
-                }
-                .contentShape(Rectangle())
+            VStack(spacing: 10) {
+                Button { model.start(item, gym: chosen) } label: { Text("Start \(session.name)").lineLimit(1) }
+                    .buttonStyle(PrimaryButtonStyle(height: 60))
+                Button(action: open) { Label("See the lifts", systemImage: "chevron.right").labelStyle(TrailingIcon()) }
+                    .buttonStyle(SecondaryButtonStyle(height: 48))
             }
-            .buttonStyle(.plain)
-            .accessibilityHint("Shows the whole session")
-            Button { model.start(item, gym: chosen) } label: { Text("Start \(session.name)").lineLimit(1) }
-                .buttonStyle(PrimaryButtonStyle(height: 60))
-        }
-        .task(id: "\(item.id)/\(chosen?.id ?? "")") {
-            draft = try? model.workouts.draft(plan: item.plan, session: session, gym: chosen)
         }
     }
 
@@ -136,32 +123,12 @@ struct UpNextCard: View {
         for prefix in ["Today, ", "Up next, "] where label.hasPrefix(prefix) { return String(label.dropFirst(prefix.count)).capitalizedFirst }
         return label
     }
+}
 
-    var assistantNote: String? {
-        let text = item.session.intent ?? item.plan?.workoutPlan?.rationale
-        guard let text, !text.isEmpty else { return nil }
-        return text
-    }
-
-    /// The lifts with their load and equipment once the draft is ready; the plan's lines until then.
-    var rows: [SessionLiftRow.Row] {
-        let unit = model.units.load == .kg ? "kg" : "lb"
-        guard let draft, !draft.items.isEmpty || !draft.cardio.isEmpty else {
-            return item.session.lines.map { SessionLiftRow.Row(name: $0.name, dose: $0.dose, picture: nil) }
-        }
-        let lifts = draft.items.filter { $0.phase == nil }.map { it -> SessionLiftRow.Row in
-            let working = it.sets.first { $0.kind == nil || $0.kind == "working" || $0.kind == "top" } ?? it.sets.first
-            let load = working?.suggestedLoad
-            let picture = LoadPicture(implement: it.implement, load: load, unit: unit)
-            var dose = "\(it.sets.count) × " + (working?.targetReps?.label ?? working?.targetTimeS.map { "\($0)s" } ?? "1")
-            if let words = picture.words, case .stack = picture.kind { dose += ", \(words.lowercased().capitalizedFirst)" }
-            else if let load, load > 0 { dose += ", \(TrainingMath.number(load)) \(unit)" + (it.implement.map { if case .dumbbells = $0 { " each" } else { "" } } ?? "") }
-            return SessionLiftRow.Row(name: it.name, dose: dose, picture: picture)
-        }
-        let cardio = draft.cardio.filter { $0.phase == nil }.map { c in
-            SessionLiftRow.Row(name: CardioSection.label(c.modality), dose: c.plan ?? "", picture: nil, incline: c.onTreadmill && (c.incline ?? 0) > 0)
-        }
-        return lifts + cardio
+/// "See the lifts ›": the icon after the words.
+struct TrailingIcon: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 6) { configuration.title; configuration.icon.font(.footnote.weight(.bold)) }
     }
 }
 
@@ -238,40 +205,6 @@ struct GymMenu: View {
     }
 }
 
-/// The first few exercises of a session with their dose.
-struct ExerciseLines: View {
-    let session: SessionPlan
-    var limit = Int.max
-
-    var body: some View {
-        let lines = session.lines
-        VStack(alignment: .leading, spacing: 10) {
-            // The full list shows the optional rounds around the workout; the card stays short.
-            if limit == .max, session.hasRound("warmup") { part("Warm-up · optional", session.lines(phase: "warmup")) }
-            if limit == .max, session.hasRound("warmup") || session.hasRound("cooldown") { Eyebrow("Workout").padding(.top, 4) }
-            ForEach(Array(lines.prefix(limit).enumerated()), id: \.offset) { _, line in row(line) }
-            if lines.count > limit {
-                Text("+ \(lines.count - limit) more").font(.subheadline).foregroundStyle(Palette.tertiary)
-            }
-            if limit == .max, session.hasRound("cooldown") { part("Cool-down · optional", session.lines(phase: "cooldown")) }
-        }
-    }
-
-    @ViewBuilder func part(_ title: String, _ lines: [(name: String, dose: String)]) -> some View {
-        Eyebrow(title).padding(.top, 4)
-        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in row(line) }
-    }
-
-    func row(_ line: (name: String, dose: String)) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(line.name).foregroundStyle(Palette.text)
-            Spacer(minLength: 12)
-            Text(line.dose).foregroundStyle(Palette.secondary).monospacedDigit().multilineTextAlignment(.trailing)
-        }
-        .font(.subheadline)
-    }
-}
-
 /// Nothing planned: ask the assistant, with the words ready to copy.
 struct EmptyPlanCard: View {
     @Environment(AppModel.self) private var model
@@ -341,8 +274,7 @@ struct RestDayCard: View {
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Next: \(next.session.name), \(model.relativeDay(day) == "Tomorrow" ? "tomorrow" : model.relativeDay(day))").font(.headline).foregroundStyle(Palette.text)
-                    Text(next.session.summary).font(.subheadline).foregroundStyle(Palette.secondary)
-                    ExerciseLines(session: next.session, limit: 3).padding(.top, 6)
+                    Text(next.session.glance).font(.subheadline).foregroundStyle(Palette.secondary)
                 }
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -351,7 +283,7 @@ struct RestDayCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Shows the whole session")
+            .accessibilityHint("Shows the lifts")
             .padding(.top, 8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -370,8 +302,8 @@ struct WeekStrip: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text("This week").font(.headline).foregroundStyle(Palette.text)
                     Spacer()
-                    Text("Plan").font(.body.weight(.semibold)).foregroundStyle(Palette.accentText)
-                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.accentText)
+                    Text("Plan").font(.body.weight(.semibold)).foregroundStyle(Palette.secondary)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary)
                 }
                 HStack(spacing: 0) {
                     ForEach(model.weekDays) { d in
@@ -442,41 +374,119 @@ struct PlanCard: View {
     }
 }
 
-/// The whole session before starting it, with the gym to train at.
+/// The whole session before starting it: the assistant's note, each lift with its load and
+/// equipment, the optional rounds folded away, and the gym to train at.
 struct SessionPreview: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let item: Startable
     @State private var gym: Gym?
+    @State private var draft: WorkoutDraft?
+    @State private var showWarmup = false
 
     var body: some View {
-        let chosen = gym ?? model.gymFor(session: item.session)
+        let session = item.session
+        let chosen = gym ?? model.gymFor(session: session)
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.session.name).font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
-                        Text(model.when(item.session)).font(.subheadline).foregroundStyle(Palette.secondary)
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(session.name).font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
+                            .accessibilityAddTraits(.isHeader)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 12) { whenText; GymMenu(selected: chosen) { gym = $0 } }
+                            VStack(alignment: .leading, spacing: 10) { whenText; GymMenu(selected: chosen) { gym = $0 } }
+                        }
                     }
-                    if let intent = item.session.intent { Text(intent).font(.callout).foregroundStyle(Palette.secondary) }
-                    ExerciseLines(session: item.session).card()
-                    if let w = item.session.warmup {
-                        VStack(alignment: .leading, spacing: 6) { Eyebrow("Warm-up"); Text(w).font(.callout).foregroundStyle(Palette.text) }
+                    if let note = assistantNote { AssistantNote(text: note) }
+                    if session.hasRound("warmup") || session.warmup != nil { warmup }
+                    VStack(spacing: 0) {
+                        ForEach(Array(rows.enumerated()), id: \.offset) { k, row in
+                            if k > 0 { Divider().overlay(Palette.hairline) }
+                            SessionLiftRow(row: row, kg: model.units.load == .kg)
+                        }
                     }
-                    GymMenu(selected: chosen) { gym = $0 }
+                    if session.hasRound("cooldown") {
+                        Text("Cool-down after (optional): " + session.lines(phase: "cooldown").map(\.name).joined(separator: ", "))
+                            .font(.subheadline).foregroundStyle(Palette.secondary)
+                    }
                 }
-                .padding(20)
+                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
             }
             .screenBackground()
             .safeAreaInset(edge: .bottom) {
-                Button { dismiss(); model.start(item, gym: chosen) } label: { Label("Start workout", systemImage: "play.fill") }
-                    .buttonStyle(PrimaryButtonStyle())
+                Button { dismiss(); model.start(item, gym: chosen) } label: { Text("Start \(session.name)").lineLimit(1) }
+                    .buttonStyle(PrimaryButtonStyle(height: 60))
                     .padding(.horizontal, 20).padding(.bottom, 8)
             }
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
             .navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.large])
+        .task(id: chosen?.id ?? "") {
+            draft = try? model.workouts.draft(plan: item.plan, session: session, gym: chosen)
+        }
+    }
+
+    var whenText: some View {
+        Text("\((item.entry?.date ?? item.session.date).map { model.relativeDay($0) } ?? "Up next") · about \(item.session.estimated_minutes) min")
+            .font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
+    }
+
+    var assistantNote: String? {
+        let text = item.session.intent ?? item.plan?.workoutPlan?.rationale
+        guard let text, !text.isEmpty else { return nil }
+        return text
+    }
+
+    /// "Warm-up, 2 moves (optional) ›", opening to the moves.
+    var warmup: some View {
+        let lines = item.session.lines(phase: "warmup")
+        return VStack(alignment: .leading, spacing: 8) {
+            Button { withAnimation(.snappy) { showWarmup.toggle() } } label: {
+                HStack(spacing: 6) {
+                    Text(lines.isEmpty ? "Warm-up (optional)" : "Warm-up, \(lines.count) \(lines.count == 1 ? "move" : "moves") (optional)")
+                    Image(systemName: showWarmup ? "chevron.down" : "chevron.right").font(.caption.weight(.bold))
+                }
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
+                .frame(minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(showWarmup ? "Shown" : "Hidden")
+            if showWarmup {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(line.name).foregroundStyle(Palette.text)
+                        Spacer(minLength: 12)
+                        Text(line.dose).foregroundStyle(Palette.secondary).monospacedDigit()
+                    }
+                    .font(.subheadline)
+                }
+                if let w = item.session.warmup { Text(w).font(.subheadline).foregroundStyle(Palette.text) }
+            }
+        }
+    }
+
+    /// The lifts with their load and equipment once the draft is ready; the plan's lines until then.
+    var rows: [SessionLiftRow.Row] {
+        let unit = model.units.load == .kg ? "kg" : "lb"
+        guard let draft, !draft.items.isEmpty || !draft.cardio.isEmpty else {
+            return item.session.lines.map { SessionLiftRow.Row(name: $0.name, dose: $0.dose, picture: nil) }
+        }
+        let lifts = draft.items.filter { $0.phase == nil }.map { it -> SessionLiftRow.Row in
+            let working = it.sets.first { $0.kind == nil || $0.kind == "working" || $0.kind == "top" } ?? it.sets.first
+            let load = working?.suggestedLoad
+            let picture = LoadPicture(implement: it.implement, load: load, unit: unit)
+            var dose = "\(it.sets.count) × " + (working?.targetReps?.label ?? working?.targetTimeS.map { "\($0)s" } ?? "1")
+            if let words = picture.words, case .stack = picture.kind { dose += ", \(words.lowercased())" }
+            else if let load, load > 0 { dose += ", \(TrainingMath.number(load)) \(unit)" + (it.implement.map { if case .dumbbells = $0 { " each" } else { "" } } ?? "") }
+            return SessionLiftRow.Row(name: it.name, dose: dose, picture: picture)
+        }
+        let cardio = draft.cardio.filter { $0.phase == nil }.map { c in
+            SessionLiftRow.Row(name: CardioSection.label(c.modality), dose: c.plan ?? "", picture: nil, incline: c.onTreadmill && (c.incline ?? 0) > 0)
+        }
+        return lifts + cardio
     }
 }
 

@@ -1,5 +1,6 @@
 import OpenWeightsKit
 import SwiftUI
+import UserNotifications
 
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
@@ -38,10 +39,10 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                ForEach(1...4, id: \.self) { n in Capsule().fill(n <= step ? Palette.accent : Palette.stroke).frame(height: 5) }
+                ForEach(1...5, id: \.self) { n in Capsule().fill(n <= step ? Palette.accent : Palette.stroke).frame(height: 5) }
             }
             .padding(.horizontal, 20).padding(.top, 12)
-            .accessibilityElement().accessibilityLabel("Step \(step) of 4")
+            .accessibilityElement().accessibilityLabel("Step \(step) of 5")
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
@@ -49,6 +50,7 @@ struct OnboardingView: View {
                     case 1: aboutYou
                     case 2: yourBody
                     case 3: yourWeek
+                    case 4: alerts
                     default: connect
                     }
                 }
@@ -64,11 +66,27 @@ struct OnboardingView: View {
                 if step == 2 {
                     Button("Leave blank") { clearBody(); withAnimation { step += 1 } }.buttonStyle(SecondaryButtonStyle(height: 56)).frame(width: 110)
                 }
-                Button(step == 4 ? "Get started" : "Continue") {
-                    if step < 4 { withAnimation { step += 1 } } else { finish() }
+                if step == 4 {
+                    Button("Not now") {
+                        UserDefaults.standard.set(true, forKey: AppModel.alertsNotNowKey)
+                        withAnimation { step += 1 }
+                    }
+                    .buttonStyle(SecondaryButtonStyle(height: 56)).frame(width: 110)
+                    Button("Allow") {
+                        UserDefaults.standard.set(false, forKey: AppModel.alertsNotNowKey)
+                        Task {
+                            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+                            withAnimation { step += 1 }
+                        }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                } else {
+                    Button(step == 5 ? "Get started" : "Continue") {
+                        if step < 5 { withAnimation { step += 1 } } else { finish() }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(step == 5 && serverURL == nil)
                 }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(step == 4 && serverURL == nil)
             }
             .padding(.horizontal, 20).padding(.bottom, 12)
         }
@@ -203,6 +221,34 @@ struct OnboardingView: View {
             Text("You can edit equipment and add gyms later, or ask your assistant to.")
                 .font(.footnote).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
         }
+    }
+
+    /// The one notification the app sends, shown before asking for it.
+    @ViewBuilder var alerts: some View {
+        Text("Know when rest is done").font(.stamped(titleSize)).foregroundStyle(Palette.text)
+        Text("With the phone locked or in your pocket, OpenWeights tells you when it\u{2019}s time for the next set. Nothing else.")
+            .font(.body.weight(.medium)).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 18) {
+            Text("6:42").font(.system(size: 64, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(Palette.text)
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "dumbbell.fill").font(.system(size: 17, weight: .bold)).foregroundStyle(Palette.accent)
+                    .frame(width: 38, height: 38)
+                    .background(Color.black, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Rest\u{2019}s up").font(.subheadline.weight(.bold))
+                    Text("Next: Back squat, \(metric ? "125 kg" : "280 lb") × 5").font(.subheadline)
+                }
+                .foregroundStyle(Palette.text)
+                Spacer(minLength: 0)
+                Text("now").font(.footnote).foregroundStyle(Palette.secondary)
+            }
+            .padding(14)
+            .background(Palette.raised, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .padding(.top, 22).padding([.horizontal, .bottom], 14)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Example: a lock screen alert saying Rest\u{2019}s up, next: back squat.")
     }
 
     @ViewBuilder var connect: some View {

@@ -110,7 +110,7 @@ struct ToastModifier: ViewModifier {
                 .padding(.bottom, bottom)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .onTapGesture { model.message = nil }
-                .task(id: m) { try? await Task.sleep(for: .seconds(model.undo == nil ? 4 : 6)); if model.message == m { model.message = nil } }
+                .task(id: m) { try? await Task.sleep(for: .seconds(model.undo == nil ? 4 : 8)); if model.message == m { model.message = nil } }
             }
         }
     }

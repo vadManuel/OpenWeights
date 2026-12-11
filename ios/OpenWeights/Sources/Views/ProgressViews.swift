@@ -8,7 +8,7 @@ struct ProgressTab: View {
     @Environment(AppModel.self) private var model
     @AppStorage("progress.range") private var range: ProgressRange = .year
     @State private var data: Loaded?
-    @State private var path: [LiftRoute] = []
+    @State private var path = NavigationPath()
 
     struct Loaded {
         var consistency: ProgressStats.Consistency
@@ -49,6 +49,7 @@ struct ProgressTab: View {
                 }
             }
             .navigationDestination(for: LiftRoute.self) { LiftDetailView(exerciseId: $0.exerciseId, initialRange: range) }
+            .navigationDestination(for: MuscleRoute.self) { MuscleGroupView(name: $0.name) }
         }
     }
 
@@ -77,7 +78,8 @@ struct ProgressTab: View {
         let stats = ProgressStats(db: model.db)
         do {
             defer {
-                if DebugFlags.bool("OpenWeightsOpenLift"), path.isEmpty, let first = data?.lifts.first { path = [LiftRoute(exerciseId: first.exerciseId)] }
+                if DebugFlags.bool("OpenWeightsOpenLift"), path.isEmpty, let first = data?.lifts.first { path.append(LiftRoute(exerciseId: first.exerciseId)) }
+                if DebugFlags.bool("OpenWeightsOpenMuscle"), path.isEmpty { path.append(MuscleRoute(name: "Legs")) }
             }
             let lifts = try stats.lifts(range, today: model.today)
             var pictures: [String: LoadPicture] = [:]
@@ -99,6 +101,7 @@ struct ProgressTab: View {
 }
 
 struct LiftRoute: Hashable { let exerciseId: String }
+struct MuscleRoute: Hashable { let name: String }
 
 extension ProgressRange {
     var since: String { switch self { case .threeMonths: "in 3 months"; case .year: "in 12 months"; case .all: "overall" } }
@@ -339,8 +342,20 @@ struct MuscleSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Work sets, last 7 days").font(.title3.bold()).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(rows) { MuscleRow(row: $0) }
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(rows) { row in
+                    NavigationLink(value: MuscleRoute(name: row.name)) {
+                        HStack(spacing: 10) {
+                            MuscleRow(row: row)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary)
+                                .accessibilityHidden(true)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Shows its muscles")
+                }
             }
             .padding(.top, 4)
             Text("Shaded: 10–20 sets, a common target. Tick: your weekly average. Helper muscles count half.")
@@ -383,6 +398,110 @@ struct MuscleRow: View {
     }
 }
 
+/// One muscle group: each of its muscles this week against your weekly average, and the
+/// lifts that made up the sets.
+struct MuscleGroupView: View {
+    @Environment(AppModel.self) private var model
+    let name: String
+    @State private var detail: ProgressStats.GroupDetail?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                if let d = detail {
+                    Text("\(TrainingMath.number(d.group.thisWeek)) work sets in the last 7 days")
+                        .font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.secondary)
+                    muscles(d)
+                    if !d.counted.isEmpty { counted(d) }
+                }
+            }
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
+        }
+        .screenBackground()
+        .navigationTitle(name)
+        .navigationBarTitleDisplayMode(.large)
+        .task(id: model.history.first?.id) { detail = try? ProgressStats(db: model.db).groupDetail(name, today: model.today) }
+    }
+
+    func muscles(_ d: ProgressStats.GroupDetail) -> some View {
+        // A scale that fits this group's numbers, so a small muscle's bar still reads.
+        let scale = max(6, (d.muscles.map { max($0.thisWeek, $0.average) }.max() ?? 0) * 1.15)
+        return VStack(alignment: .leading, spacing: 4) {
+            ForEach(d.muscles) { m in
+                MuscleBarRow(name: m.name, value: m.thisWeek, average: m.average, scale: scale)
+            }
+            Text("Tick: your weekly average. A helper muscle counts ½ a set.")
+                .font(.footnote).foregroundStyle(Palette.secondary).padding(.top, 6)
+        }
+        .card(padding: 16)
+    }
+
+    func counted(_ d: ProgressStats.GroupDetail) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("What counted").font(.headline).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                ForEach(d.counted) { c in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(c.name).font(.body.weight(.semibold)).foregroundStyle(Palette.text)
+                            Spacer(minLength: 8)
+                            Text("\(c.sets) \(c.sets == 1 ? "set" : "sets")").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.secondary)
+                        }
+                        Text(hit(c)).font(.subheadline).foregroundStyle(Palette.secondary)
+                    }
+                    .padding(.vertical, 11)
+                    .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+
+    /// "Quads, glutes · adductors ½"
+    func hit(_ c: ProgressStats.GroupDetail.Counted) -> String {
+        let main = c.main.joined(separator: ", ")
+        let helpers = c.helpers.map { $0.lowercased() + " ½" }.joined(separator: ", ")
+        return [main.isEmpty ? nil : main.capitalizedFirst, helpers.isEmpty ? nil : (main.isEmpty ? helpers.capitalizedFirst : helpers)]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+/// A muscle's sets as one bar (a single colour) with a tick at the weekly average.
+struct MuscleBarRow: View {
+    let name: String
+    let value: Double
+    let average: Double
+    let scale: Double
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let sets = TrainingMath.number(value)
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
+        layout {
+            Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text).frame(minWidth: 100, alignment: .leading)
+            GeometryReader { geo in
+                let w = geo.size.width
+                let x = { (v: Double) in min(max(v / scale, 0), 1) * w }
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Palette.raised).frame(height: 12)
+                    Capsule().fill(Palette.chartMark).frame(width: max(value > 0 ? 6 : 0, x(value)), height: 12)
+                    if average > 0 {
+                        Capsule().fill(Palette.text).frame(width: 3, height: 22)
+                            .overlay(Capsule().stroke(Palette.ground, lineWidth: 1))
+                            .offset(x: max(0, x(average) - 1.5))
+                    }
+                }
+                .frame(height: 22)
+            }
+            .frame(height: 22)
+            Text(sets).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(Palette.text).frame(minWidth: 30, alignment: .trailing)
+        }
+        .frame(minHeight: 40)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name), \(sets) sets in the last 7 days, weekly average \(TrainingMath.number(average))")
+    }
+}
+
 // MARK: One lift
 
 struct LiftDetailView: View {
@@ -391,6 +510,9 @@ struct LiftDetailView: View {
     @State var range: ProgressRange
     @State private var detail: ProgressStats.LiftDetail?
     @State private var selected: Date?
+    @State private var opened: String?
+    /// Bumped when a workout is left out or put back, to reload.
+    @State private var changes = 0
     private let cal = LocalCalendar(timeZone: .current)
 
     init(exerciseId: String, initialRange: ProgressRange) {
@@ -420,8 +542,32 @@ struct LiftDetailView: View {
         .screenBackground()
         .navigationTitle(detail?.lift.name ?? name)
         .navigationBarTitleDisplayMode(.large)
-        .task(id: range) {
+        .task(id: "\(range.rawValue)/\(changes)") {
             detail = try? ProgressStats(db: model.db).detail(exerciseId, range: range, today: model.today)
+            if DebugFlags.bool("OpenWeightsLeaveOut"), let d = detail, d.recent.count > 1, !d.recent.contains(where: \.leftOut) {
+                setLeftOut(true, d.recent[1])
+            }
+        }
+        .navigationDestination(item: $opened) { id in
+            if let s = model.history.first(where: { $0.id == id }) {
+                SessionDetail(session: s, gymName: model.gyms.first { $0.id == s.gymId }?.name)
+            }
+        }
+    }
+
+    /// Leaves a workout out of this lift's trend, bests and suggested loads, or puts it back.
+    func setLeftOut(_ out: Bool, _ r: ProgressStats.RecentSession) {
+        do {
+            try model.db.setLeftOut(out, sessionId: r.sessionId, exerciseId: exerciseId)
+            changes += 1
+            model.message = out ? "Left out of the trend" : "Back in the trend"
+            model.undo = { [model] in
+                try? model.db.setLeftOut(!out, sessionId: r.sessionId, exerciseId: exerciseId)
+                changes += 1
+                model.message = nil
+            }
+        } catch {
+            model.message = "Couldn't change it: \(error.localizedDescription)"
         }
     }
 
@@ -469,6 +615,8 @@ struct LiftDetailView: View {
         let pts = d.lift.points
         let values = pts.map { model.units.load(fromKg: $0.e1rmKg) }
         let lo = (values.min() ?? 0) * 0.95, hi = (values.max() ?? 1) * 1.03
+        // A left-out typo would flatten the chart: it sits on the top edge instead.
+        let hiKg = model.units.kg(fromLoad: hi), loKg = model.units.kg(fromLoad: lo)
         let chosen = selected.flatMap { s in pts.min { abs((cal.date($0.day) ?? .now).timeIntervalSince(s)) < abs((cal.date($1.day) ?? .now).timeIntervalSince(s)) } }
         return VStack(alignment: .leading, spacing: 10) {
             Chart {
@@ -478,6 +626,10 @@ struct LiftDetailView: View {
                     LineMark(x: .value("Day", cal.date(p.day) ?? .now, unit: .day), y: .value("Trend", model.units.load(fromKg: d.lift.trend[k])),
                              series: .value("Stretch", p.segment))
                         .foregroundStyle(Palette.accent).lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                }
+                ForEach(d.lift.leftOut) { p in
+                    PointMark(x: .value("Day", cal.date(p.day) ?? .now, unit: .day), y: .value("Left out", model.units.load(fromKg: min(max(p.e1rmKg, loKg), hiKg))))
+                        .symbol { Circle().strokeBorder(Palette.secondary, style: StrokeStyle(lineWidth: 2, dash: [3, 3])).frame(width: 10, height: 10) }
                 }
                 if let c = chosen {
                     RuleMark(x: .value("Day", cal.date(c.day) ?? .now, unit: .day))
@@ -503,7 +655,7 @@ struct LiftDetailView: View {
             .chartXSelection(value: $selected)
             .frame(height: 200)
             .accessibilityChartDescriptor(E1rmDescriptor(points: pts, units: model.units))
-            Text("Dots: each workout's best set (12 reps or fewer). Line: the best of your last 3 workouts, starting over after 3+ weeks off.\(perHand ? " Weights are per hand." : "") Drag across the chart to read a day.")
+            Text("Dots: each workout's best set (12 reps or fewer). Line: the best of your last 3 workouts, starting over after 3+ weeks off.\(d.lift.leftOut.isEmpty ? "" : " Dashed: left out.")\(perHand ? " Weights are per hand." : "") Drag across the chart to read a day.")
                 .font(.footnote).foregroundStyle(Palette.secondary)
         }
         .card(padding: 16)
@@ -547,15 +699,46 @@ struct LiftDetailView: View {
                 ForEach(Array(d.recent.enumerated()), id: \.element.id) { k, r in
                     if k > 0 { Divider().overlay(Palette.hairline) }
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack {
+                        HStack(spacing: 8) {
                             Text(longDate(r.day)).font(.subheadline.weight(.semibold))
+                            if r.leftOut {
+                                Menu {
+                                    Button { setLeftOut(false, r) } label: { Label("Put back in trend", systemImage: "arrow.uturn.backward") }
+                                } label: {
+                                    Text("Left out").font(.footnote.weight(.semibold)).foregroundStyle(Palette.text)
+                                        .padding(.horizontal, 10).frame(minHeight: 30)
+                                        .overlay(Capsule().strokeBorder(Palette.secondary, lineWidth: 1.5))
+                                        .frame(minHeight: 44).contentShape(Rectangle())
+                                }
+                                .accessibilityHidden(true) // the row's action does it
+                            }
                             Spacer()
-                            if let e = r.bestE1rmKg { Text("est. \(show(e))").font(.subheadline).monospacedDigit().foregroundStyle(Palette.secondary) }
+                            if let e = r.bestE1rmKg {
+                                Text("est. \(show(e))").font(.subheadline).monospacedDigit().foregroundStyle(Palette.secondary)
+                                    .strikethrough(r.leftOut)
+                            }
                         }
                         Text(compress(r.sets)).font(.subheadline).monospacedDigit().foregroundStyle(Palette.secondary)
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .padding(.horizontal, 16).padding(.vertical, r.leftOut ? 4 : 12)
+                    .contentShape(Rectangle())
+                    .contextMenu {
+                        if r.bestE1rmKg != nil {
+                            if r.leftOut {
+                                Button { setLeftOut(false, r) } label: { Label("Put back in trend", systemImage: "arrow.uturn.backward") }
+                            } else {
+                                Button { setLeftOut(true, r) } label: {
+                                    Label("Leave out", systemImage: "eye.slash")
+                                    Text("Not used for trend, bests or loads. Stays in your history.")
+                                }
+                            }
+                        }
+                        Button { opened = r.sessionId } label: { Label("Open workout", systemImage: "doc.text") }
+                    }
                     .accessibilityElement(children: .combine)
+                    .accessibilityValue(r.leftOut ? "Left out of the trend" : "")
+                    .accessibilityAction(named: r.leftOut ? "Put back in trend" : "Leave out of trend") { setLeftOut(!r.leftOut, r) }
+                    .accessibilityAction(named: "Open workout") { opened = r.sessionId }
                 }
             }
             .card(padding: 0)

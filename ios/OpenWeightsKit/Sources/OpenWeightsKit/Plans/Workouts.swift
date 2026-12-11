@@ -300,7 +300,7 @@ public struct Workouts: Sendable {
             let rows = try Row.fetchAll(db, sql: """
                 SELECT l.load_kg AS load, l.reps AS reps, l.rpe AS rpe
                 FROM set_log l JOIN session_exercise e ON e.id = l.session_exercise_id JOIN session s ON s.id = e.session_id
-                WHERE e.exercise_id = ? AND s.started_at < ? AND l.is_warmup = 0
+                WHERE e.exercise_id = ? AND s.started_at < ? AND l.is_warmup = 0 AND \(TrendExclusion.counts)
                   AND l.load_kg IS NOT NULL AND l.load_kg > 0 AND l.reps IS NOT NULL AND l.reps > 0
                 """, arguments: [exerciseId, before ?? .distantFuture])
             return rows.compactMap { r -> Double? in
@@ -317,6 +317,7 @@ public struct Workouts: Sendable {
                 SELECT s.local_date AS day, l.load_kg AS load, l.reps AS reps, l.rpe AS rpe
                 FROM set_log l JOIN session_exercise e ON e.id = l.session_exercise_id JOIN session s ON s.id = e.session_id
                 WHERE e.exercise_id = ? AND l.is_warmup = 0 AND l.load_kg IS NOT NULL AND l.reps IS NOT NULL
+                  AND \(TrendExclusion.counts)
                 ORDER BY s.started_at DESC LIMIT 200
                 """, arguments: [exerciseId])
             var byDay: [String: Double] = [:]

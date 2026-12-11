@@ -73,6 +73,19 @@ Where things stand and what's next. Update this as items land.
 - Widgets (#14): next workout, this week and streak, home and lock screen (needs the App Group)
 - Treadmill incline on cardio and plan segments; no manual heart rate; guided cardio shows
   intervals only for 2+; Undo after Next interval
+- Redesign (simple black and white, Liquid Glass controls, violet accent, equipment drawings),
+  every kind of set (supersets, holds, intervals, weighted and assisted bodyweight,
+  plate-loaded, cables with saved setup, trap/EZ/Smith bars), Plan tab with program weeks,
+  widgets (Training, Next up, Lock Screen), one Set done per set
+- Calmer Today: the session's name, length and Start; the lifts, loads and the assistant's
+  note are one tap away (See the lifts)
+- Progress: each muscle group opens to its muscles and the lifts that counted; a lift's
+  workout can be left out (a typo, an off day): not used for its trend, bests, suggested
+  loads or the assistant's summary, still in History and muscle sets; put back any time
+- Rest alerts asked for during onboarding (Not now: the app doesn't ask again; You › Rest
+  alerts turns them on)
+- Undo for gym changes the assistant makes: the toast after a sync says what changed, and
+  the gym's screen keeps the latest change with Undo and Redo until you edit the gym
 
 ## Next (agreed, not started)
 
@@ -89,13 +102,11 @@ Where things stand and what's next. Update this as items land.
 
 - Apple Health: body weight, sleep, HRV, resting HR, VO₂max, Apple Watch workouts
   (snapshot fields already exist)
-- Progress: per-muscle detail (quads, hamstrings, glutes), leave an outlier workout out of a trend
 - Layered app icon in Icon Composer (layers in docs/brand) so the home screen icon gets glass
 - Guided intervals for distance-only segments (needs live distance, e.g. from a watch)
-- Ask for notification permission during onboarding instead of at the first rest timer
 - Measurement reminders: once tape measurements and the body details are in, a reminder
   every two weeks to update them (tape, calipers, weight), from You › Body
-- Undo for gym changes made by the assistant
+- Move a planned workout to another day ("Move to…" in the session preview)
 - Pace/zone guidance during cardio; Apple Watch app
 - Check the program screens on a device (built and tested, not yet looked at in use)
 

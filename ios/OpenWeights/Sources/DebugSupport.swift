@@ -22,6 +22,11 @@ import GRDB
 ///   -OpenWeightsGuideSteps N        start guided mode and complete N steps
 ///   -OpenWeightsList YES            show the open workout as the list of all sets
 ///   -OpenWeightsNextInterval YES    tap Next interval once after the guide steps (Undo toast)
+///   -OpenWeightsDemoGymChange YES   the assistant changes today's gym (toast with Undo; with -OpenWeightsTab you, Gyms)
+///   -OpenWeightsPreview YES         open the next session's preview on Today
+///   -OpenWeightsOpenMuscle YES      Progress opens on Legs
+///   -OpenWeightsOpenGym YES         on Gyms, open the first gym
+///   -OpenWeightsLeaveOut YES        on a lift's detail, leave its second-latest workout out
 extension AppModel {
     func applyDebugLaunchArguments() {
         let defaults = UserDefaults.standard
@@ -74,6 +79,16 @@ extension AppModel {
             try? db.saveMeasurements(neckCm: 39, waistCm: 88, hipsCm: nil, on: calendar.adding(days: -9, to: today))
             try? db.saveSkinfolds(["chest_mm": 10, "abdomen_mm": 20, "thigh_mm": 15], on: calendar.adding(days: -1, to: today))
             reload()
+        }
+        // -OpenWeightsDemoGymChange YES: the assistant adds a pull-up bar to today's gym (the toast and Undo).
+        if defaults.bool(forKey: "OpenWeightsDemoGymChange"), let gym = todaysGym,
+           let add = ["pull_up_bar", "landmine", "sled", "rings"].first(where: { !gym.items.contains($0) }),
+           (try? db.undoableGymChange(gymId: gym.id)) == nil {
+            var change = GymChange(); change.add_items = [add]; change.remove_items = gym.items.last.map { [$0] }
+            try? InboxApplier().apply([.init(id: ULID.make(), kind: .gym(gymId: gym.id, created: false, change: change))], source: "debug", to: db)
+            reload()
+            if let c = try? db.gymChanges(since: .distantPast).last { announce(c) }
+            if defaults.string(forKey: "OpenWeightsTab") == "you" { youPath = [.gyms] }
         }
         if defaults.bool(forKey: "OpenWeightsList"), activeWorkout != nil { showingList = true }
         if defaults.bool(forKey: "OpenWeightsMinimize"), activeWorkout != nil { workoutOpen = false }

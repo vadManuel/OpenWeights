@@ -184,6 +184,27 @@ public final class AppDatabase: Sendable {
                 t.primaryKey(["gym_id", "exercise_id"])
             }
         }
+        m.registerMigration("v7: left out of trends, gym changes") { db in
+            // A lift's workout the user left out of its trend, bests and suggested loads (a
+            // typo, an off day). Its sets stay in the history.
+            try db.create(table: "trend_exclusion") { t in
+                t.column("session_id", .text).notNull()
+                t.column("exercise_id", .text).notNull()
+                t.column("created_at", .datetime).notNull()
+                t.primaryKey(["session_id", "exercise_id"])
+            }
+            // A gym as it was before the assistant changed it, so the change can be undone.
+            try db.create(table: "gym_change") { t in
+                t.primaryKey("id", .text)
+                t.column("gym_id", .text).notNull().indexed()
+                t.column("applied_at", .datetime).notNull()
+                t.column("before", .jsonText)                   // null: the assistant made the gym
+                t.column("after", .jsonText).notNull()
+                t.column("previous_default", .text)             // the default before, if this made it the default
+                t.column("previous_days", .jsonText).notNull()  // weekday → gym id ("" for none) before, where it changed
+                t.column("undone_at", .datetime)
+            }
+        }
         return m
     }
 }

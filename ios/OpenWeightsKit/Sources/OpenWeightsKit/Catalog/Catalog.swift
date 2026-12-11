@@ -29,6 +29,11 @@ public struct Catalog: Sendable {
         public var label: String
         public var satisfies: [String]?
         public var cardio: Bool?
+
+        /// The label without its parenthetical: "Suspension Trainer".
+        public var shortLabel: String {
+            label.split(separator: "(").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? label
+        }
     }
 
     public struct Vocab: Codable, Sendable {

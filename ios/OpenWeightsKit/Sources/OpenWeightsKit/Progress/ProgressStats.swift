@@ -57,6 +57,8 @@ public struct ProgressStats: Sendable {
         public var workouts: Int
         /// The best estimate before the range, so a record means a record of all time.
         public var bestBeforeKg: Double? = nil
+        /// Workouts in the range the user left out: drawn apart, counted nowhere.
+        public var leftOut: [Point] = []
         public var currentKg: Double { trend.last ?? 0 }
         /// The latest workout set the highest estimate ever (not just in the range).
         public var latestIsBest: Bool {
@@ -95,6 +97,8 @@ public struct ProgressStats: Sendable {
         public var day: String
         public var sets: [SetLog]
         public var bestE1rmKg: Double?
+        /// Left out of the trend, bests and suggested loads.
+        public var leftOut = false
     }
 
     public struct MuscleSets: Sendable, Equatable, Identifiable {
@@ -160,18 +164,23 @@ public struct ProgressStats: Sendable {
         let from = range.start(today: today, calendar: calendar) ?? "0000-00-00"
         let rows = try db.writer.read { db in
             try Row.fetchAll(db, sql: """
-                SELECT e.exercise_id AS ex, s.local_date AS day, l.load_kg AS load, l.reps AS reps, l.rpe AS rpe
+                SELECT e.exercise_id AS ex, s.local_date AS day, l.load_kg AS load, l.reps AS reps, l.rpe AS rpe,
+                       \(TrendExclusion.counts) AS counts
                 FROM set_log l JOIN session_exercise e ON e.id = l.session_exercise_id JOIN session s ON s.id = e.session_id
                 WHERE l.is_warmup = 0 AND l.load_kg > 0 AND l.reps > 0 AND s.local_date >= ? AND s.local_date <= ?
                 ORDER BY s.local_date
                 """, arguments: [from, today])
         }
         var best: [String: [String: Point]] = [:]
+        var out: [String: [String: Point]] = [:]
         for r in rows {
             let load: Double = r["load"], reps: Int = r["reps"]
             guard let e = TrainingMath.e1rm(load: load, reps: reps, rpe: r["rpe"]) else { continue }
-            let ex: String = r["ex"], day: String = r["day"]
-            if (best[ex]?[day]?.e1rmKg ?? 0) < e { best[ex, default: [:]][day] = Point(day: day, e1rmKg: e, loadKg: load, reps: reps) }
+            let ex: String = r["ex"], day: String = r["day"], counts: Bool = r["counts"]
+            let point = Point(day: day, e1rmKg: e, loadKg: load, reps: reps)
+            if counts {
+                if (best[ex]?[day]?.e1rmKg ?? 0) < e { best[ex, default: [:]][day] = point }
+            } else if (out[ex]?[day]?.e1rmKg ?? 0) < e { out[ex, default: [:]][day] = point }
         }
         let names = try exerciseNames()
         // The best before the range, per exercise (same e1RM rule: the logged effort counts).
@@ -180,7 +189,7 @@ public struct ProgressStats: Sendable {
             try Row.fetchAll(db, sql: """
                 SELECT e.exercise_id AS ex, l.load_kg AS load, l.reps AS reps, l.rpe AS rpe
                 FROM set_log l JOIN session_exercise e ON e.id = l.session_exercise_id JOIN session s ON s.id = e.session_id
-                WHERE l.is_warmup = 0 AND l.load_kg > 0 AND l.reps > 0 AND s.local_date < ?
+                WHERE l.is_warmup = 0 AND l.load_kg > 0 AND l.reps > 0 AND s.local_date < ? AND \(TrendExclusion.counts)
                 """, arguments: [from])
         }) {
             let load: Double = r["load"], reps: Int = r["reps"], ex: String = r["ex"]
@@ -189,7 +198,8 @@ public struct ProgressStats: Sendable {
         var lifts = best.compactMap { ex, byDay -> Lift? in
             guard catalog.exercise(ex).map({ $0.measure == .loadReps }) ?? true else { return nil }
             let points = segmented(byDay.values.sorted { $0.day < $1.day })
-            return Lift(exerciseId: ex, name: names(ex), points: points, trend: Self.trend(points), workouts: points.count, bestBeforeKg: before[ex])
+            return Lift(exerciseId: ex, name: names(ex), points: points, trend: Self.trend(points), workouts: points.count, bestBeforeKg: before[ex],
+                        leftOut: (out[ex] ?? [:]).values.sorted { $0.day < $1.day })
         }
         lifts.sort { $0.workouts != $1.workouts ? $0.workouts > $1.workouts : $0.name < $1.name }
         return limit.map { Array(lifts.prefix($0)) } ?? lifts
@@ -199,6 +209,7 @@ public struct ProgressStats: Sendable {
         guard let lift = try lifts(range, today: today).first(where: { $0.exerciseId == exerciseId }) else { return nil }
         let heaviest = lift.points.max { ($0.loadKg, $0.reps) < ($1.loadKg, $1.reps) }
         let recent = try db.writer.read { db -> [RecentSession] in
+            let leftOut = try TrendExclusion.keys(db)
             let rows = try Row.fetchAll(db, sql: """
                 SELECT e.id AS eid, s.id AS sid, s.local_date AS day FROM session_exercise e JOIN session s ON s.id = e.session_id
                 WHERE e.exercise_id = ? ORDER BY s.started_at DESC LIMIT 5
@@ -207,7 +218,9 @@ public struct ProgressStats: Sendable {
                 let sets = try SetLog.filter(Column("session_exercise_id") == (r["eid"] as String) && Column("is_warmup") == false)
                     .order(Column("position")).fetchAll(db)
                 let best = sets.compactMap { s in s.loadKg.flatMap { l in s.reps.flatMap { TrainingMath.e1rm(load: l, reps: $0, rpe: s.rpe) } } }.max()
-                return RecentSession(sessionId: r["sid"], day: r["day"], sets: sets, bestE1rmKg: best)
+                let sid: String = r["sid"]
+                return RecentSession(sessionId: sid, day: r["day"], sets: sets, bestE1rmKg: best,
+                                     leftOut: leftOut.contains(TrendExclusion.key(sid, exerciseId)))
             }
         }
         return LiftDetail(lift: lift,
@@ -291,6 +304,74 @@ public struct ProgressStats: Sendable {
         let days = (calendar.date(thisWeek).flatMap { t in calendar.date(max(first, from)).map { t.timeIntervalSince($0) / 86_400 } }) ?? 28
         let weeks = min(4, max(1, (days / 7).rounded(.down)))
         return Self.groups.map { MuscleSets(name: $0.name, thisWeek: now[$0.name] ?? 0, average: (before[$0.name] ?? 0) / weeks) }
+    }
+
+    public struct GroupDetail: Sendable, Equatable {
+        public struct Muscle: Sendable, Equatable, Identifiable {
+            public var id: String
+            public var name: String
+            public var thisWeek: Double
+            public var average: Double
+        }
+        /// A lift that counted this week: its work sets and which of the group's muscles it hit.
+        public struct Counted: Sendable, Equatable, Identifiable {
+            public var id: String { exerciseId }
+            public var exerciseId: String
+            public var name: String
+            public var sets: Int
+            public var main: [String]
+            public var helpers: [String]
+        }
+        public var group: MuscleSets
+        /// Most trained this week first; muscles with no sets in five weeks at the end.
+        public var muscles: [Muscle]
+        public var counted: [Counted]
+    }
+
+    /// One group's muscles, counted the same way as the group (1 per set for a main muscle,
+    /// ½ for a helper), and the lifts that made up this week's sets.
+    public func groupDetail(_ name: String, today: String) throws -> GroupDetail? {
+        guard let group = Self.groups.first(where: { $0.name == name }),
+              let total = try muscleSets(today: today).first(where: { $0.name == name }) else { return nil }
+        let thisWeek = calendar.adding(days: -6, to: today)
+        let from = calendar.adding(days: -28, to: thisWeek)
+        let rows = try db.writer.read { db in
+            try Row.fetchAll(db, sql: """
+                SELECT e.exercise_id AS ex, s.local_date AS day, COUNT(*) AS n
+                FROM set_log l JOIN session_exercise e ON e.id = l.session_exercise_id JOIN session s ON s.id = e.session_id
+                WHERE l.is_warmup = 0 AND s.local_date >= ? AND s.local_date <= ?
+                GROUP BY e.exercise_id, s.local_date
+                """, arguments: [from, today])
+        }
+        let muscles = try exerciseMuscles()
+        let names = try exerciseNames()
+        var now = [String: Double](), before = [String: Double](), counted = [String: Int]()
+        for r in rows {
+            let ex: String = r["ex"], day: String = r["day"], n = Double(r["n"] as Int)
+            guard let m = muscles(ex) else { continue }
+            var hit = false
+            for muscle in group.muscles {
+                let weight = m.primary.contains(muscle) ? 1.0 : m.secondary.contains(muscle) ? 0.5 : 0
+                guard weight > 0 else { continue }
+                hit = true
+                if day >= thisWeek { now[muscle, default: 0] += n * weight } else { before[muscle, default: 0] += n * weight }
+            }
+            if hit, day >= thisWeek { counted[ex, default: 0] += Int(n) }
+        }
+        let first = try db.writer.read { try String.fetchOne($0, sql: "SELECT MIN(local_date) FROM session") } ?? thisWeek
+        let days = (calendar.date(thisWeek).flatMap { t in calendar.date(max(first, from)).map { t.timeIntervalSince($0) / 86_400 } }) ?? 28
+        let weeks = min(4, max(1, (days / 7).rounded(.down)))
+        let label = { (id: String) in self.catalog.vocab.muscle_groups.first { $0.id == id }?.label ?? id.replacingOccurrences(of: "_", with: " ").capitalized }
+        let list = group.muscles.map { GroupDetail.Muscle(id: $0, name: label($0), thisWeek: now[$0] ?? 0, average: (before[$0] ?? 0) / weeks) }
+            .sorted { ($0.thisWeek, $0.average, $1.name) > ($1.thisWeek, $1.average, $0.name) }
+        let lifts = counted.compactMap { ex, sets -> GroupDetail.Counted? in
+            guard let m = muscles(ex) else { return nil }
+            return .init(exerciseId: ex, name: names(ex), sets: sets,
+                         main: group.muscles.filter { m.primary.contains($0) }.map(label),
+                         helpers: group.muscles.filter { !m.primary.contains($0) && m.secondary.contains($0) }.map(label))
+        }
+        .sorted { ($0.sets, $1.name) > ($1.sets, $0.name) }
+        return GroupDetail(group: total, muscles: list, counted: lifts)
     }
 
     // MARK: Names

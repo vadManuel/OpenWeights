@@ -18,6 +18,7 @@ public struct GymChange: Codable, Sendable, Equatable {
     public var make_default: Bool?
     public var set_days: [String]?
     public var archive: Bool?
+    public init() {}
 }
 
 /// Everything the assistant can send the phone, via the outbox or an import link.
@@ -39,6 +40,7 @@ public struct InboxItem: Sendable {
     }
     public var id: String // outbox item id, or a generated one for imports
     public var kind: Kind
+    public init(id: String, kind: Kind) { self.id = id; self.kind = kind }
 }
 
 public enum InboxError: Error, Equatable {
@@ -116,7 +118,9 @@ public struct InboxApplier: Sendable {
         let units = try AppDatabase.setting(db, .units, as: Units.self) ?? .metric
         var settings = try AppDatabase.setting(db, .gymSettings, as: GymSettings.self)
         var gym: Gym
-        if let existing = try Gym.fetchOne(db, key: gymId) {
+        let before = try Gym.fetchOne(db, key: gymId)
+        let settingsBefore = settings
+        if let existing = before {
             gym = existing
             if let name = change.name { gym.name = name }
         } else {
@@ -149,6 +153,15 @@ public struct InboxApplier: Sendable {
         }
         try gym.save(db)
         try AppDatabase.setSetting(db, .gymSettings, settings!)
+
+        // Keep what it was, so the user can undo it.
+        var days: [String: String] = [:]
+        for (day, id) in settingsBefore?.by_day ?? [:] where settings!.by_day[day] != id { days[day] = id }
+        for (day, id) in settings!.by_day where id == gym.id && settingsBefore?.by_day[day] != id { days[day] = settingsBefore?.by_day[day] ?? "" }
+        let oldDefault = settingsBefore?.default_gym_id
+        try GymChangeRecord(gymId: gym.id, appliedAt: now, before: before, after: gym,
+                            previousDefault: oldDefault != settings!.default_gym_id ? (oldDefault ?? "") : nil,
+                            previousDays: days).insert(db)
     }
 
     static func merge(_ a: AvailableWeights?, _ b: AvailableWeights) -> AvailableWeights {

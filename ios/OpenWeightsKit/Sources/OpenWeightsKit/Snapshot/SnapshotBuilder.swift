@@ -31,6 +31,8 @@ public struct SnapshotBuilder: Sendable {
         public var bodyMetrics: [BodyMetric] = []
         /// Estimated active calories of recent sessions, by id, when the body data allows.
         public var activeKcal: [String: Int] = [:]
+        /// Workouts the user left out of a lift's trend, as "session/exercise": no estimate from them.
+        public var leftOut: Set<String> = []
         public init() {}
     }
 
@@ -55,6 +57,7 @@ public struct SnapshotBuilder: Sendable {
         input.gyms = try Gym.filter(Column("archived_at") == nil).fetchAll(db)
         input.constraints = try ConstraintRecord.fetchAll(db)
         input.customExercises = try CustomExercise.fetchAll(db)
+        input.leftOut = try TrendExclusion.keys(db)
         input.plans = try PlanRecord.order(Column("received_at").desc).limit(40).fetchAll(db)
         input.notes = try Note.order(Column("date").desc).limit(15).fetchAll(db)
         let since = now.addingTimeInterval(-Double(historyDays) * 86_400)
@@ -139,7 +142,7 @@ public struct SnapshotBuilder: Sendable {
                                     measure: i.measure, primary: i.primary, secondary: i.secondary, loadKg: set.loadKg,
                                     reps: set.reps, timeS: set.timeS, distanceM: set.distanceM, rpe: set.rpe,
                                     sessionId: s.session.id)
-                    if let reps = set.reps {
+                    if let reps = set.reps, !input.leftOut.contains(TrendExclusion.key(s.session.id, e.record.exerciseId)) {
                         if i.measure == .loadReps, let l = set.loadKg {
                             w.e1rmKg = TrainingMath.e1rm(load: l, reps: reps, rpe: set.rpe)
                         } else if i.measure == .bodyweight, let bw = bodyWeightKg {

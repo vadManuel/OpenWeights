@@ -2,6 +2,7 @@ import AVFoundation
 import OpenWeightsKit
 import GRDB
 import SwiftUI
+import UserNotifications
 
 // MARK: History
 
@@ -531,6 +532,7 @@ struct ProfileSection: View {
 
 struct GymsView: View {
     @Environment(AppModel.self) private var model
+    @State private var openFirst = false
 
     /// Pushed from You (and from "Manage gyms…" on Today's gym menu).
     var body: some View {
@@ -562,6 +564,8 @@ struct GymsView: View {
             .listSectionSpacing(12)
             .scrollContentBackground(.hidden)
             .screenBackground()
+            .navigationDestination(isPresented: $openFirst) { if let g = model.gyms.first { GymEditor(gym: g) } }
+            .task { if DebugFlags.bool("OpenWeightsOpenGym") { openFirst = true } } // simulator screenshots
             .navigationTitle("Gyms")
             .toolbar {
                 Menu {
@@ -645,13 +649,6 @@ extension AppModel {
     }
 }
 
-extension Catalog.EquipmentItem {
-    /// The label without its parenthetical: "Suspension Trainer".
-    var shortLabel: String {
-        label.split(separator: "(").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? label
-    }
-}
-
 struct GymEditor: View {
     @Environment(AppModel.self) private var model
     @State var gym: Gym
@@ -673,6 +670,10 @@ struct GymEditor: View {
         let rest = vocab.map(\.id).filter { !grouped.contains($0) }
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                GymChangeCard(gymId: gym.id) {
+                    // The change was undone or redone underneath this screen: show what's saved now.
+                    if let saved = model.gyms.first(where: { $0.id == gym.id }) { gym = saved }
+                }
                 VStack(spacing: 0) {
                     LabeledField(label: "Name") { TextField("Name", text: $gym.name) }
                     Divider().overlay(Palette.hairline).padding(.leading, 16)
@@ -725,7 +726,8 @@ struct GymEditor: View {
         .screenBackground()
         .navigationTitle(gym.name)
         .navigationBarTitleDisplayMode(.inline)
-        .onDisappear { model.save(gym: gym) }
+        // Only an edit makes it the user's: looking at it doesn't.
+        .onDisappear { if model.gyms.first(where: { $0.id == gym.id }) != gym { model.save(gym: gym) } }
     }
 }
 
@@ -831,6 +833,7 @@ struct YouView: View {
                 }
                 Section("Workout") {
                     row(.guided, "Guided mode", "speaker.wave.2", cueLine)
+                    RestAlertsRow()
                     Picker(selection: Binding(get: { model.units.load == .kg }, set: { model.setUnits($0 ? .metric : .imperial) })) {
                         Text("kg and km").tag(true)
                         Text("lb and mi").tag(false)
@@ -936,6 +939,82 @@ struct YouHeader: View {
 }
 
 /// The screens behind You's rows.
+/// The assistant's latest change to a gym, with Undo (then Redo), while the gym is as it left it.
+struct GymChangeCard: View {
+    @Environment(AppModel.self) private var model
+    let gymId: String
+    let changed: () -> Void
+    @State private var change: GymChangeRecord?
+
+    var body: some View {
+        // A stack, not a Group: an empty Group has nothing to run the task on.
+        VStack(spacing: 0) {
+            if let c = change {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "text.bubble").font(.body.weight(.semibold)).foregroundStyle(Palette.text).padding(.top, 2)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(c.undoneAt == nil ? "Your assistant changed this \(when(c.appliedAt))" : "You undid your assistant\u{2019}s change")
+                                .font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary)
+                            Text(c.summary(units: model.units)).font(.callout.weight(.medium)).foregroundStyle(Palette.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Button(c.undoneAt == nil ? "Undo this change" : "Redo") { model.setGymChange(undone: c.undoneAt == nil, c); load(); changed() }
+                        .buttonStyle(SecondaryButtonStyle(height: 44))
+                }
+                .padding(16)
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .accessibilityElement(children: .contain)
+            }
+        }
+        .task(id: model.gyms) { load() }
+    }
+
+    func load() { change = try? model.db.undoableGymChange(gymId: gymId) }
+
+    /// "today, 6:40", "yesterday", "Dec 4"
+    func when(_ d: Date) -> String {
+        let day = model.relativeDay(model.calendar.day(d))
+        return day == "Today" ? "today, \(d.formatted(date: .omitted, time: .shortened))" : day.prefix(1).lowercased() + day.dropFirst()
+    }
+}
+
+/// "Rest alerts: On / Off". Off and never asked: asks. Off after a no: opens the app's
+/// notification settings, the only place iOS lets it change.
+struct RestAlertsRow: View {
+    @Environment(\.scenePhase) private var phase
+    @State private var status: UNAuthorizationStatus?
+
+    var body: some View {
+        Button(action: tap) {
+            LabeledContent {
+                Text(on ? "On" : "Off").foregroundStyle(Palette.secondary)
+            } label: {
+                Label("Rest alerts", systemImage: "bell")
+            }
+        }
+        .foregroundStyle(Palette.text)
+        .accessibilityHint(on ? "Opens notification settings" : "Turns on alerts when rest is done")
+        .task(id: phase) { status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
+    }
+
+    var on: Bool { [.authorized, .provisional, .ephemeral].contains(status) }
+
+    func tap() {
+        UserDefaults.standard.set(false, forKey: AppModel.alertsNotNowKey)
+        if status == .notDetermined {
+            Task {
+                _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+                status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+            }
+        } else if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+            UIApplication.shared.open(url)
+        }
+    }
+}
+
 enum YouRoute: Hashable {
     case profile, body, gyms, limits, guided, assistant, deleted, backup, export, sharing
 }

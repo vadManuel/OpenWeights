@@ -85,6 +85,22 @@ final class AppModel {
         #endif
     }
 
+    /// "Not now" on onboarding's alerts step: the app doesn't ask again on its own (You › Rest alerts does).
+    static let alertsNotNowKey = "OpenWeightsAlertsNotNow"
+
+    /// Whether a rest or guide alert can be scheduled: yes if allowed; if never asked, asks,
+    /// unless the user said Not now during onboarding.
+    static func mayNotify() async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral: return true
+        case .notDetermined:
+            guard !quietPrompts, !UserDefaults.standard.bool(forKey: alertsNotNowKey) else { return false }
+            return (try? await center.requestAuthorization(options: [.alert, .sound])) == true
+        default: return false
+        }
+    }
+
     init(db: AppDatabase, serverURL: URL) {
         self.db = db
         self.serverURL = serverURL
@@ -189,15 +205,38 @@ final class AppModel {
     private func runSync() async {
         syncing = true
         defer { syncing = false; syncTask = nil }
+        let started = Date.now
         do {
             let report = try await sync.sync()
             message = report.applied > 0 ? "Received \(report.applied) update\(report.applied == 1 ? "" : "s") from your assistant" : nil
             if report.applied > 0 { reload(); Task { await backup.backUp(db) } }
+            // A gym change says what changed, with Undo: it changes what the next workout suggests.
+            if let change = (try? db.gymChanges(since: started))?.last { announce(change) }
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
         } catch {
             message = "Sync failed: \(error.localizedDescription)"
         }
+        reload()
+    }
+
+    /// "Your assistant changed Home garage. Added pull-up bar." with Undo (then Redo).
+    func announce(_ change: GymChangeRecord) {
+        let name = change.after.name
+        message = change.before == nil ? "Your assistant added a gym: \(name)." : "Your assistant changed \(name). \(change.summary(units: units))"
+        undo = { [weak self] in
+            guard let self else { return }
+            self.setGymChange(undone: true, change)
+            self.message = "Change to \(name) undone"
+            self.undo = { [weak self] in
+                self?.setGymChange(undone: false, change)
+                self?.message = "Change to \(name) redone"
+            }
+        }
+    }
+
+    func setGymChange(undone: Bool, _ change: GymChangeRecord) {
+        do { try db.setGymChangeUndone(undone, id: change.id) } catch { message = error.localizedDescription }
         reload()
     }
 
@@ -329,7 +368,7 @@ final class AppModel {
         let interval = date.timeIntervalSinceNow
         guard interval > 1 else { return }
         Task {
-            guard !AppModel.quietPrompts, (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+            guard await AppModel.mayNotify() else { return }
             let content = UNMutableNotificationContent()
             content.title = "Rest's up"
             content.body = "Time for your next set."
