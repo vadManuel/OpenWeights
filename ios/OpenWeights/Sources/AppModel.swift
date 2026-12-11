@@ -202,10 +202,16 @@ final class AppModel {
     }
 
     func handle(url: URL) {
-        // A widget: open at Today.
-        if url.scheme == "openweights", url.host == "today" {
-            tab = .today
-            if activeWorkout != nil { workoutOpen = true }
+        // A widget or an app link (openweights://today, plan, start…): go there. Only links
+        // carrying a plan (#v1.…) are imports.
+        if url.scheme == "openweights", !(url.fragment ?? "").hasPrefix("v1.") {
+            let name = url.host ?? "today"
+            if name == "today" {
+                tab = .today
+                if activeWorkout != nil { workoutOpen = true }
+            } else {
+                open(tabNamed: name)
+            }
             return
         }
         do {

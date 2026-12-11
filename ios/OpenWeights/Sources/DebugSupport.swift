@@ -31,6 +31,8 @@ extension AppModel {
         if defaults.bool(forKey: "OpenWeightsDemoProgram"), onboarded, activeProgram == nil { seedDemoProgram() }
                 // -OpenWeightsProgressHistory YES: Progress opens on History.
         if defaults.bool(forKey: "OpenWeightsProgressHistory") { progressView = .history }
+                // -OpenWeightsOpenURL openweights://start: as if a widget link was tapped.
+        if let link = defaults.string(forKey: "OpenWeightsOpenURL").flatMap(URL.init(string:)), activeWorkout == nil { handle(url: link) }
                 // -OpenWeightsTab plan|progress|you: open on a tab (screenshots).
         if let t = defaults.string(forKey: "OpenWeightsTab").flatMap(AppTab.init(rawValue:)) { tab = t }
         if let kind = defaults.string(forKey: "OpenWeightsDemoPlan"), onboarded, inbox.isEmpty { seedDemoPlan(kind: kind) }
