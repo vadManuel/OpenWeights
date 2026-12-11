@@ -82,8 +82,11 @@ extension AppModel {
         let subtitle = week.map { ["Week \($0) of \(s.weeks)", phase.isEmpty ? nil : phase.lowercased()].compactMap { $0 }.joined(separator: ", ") }
             ?? "Starts \(relativeDay(start) == "Tomorrow" ? "tomorrow" : relativeDay(start))"
         let missed = s.entries.filter { !programDone.contains($0.id) && $0.date < today }.count
+        // The program week now starts on its first session's day (or week 1's, before it starts).
+        let weekStart = s.entries.filter { $0.week == (week ?? 1) }.map(\.date).min()
         return .init(program: program.name, subtitle: subtitle, week: week, weeks: s.weeks, firstMonday: first, days: days,
-                     done: s.entries.filter { programDone.contains($0.id) }.count, total: s.entries.count, missed: missed, next: next)
+                     done: s.entries.filter { programDone.contains($0.id) }.count, total: s.entries.count, missed: missed, next: next,
+                     weekStart: weekStart)
     }
 
     /// Saves the summary for the widgets and asks them to redraw, when it changed.

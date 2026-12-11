@@ -1,9 +1,10 @@
 import SwiftUI
 import WidgetKit
 
-/// The Program widget (#14): the whole block as a grid of days, one column per week. Done
-/// days are green, missed ones dashed, today a violet ring, planned ones outlined. Without a
-/// program it shows the last 8 weeks. Follows light and dark; reads by shape when tinted.
+/// The Training widget (#14). With a program: the program, the week you're in as days (small)
+/// and the whole block as a grid of days (medium). Without one: this week (small), and the
+/// next workout beside the last 8 weeks (medium). Done days are green, missed ones dashed,
+/// today a violet ring, planned ones outlined. Follows light and dark; reads by shape when tinted.
 struct ProgramWidgetView: View {
     @Environment(\.widgetFamily) private var envFamily
     let summary: WidgetSummary?
@@ -12,7 +13,12 @@ struct ProgramWidgetView: View {
     var size: WidgetFamily? = nil
 
     var body: some View {
-        if let g = summary?.grid {
+        if let s = summary, let g = s.grid, g.program == nil {
+            switch size ?? envFamily {
+            case .systemMedium: weekMedium(s, g)
+            default: weekSmall(s, g)
+            }
+        } else if let g = summary?.grid {
             switch size ?? envFamily {
             case .systemMedium: medium(g)
             default: small(g)
@@ -27,28 +33,81 @@ struct ProgramWidgetView: View {
         }
     }
 
-    // MARK: Small: the week you're in, as a bar of weeks
+    // MARK: No program: this week, and the next workout beside the last 8 weeks
+
+    func weekCounts(_ s: WidgetSummary) -> (done: Int, of: Int) {
+        let done = s.week.filter { $0 == .done }.count
+        return (done, max(done, s.target ?? (done + s.week.filter { $0 == .planned }.count)))
+    }
+
+    func nextLine(_ s: WidgetSummary) -> String? {
+        guard let next = s.next else { return nil }
+        let day = next.day.map { WidgetDays().relative($0, now: date) }
+        return next.name + (day.map { " " + ($0 == "Today" || $0 == "Tomorrow" ? $0.lowercased() : "on " + $0) } ?? "")
+    }
+
+    func weekSmall(_ s: WidgetSummary, _ g: WidgetSummary.Grid) -> some View {
+        let c = weekCounts(s)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text("This week").font(.caption.weight(.bold)).foregroundStyle(WColor.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("\(c.done)").font(.system(size: 36, weight: .heavy).width(.expanded)).foregroundStyle(WColor.text)
+                if c.of > 0 { Text("of \(c.of)").font(.subheadline.weight(.bold)).foregroundStyle(WColor.secondary) }
+            }
+            Text(nextLine(s) ?? "Nothing planned").font(.caption.weight(.semibold)).foregroundStyle(WColor.text).lineLimit(2)
+            Spacer(minLength: 0)
+            WeekDays(grid: g, today: WidgetDays().day(date))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("This week: \(c.done) of \(c.of) workouts. " + (nextLine(s).map { "Next: \($0)" } ?? "Nothing planned"))
+    }
+
+    func weekMedium(_ s: WidgetSummary, _ g: WidgetSummary.Grid) -> some View {
+        let c = weekCounts(s)
+        return HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                if let next = s.next {
+                    let day = next.day.map { WidgetDays().relative($0, now: date) } ?? "Up next"
+                    WTag(text: day, ink: day != "Today")
+                    Text(next.name).font(.system(size: 17, weight: .heavy).width(.expanded)).foregroundStyle(WColor.text)
+                        .lineLimit(2).minimumScaleFactor(0.7)
+                    Text("\(next.exercises) \(next.exercises == 1 ? "lift" : "lifts"), \(next.minutes) min").font(.caption2.weight(.semibold))
+                        .foregroundStyle(WColor.secondary).lineLimit(1)
+                    if let lift = next.lifts?.first {
+                        Text([lift.name, lift.load.map { $0.hasPrefix("pin") ? $0 : "\($0) × \(lift.reps ?? "")" }].compactMap { $0 }.joined(separator: ", "))
+                            .font(.caption2.weight(.bold)).foregroundStyle(WColor.text).lineLimit(1).padding(.top, 2)
+                    }
+                } else {
+                    WTag(text: "Nothing planned", ink: true)
+                    Text("Ask your assistant").font(.system(size: 16, weight: .heavy).width(.expanded)).foregroundStyle(WColor.text)
+                        .lineLimit(2).minimumScaleFactor(0.7)
+                }
+                Spacer(minLength: 0)
+                Text("\(c.done) of \(c.of) this week").font(.caption2.weight(.bold)).foregroundStyle(WColor.text).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            DayGrid(grid: g, today: WidgetDays().day(date))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel((nextLine(s).map { "Next: \($0). " } ?? "Nothing planned. ") + "\(c.done) of \(c.of) this week. Last 8 weeks: \(g.done) days trained.")
+    }
+
+    // MARK: Program, small: the week you're in, as its days
 
     func small(_ g: WidgetSummary.Grid) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             WTag(text: g.program == nil ? "Last 8 weeks" : "Program", ink: true)
-            if let week = g.week, let weeks = g.weeks {
+            if let week = g.week, g.weeks != nil {
                 Text("Week \(week)").font(.system(size: 24, weight: .heavy).width(.expanded)).foregroundStyle(WColor.text)
                     .lineLimit(1).minimumScaleFactor(0.6)
                 Text(g.subtitle.replacingOccurrences(of: "Week \(week) ", with: "")).font(.caption.weight(.semibold))
                     .foregroundStyle(WColor.secondary).lineLimit(2)
-                HStack(spacing: 3) {
-                    ForEach(1...max(1, weeks), id: \.self) { w in
-                        Capsule().fill(w < week ? WColor.text : w == week ? WColor.accent : .clear)
-                            .overlay { if w > week { Capsule().strokeBorder(WColor.stroke, lineWidth: 1.5) } }
-                            .frame(height: 6)
-                            .widgetAccentable(w == week)
-                    }
-                }
-                .padding(.top, 4)
+                WeekDays(grid: g, today: WidgetDays().day(date)).padding(.top, 6)
             } else {
                 Text("\(g.done)").font(.system(size: 30, weight: .heavy).width(.expanded)).foregroundStyle(WColor.text)
                 Text(g.subtitle).font(.caption.weight(.semibold)).foregroundStyle(WColor.secondary)
+                WeekDays(grid: g, today: WidgetDays().day(date)).padding(.top, 6)
             }
             Spacer(minLength: 0)
             if let next = g.next {
@@ -81,6 +140,35 @@ struct ProgramWidgetView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([g.program ?? "Last 8 weeks", g.subtitle, g.program != nil ? "\(g.done) of \(g.total) done, \(g.missed) missed" : nil,
                              g.next.map { "Next: \($0)" }].compactMap { $0 }.joined(separator: ". "))
+    }
+}
+
+/// Seven days of the week now, from the program week's first day (or Monday): the same
+/// marks as the grid, with day letters.
+struct WeekDays: View {
+    let grid: WidgetSummary.Grid
+    let today: String
+
+    var body: some View {
+        let days = WidgetDays()
+        let chars = Array(grid.days)
+        let first = days.date(grid.firstMonday) ?? .now
+        let start = grid.weekStart.flatMap { days.date($0) } ?? days.date(days.weekStart(days.date(today) ?? .now)) ?? .now
+        let offset = days.calendar.dateComponents([.day], from: first, to: start).day ?? 0
+        HStack(spacing: 0) {
+            ForEach(0..<7, id: \.self) { i in
+                let date = days.calendar.date(byAdding: .day, value: i, to: start) ?? start
+                let k = offset + i
+                let isToday = days.day(date) == today
+                VStack(spacing: 2) {
+                    DayCell(state: k >= 0 && k < chars.count ? chars[k] : "r", isToday: isToday, size: 15)
+                    Text(date.formatted(.dateTime.weekday(.narrow))).font(.system(size: 9, weight: isToday ? .heavy : .semibold))
+                        .foregroundStyle(isToday ? WColor.accent : WColor.secondary)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

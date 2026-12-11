@@ -9,8 +9,8 @@ struct ProgramWidget: Widget {
                 .containerBackground(for: .widget) { WColor.ground }
                 .widgetURL(URL(string: "openweights://plan"))
         }
-        .configurationDisplayName("Program")
-        .description("Your program as a grid of days: done, missed, today and what's left.")
+        .configurationDisplayName("Training")
+        .description("Your program as a grid of days, or without one, this week and your next workout.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

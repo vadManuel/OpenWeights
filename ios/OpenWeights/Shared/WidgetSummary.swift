@@ -73,6 +73,9 @@ struct WidgetSummary: Codable, Equatable {
         var missed: Int
         /// The next session's name.
         var next: String?
+        /// The first day of the program week now (programs can run Friday to Thursday), for
+        /// the small widget's seven days; nil: this calendar week.
+        var weekStart: String? = nil
     }
 
     static func load() -> WidgetSummary? {
