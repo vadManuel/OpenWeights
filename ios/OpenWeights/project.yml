@@ -51,7 +51,6 @@ targets:
         com.apple.developer.icloud-services: [CloudKit]
         # Shared with the widgets: the summary they show (#14). Needs the App Group registered for
         # both App IDs (registered 2026-12-11, Xcode › Signing & Capabilities › App Groups). Links.entitlements has it too.
-        # out until then: the widgets show "Open OpenWeights" instead of the next workout.
         com.apple.security.application-groups: [group.app.openweights.ios]
     info:
       path: Sources/Info.plist
