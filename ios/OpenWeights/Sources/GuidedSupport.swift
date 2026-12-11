@@ -28,6 +28,27 @@ extension AppModel {
             || w.guide?.current != before?.current {
             scheduleGuideNotification(w)
             GuideActivity.update(w, units: units)
+            bridgeClockEnd()
+        }
+    }
+
+    /// In the background the app can be suspended before a clock runs out, and then nothing
+    /// tells the Dynamic Island the get-ready (or an interval) is over: it sits at 0:00 (#2).
+    /// When a clock ends within the ~30 s iOS grants a background task, stay awake until it
+    /// does, move on, and update the island; the next short clock is bridged the same way.
+    func bridgeClockEnd() {
+        guard UIApplication.shared.applicationState != .active, let g = activeWorkout?.guide, !g.isPaused,
+              let end = g.endsAt else { return ClockBridge.finish() }
+        let wait = end.timeIntervalSinceNow
+        guard wait > 0, wait < 25 else { return ClockBridge.finish() }
+        ClockBridge.begin()
+        let token = UUID()
+        ClockBridge.waiting = token
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(wait + 0.3))
+            guard ClockBridge.waiting == token else { return }
+            self?.guideTick() // updates the island, and bridges the next clock if it's short
+            if ClockBridge.waiting == token { ClockBridge.finish() }
         }
     }
 
@@ -88,7 +109,9 @@ extension AppModel {
         case .background:
             player.keepAlive((player.soundsOn || player.voiceOn) && player.canPlayAudio)
             scheduleGuideNotification(w) // silent if the app will cue it itself
+            bridgeClockEnd()
         case .active:
+            ClockBridge.finish()
             player.keepAlive(false)
             startGuideTicker()
             guideTick()
@@ -405,4 +428,23 @@ extension String {
     /// "Set 2 of 4" → "set 2 of 4", for a label after a prefix.
     var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
     func capitalizedIf(_ yes: Bool) -> String { yes ? prefix(1).uppercased() + dropFirst() : self }
+}
+
+/// The background task that keeps the app awake to the end of a short clock (#2).
+@MainActor
+enum ClockBridge {
+    static var task: UIBackgroundTaskIdentifier = .invalid
+    static var waiting: UUID?
+
+    static func begin() {
+        guard task == .invalid else { return }
+        task = UIApplication.shared.beginBackgroundTask(withName: "guide-clock") { finish() }
+    }
+
+    static func finish() {
+        waiting = nil
+        guard task != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(task)
+        task = .invalid
+    }
 }
