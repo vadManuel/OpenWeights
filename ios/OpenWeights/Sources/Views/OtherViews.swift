@@ -6,7 +6,7 @@ import SwiftUI
 // MARK: History
 
 /// Per-session numbers for the History list.
-struct SessionStats { var sets = 0; var distanceM = 0.0 }
+struct SessionStats { var sets = 0; var distanceM = 0.0; var cardioS = 0 }
 
 struct HistoryView: View {
     @Environment(AppModel.self) private var model
@@ -15,6 +15,7 @@ struct HistoryView: View {
     @State private var total = 0
     @State private var query = ""
     @State private var opened: String?
+    @Environment(\.dynamicTypeSize) private var type
     /// Exercise names per session, for search.
     @State private var exerciseNames: [String: String] = [:]
 
@@ -27,19 +28,22 @@ struct HistoryView: View {
                                                description: Text("Finished workouts show up here."))
                             .padding(.top, 60)
                     } else {
-                        let weekStart = model.calendar.weekStart(model.today)
                         let month = String(model.today.prefix(7))
-                        HStack(spacing: 8) {
-                            StatTile(value: "\(model.history.filter { $0.localDate >= weekStart }.count)", label: "This week")
-                            StatTile(value: "\(model.history.filter { $0.localDate.hasPrefix(month) }.count)", label: "This month")
-                            StatTile(value: "\(max(total, model.history.count))", label: "All time")
+                        HStack(alignment: .top, spacing: 8) {
+                            HistoryStat(value: "\(model.history.filter { $0.localDate.hasPrefix(month) }.count)", label: "this month")
+                            HistoryStat(value: "\(max(total, model.history.count))", label: "all time")
                         }
-                        if !query.isEmpty, months.isEmpty {
+                        if !query.isEmpty, weeks.isEmpty {
                             ContentUnavailableView.search(text: query)
                         }
-                        ForEach(months, id: \.0) { name, sessions in
-                            VStack(alignment: .leading, spacing: 8) {
-                                Eyebrow(name).padding(.horizontal, 4)
+                        ForEach(weeks, id: \.title) { week in
+                            let sessions = week.sessions
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(week.title).font(.headline).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
+                                    Spacer()
+                                    Text(totals(sessions)).font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
+                                }
                                 VStack(spacing: 0) {
                                     ForEach(sessions) { s in
                                         NavigationLink { SessionDetail(session: s, gymName: gymNames[s.gymId ?? ""]) } label: { row(s) }
@@ -51,18 +55,17 @@ struct HistoryView: View {
                                                 }
                                             }
                                             .accessibilityAction(named: "Delete workout") { model.deleteWorkout(s) }
-                                        if s.id != sessions.last?.id { Divider().overlay(Palette.hairline).padding(.leading, 74) }
                                     }
+                                    Rectangle().fill(Palette.hairline).frame(height: 1)
                                 }
-                                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                             }
                         }
                     }
                     RecentlyDeletedRow()
                 }
-                .padding(.horizontal, 16).padding(.bottom, 24)
+                .padding(.horizontal, 20).padding(.bottom, 24)
             }
-            .task(id: model.history.first?.id) {
+            .task(id: model.history.map(\.id).hashValue) {
                 load()
                 if DebugFlags.bool("OpenWeightsOpenSession"), opened == nil { opened = model.history.first?.id } // simulator screenshots
             }
@@ -72,47 +75,60 @@ struct HistoryView: View {
             }
     }
 
-    var months: [(String, [WorkoutSession])] {
-        var out: [(String, [WorkoutSession])] = []
+    /// Workouts by week, newest first: "This week", "Last week", "Week of Nov 23".
+    var weeks: [(title: String, sessions: [WorkoutSession])] {
+        var out: [(title: String, sessions: [WorkoutSession])] = []
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let thisWeek = model.calendar.weekStart(model.today), lastWeek = model.calendar.adding(days: -7, to: thisWeek)
         for s in model.history where q.isEmpty || s.displayName.lowercased().contains(q) || (exerciseNames[s.id] ?? "").contains(q) {
-            let name = model.calendar.date(s.localDate)?.formatted(.dateTime.month(.wide).year()) ?? String(s.localDate.prefix(7))
-            if out.last?.0 == name { out[out.count - 1].1.append(s) } else { out.append((name, [s])) }
+            let monday = model.calendar.weekStart(s.localDate)
+            let title = monday == thisWeek ? "This week" : monday == lastWeek ? "Last week"
+                : "Week of " + (model.calendar.date(monday)?.formatted(.dateTime.month(.abbreviated).day().year(String(monday.prefix(4)) == String(model.today.prefix(4)) ? .omitted : .defaultDigits)) ?? monday)
+            if out.last?.title == title { out[out.count - 1].sessions.append(s) } else { out.append((title, [s])) }
         }
         return out
     }
 
+    /// "5 workouts, 4 h 10 min"
+    func totals(_ sessions: [WorkoutSession]) -> String {
+        let minutes = sessions.compactMap(\.minutes).reduce(0, +)
+        let time = minutes >= 60 ? "\(minutes / 60) h\(minutes % 60 > 0 ? " \(minutes % 60) min" : "")" : "\(minutes) min"
+        return "\(sessions.count) \(sessions.count == 1 ? "workout" : "workouts")" + (minutes > 0 ? ", \(time)" : "")
+    }
+
     func row(_ s: WorkoutSession) -> some View {
         let date = model.calendar.date(s.localDate)
-        return HStack(spacing: 14) {
+        return HStack(alignment: type.isAccessibilitySize ? .top : .center, spacing: 12) {
             VStack(spacing: 0) {
-                Text(date?.formatted(.dateTime.weekday(.abbreviated)).uppercased() ?? "").font(.caption2.weight(.bold)).foregroundStyle(Palette.secondary)
-                Text(date?.formatted(.dateTime.day()) ?? "").font(.title2.weight(.heavy)).monospacedDigit().foregroundStyle(Palette.text)
+                Text(date?.formatted(.dateTime.weekday(.abbreviated)) ?? "").font(.caption.weight(.bold)).foregroundStyle(Palette.secondary)
+                Text(date?.formatted(.dateTime.day()) ?? "").font(.stamped(20)).foregroundStyle(Palette.text)
             }
-            .frame(width: 44)
+            .frame(minWidth: 44)
             VStack(alignment: .leading, spacing: 2) {
-                Text(s.displayName).font(.headline).foregroundStyle(Palette.text)
+                Text(ExerciseName.plain(s.displayName)).font(.body.weight(.bold)).foregroundStyle(Palette.text)
                 Text(meta(s)).font(.footnote).foregroundStyle(Palette.secondary).lineLimit(2)
             }
             Spacer(minLength: 4)
-            if let rpe = s.sessionRpe { Badge(text: "RPE \(TrainingMath.number(rpe))") }
             Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
         }
-        .padding(.horizontal, 16).frame(minHeight: 68)
+        .padding(.vertical, 8).frame(minHeight: 60)
+        .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
         .contentShape(Rectangle())
     }
 
     func meta(_ s: WorkoutSession) -> String {
         let st = stats[s.id]
         var parts: [String] = []
-        if let g = s.gymId.flatMap({ gymNames[$0] }) { parts.append(g) }
-        if let m = s.minutes { parts.append("\(m) min") }
-        if let n = st?.sets, n > 0 { parts.append("\(n) sets") }
+        // A run or a row: its own time, not the whole session's.
+        if let m = (st?.sets ?? 0) == 0 && (st?.cardioS ?? 0) > 0 ? max(1, (st?.cardioS ?? 0) / 60) : s.minutes { parts.append("\(m) min") }
+        if let n = st?.sets, n > 0 { parts.append("\(n) \(n == 1 ? "set" : "sets")") }
         if let d = st?.distanceM, d > 0 {
             let u = model.units.distance == .km
-            parts.append("\(TrainingMath.number(d / (u ? 1000 : 1609.344))) \(u ? "km" : "mi")")
+            parts.append("\(TrainingMath.number(d / (u ? 1000 : 1609.344), places: 1)) \(u ? "km" : "mi")")
         }
-        return parts.joined(separator: " · ")
+        if let rpe = s.sessionRpe { parts.append("effort \(TrainingMath.number(rpe))") }
+        if let g = s.gymId.flatMap({ gymNames[$0] }), gymNames.count > 1 { parts.append(g) }
+        return parts.joined(separator: ", ")
     }
 
     func load() {
@@ -125,8 +141,8 @@ struct HistoryView: View {
                 """)
             var out: [String: SessionStats] = [:]
             for r in rows { out[r["id"], default: .init()].sets = r["sets"] }
-            if let cardio = try? Row.fetchAll(db, sql: "SELECT session_id AS id, SUM(distance_m) AS d FROM cardio_log GROUP BY session_id") {
-                for r in cardio { out[r["id"], default: .init()].distanceM = r["d"] ?? 0 }
+            if let cardio = try? Row.fetchAll(db, sql: "SELECT session_id AS id, SUM(distance_m) AS d, SUM(duration_s) AS t FROM cardio_log GROUP BY session_id") {
+                for r in cardio { out[r["id"], default: .init()].distanceM = r["d"] ?? 0; out[r["id"], default: .init()].cardioS = r["t"] ?? 0 }
             }
             stats = out
             var names: [String: String] = [:]
@@ -136,6 +152,20 @@ struct HistoryView: View {
             }
             exerciseNames = names
         }
+    }
+}
+
+/// A stamped number over a small label, flat on the page.
+struct HistoryStat: View {
+    let value: String
+    let label: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.stamped(30)).foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.6)
+            Text(label).font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -152,7 +182,7 @@ struct SessionDetail: View {
     /// A workout from Recently deleted, shown read-only from its stored copy.
     var stored: StoredWorkout? = nil
     var preview: Bool { stored != nil }
-    @State private var rows: [(name: String, sets: [String])] = []
+    @State private var rows: [(id: String, name: String, sets: [String], best: Int?)] = []
     @State private var cardio: [CardioLog] = []
     @State private var calories: Calories.Estimate?
     @State private var missing: [Calories.Need] = []
@@ -160,42 +190,63 @@ struct SessionDetail: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text([gymName, model.calendar.date(session.localDate)?.formatted(.dateTime.weekday(.wide).month(.wide).day())]
-                    .compactMap { $0 }.joined(separator: " · "))
-                    .font(.subheadline).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
+            VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
-                    StatTile(value: session.minutes.map { "\($0)" } ?? "–", label: "Minutes")
-                    StatTile(value: "\(rows.reduce(0) { $0 + $1.sets.count })", label: "Sets")
-                    StatTile(value: session.sessionRpe.map { TrainingMath.number($0) } ?? "–", label: "RPE")
-                    if let calories { StatTile(value: "\(Int(calories.total.rounded()))", label: "Est. kcal") }
+                    TapeTag(preview ? "Deleted" : "Done", preview ? .ink : .done)
+                    Text([model.calendar.date(session.localDate)?.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()), gymName]
+                        .compactMap { $0 }.joined(separator: ", "))
+                        .font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
+                }
+                Text(ExerciseName.plain(session.displayName)).font(.stamped(30)).foregroundStyle(Palette.text)
+                    .lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+                HStack(alignment: .top, spacing: 8) {
+                    let cardioMin = cardio.reduce(0) { $0 + $1.durationS } / 60
+                    HistoryStat(value: rows.isEmpty && cardioMin > 0 ? "\(cardioMin)" : session.minutes.map { "\($0)" } ?? "–", label: "min")
+                    let sets = rows.reduce(0) { $0 + $1.sets.count }
+                    let meters = cardio.compactMap(\.distanceM).reduce(0, +)
+                    if sets == 0 && meters > 0 {
+                        // A run or a row: distance says more than "0 sets".
+                        let km = model.units.distance == .km
+                        HistoryStat(value: TrainingMath.number(meters / (km ? 1000 : 1609.344), places: 1), label: km ? "km" : "mi")
+                    } else {
+                        HistoryStat(value: "\(sets)", label: sets == 1 ? "set" : "sets")
+                    }
+                    HistoryStat(value: session.sessionRpe.map { TrainingMath.number($0) } ?? "–", label: "effort")
+                    if let calories { HistoryStat(value: "\(Int(calories.total.rounded()))", label: "kcal, est.") }
                 }
                 caloriesRow
-                ForEach(rows, id: \.name) { r in
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(r.name).font(.headline).foregroundStyle(Palette.text)
-                        ForEach(Array(r.sets.enumerated()), id: \.offset) { i, set in
-                            HStack(spacing: 12) {
-                                Text("\(i + 1)").font(.subheadline.weight(.heavy)).foregroundStyle(Palette.accentText).frame(width: 22)
-                                Text(set).font(.body).monospacedDigit().foregroundStyle(Palette.text)
+                VStack(spacing: 0) {
+                    ForEach(rows, id: \.id) { r in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(ExerciseName.plain(r.name)).font(.body.weight(.bold)).foregroundStyle(Palette.text)
+                            ForEach(Array(r.sets.enumerated()), id: \.offset) { i, set in
+                                HStack(spacing: 12) {
+                                    Text("\(i + 1)").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary).frame(width: 22, alignment: .leading)
+                                    Text(set).font(.stamped(17, weight: .bold)).foregroundStyle(Palette.text)
+                                    Spacer()
+                                    if r.best == i { TapeTag("Best", .best).accessibilityLabel("A new best") }
+                                }
+                                .accessibilityElement(children: .combine)
                             }
                         }
+                        .padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
                     }
-                    .card()
-                }
-                ForEach(cardio) { c in
-                    HStack(spacing: 12) {
-                        Image(systemName: CardioSection.symbol(c.modality)).font(.title3).foregroundStyle(Palette.accentText).frame(width: 28)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(CardioSection.label(c.modality)).font(.headline).foregroundStyle(Palette.text)
+                    ForEach(cardio) { c in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label(CardioSection.label(c.modality), systemImage: CardioSection.symbol(c.modality))
+                                .font(.body.weight(.bold)).foregroundStyle(Palette.text)
                             Text(cardioLine(c)).font(.subheadline).monospacedDigit().foregroundStyle(Palette.secondary)
                         }
-                        Spacer()
+                        .padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                        .accessibilityElement(children: .combine)
                     }
-                    .card()
-                    .accessibilityElement(children: .combine)
+                    Rectangle().fill(Palette.hairline).frame(height: 1)
                 }
-                if let notes = session.notes, !notes.isEmpty { Text(notes).font(.callout).foregroundStyle(Palette.secondary).card() }
+                if let notes = session.notes, !notes.isEmpty { Text(notes).font(.callout).foregroundStyle(Palette.secondary) }
                 if !preview {
                     Button(role: .destructive) { model.deleteWorkout(session); dismiss() } label: {
                         Label("Delete workout", systemImage: "trash").frame(maxWidth: .infinity)
@@ -205,10 +256,12 @@ struct SessionDetail: View {
                     .padding(.top, 8)
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 20).padding(.bottom, 24)
         }
         .screenBackground()
-        .navigationTitle(session.displayName)
+        .navigationTitle(ExerciseName.plain(session.displayName))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(removing: .title) // the stamped name below says it
         .sheet(isPresented: $explaining) { CaloriesExplainer() }
         .task {
             if !preview {
@@ -220,10 +273,10 @@ struct SessionDetail: View {
                 let byEx = Dictionary(grouping: stored.sets, by: \.sessionExerciseId)
                 rows = stored.exercises.map { e in
                     let ex = Catalog.shared.exercise(e.exerciseId)
-                    return (ex?.name ?? e.exerciseId, (byEx[e.id] ?? []).sorted { $0.position < $1.position }.map {
+                    return (e.id, ex?.name ?? e.exerciseId, (byEx[e.id] ?? []).sorted { $0.position < $1.position }.map {
                         TrainingMath.setString(measure: ex?.measure ?? .loadReps, load: $0.loadKg.map { units.load(fromKg: $0) },
                                                reps: $0.reps, timeS: $0.timeS, distanceM: $0.distanceM, rpe: $0.rpe)
-                    })
+                    }, nil)
                 }
                 cardio = stored.cardio
                 return
@@ -233,13 +286,32 @@ struct SessionDetail: View {
             rows = (try? model.db.writer.read { db in
                 try SessionExercise.filter(Column("session_id") == session.id).order(Column("position")).fetchAll(db).map { e in
                     let ex = Catalog.shared.exercise(e.exerciseId)
-                    let sets = try SetLog.filter(Column("session_exercise_id") == e.id).order(Column("position")).fetchAll(db).map {
+                    let logs = try SetLog.filter(Column("session_exercise_id") == e.id).order(Column("position")).fetchAll(db)
+                    let sets = logs.map {
                         TrainingMath.setString(measure: ex?.measure ?? .loadReps, load: $0.loadKg.map { units.load(fromKg: $0) },
                                                reps: $0.reps, timeS: $0.timeS, distanceM: $0.distanceM, rpe: $0.rpe)
                     }
-                    return (ex?.name ?? e.exerciseId, sets)
+                    // A set that beat every earlier workout with this lift (estimated 1RM).
+                    let e1 = logs.map { l -> Double? in
+                        guard !l.isWarmup, let kg = l.loadKg, kg > 0, let r = l.reps, r > 0 else { return nil }
+                        return TrainingMath.e1rm(load: kg, reps: r, rpe: l.rpe)
+                    }
+                    return (e.id, ex?.name ?? e.exerciseId, sets, e1.compactMap { $0 }.max().flatMap { top in e1.firstIndex { $0 == top } })
                 }
             }) ?? []
+            // Best: the top set beat every earlier workout with the lift (same rule as Progress).
+            rows = rows.map { r in
+                guard let i = r.best else { return r }
+                let exId = (try? model.db.writer.read { try String.fetchOne($0, sql: "SELECT exercise_id FROM session_exercise WHERE id = ?", arguments: [r.id]) }) ?? nil
+                let before = exId.flatMap { try? model.workouts.bestE1rmKg($0, before: session.startedAt) }
+                let mine = (try? model.db.writer.read { db in
+                    try SetLog.filter(Column("session_exercise_id") == r.id).order(Column("position")).fetchAll(db)
+                }).flatMap { logs in logs[safe: i].flatMap { l in l.loadKg.flatMap { kg in l.reps.flatMap { TrainingMath.e1rm(load: kg, reps: $0, rpe: l.rpe) } } } }
+                var r = r
+                r.best = (before != nil && mine != nil && mine! > before! + 0.01) ? i : nil
+                return r
+            }
+
         }
     }
 }
@@ -251,7 +323,7 @@ extension SessionDetail {
             Button { explaining = true } label: {
                 HStack {
                     Text((["Active calories, estimated"] + (c.strengthKcal > 0 ? ["strength \(Int(c.strengthKcal))"] : [])
-                          + c.cardio.map { "\(CardioSection.label($0.modality).lowercased()) \(Int($0.kcal))" }).joined(separator: " · "))
+                          + c.cardio.map { "\(CardioSection.label($0.modality).lowercased()) \(Int($0.kcal))" }).joined(separator: ", "))
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 8)
                     Image(systemName: "info.circle").foregroundStyle(Palette.text)
@@ -289,8 +361,8 @@ extension SessionDetail {
         }
         if c.indoor == true { parts.append("indoor") }
         if let i = c.inclinePct { parts.append("\(TrainingMath.number(i))% incline") }
-        if let r = c.rpe { parts.append("RPE \(TrainingMath.number(r))") }
-        return parts.joined(separator: " · ")
+        if let r = c.rpe { parts.append("effort \(TrainingMath.number(r))") }
+        return parts.joined(separator: ", ")
     }
 }
 
@@ -370,7 +442,7 @@ struct RecentlyDeletedView: View {
     func title(_ t: TrashEntry) -> String {
         let s = t.payload.session
         let day = model.calendar.date(s.localDate)?.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().year()) ?? s.localDate
-        return "\(s.displayName) · \(day)"
+        return "\(s.displayName), \(day)"
     }
 
     func subtitle(_ t: TrashEntry) -> String {
@@ -379,7 +451,7 @@ struct RecentlyDeletedView: View {
         let what = t.reason == "edited"
             ? (t.deletedBy == "assistant" ? "Before your assistant edited it" : "Before an edit")
             : (t.deletedBy == "assistant" ? "Deleted by your assistant" : "Deleted by you")
-        return "\(what) \(when) · \(left) day\(left == 1 ? "" : "s") left"
+        return "\(what) \(when), \(left) day\(left == 1 ? "" : "s") left"
     }
 }
 
@@ -421,7 +493,7 @@ struct LimitsSection: View {
         if let since = c.since { parts.append("since \(day(since))") }
         if let until = c.until { parts.append("until \(day(until))") }
         if !c.muscles.isEmpty { parts.append(c.muscles.map { $0.replacingOccurrences(of: "_", with: " ") }.joined(separator: ", ")) }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 }
 
@@ -432,14 +504,14 @@ struct ProfileSection: View {
         Section {
             LabeledContent("Experience", value: model.profile.experience.capitalized)
             LabeledContent("Goal", value: goalText)
-            LabeledContent("Schedule", value: "\(model.schedulePrefs.target_sessions_per_week) a week · \(model.schedulePrefs.session_minutes) min")
+            LabeledContent("Schedule", value: "\(model.schedulePrefs.target_sessions_per_week) a week, \(model.schedulePrefs.session_minutes) min")
         } header: { Text("Profile and goals") } footer: { Text("Ask your assistant to change any of these.") }
     }
 
     var goalText: String {
         let g = model.goals.primary.replacingOccurrences(of: "_", with: " ").capitalized
         let focus = model.goals.focus_muscles.map { $0.replacingOccurrences(of: "_", with: " ") }
-        return focus.isEmpty ? g : "\(g) · focus \(focus.joined(separator: ", "))"
+        return focus.isEmpty ? g : "\(g), focus \(focus.joined(separator: ", "))"
     }
 }
 
@@ -549,7 +621,7 @@ extension AppModel {
         }
         let days = Self.weekdayKeys.filter { gymSettings?.by_day[$0] == g.id }.map { $0.prefix(1).uppercased() + $0.dropFirst() }
         if !days.isEmpty { parts.append(days.joined(separator: ", ")) }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 
     /// Train at `gym` on that weekday, or stop.
@@ -756,8 +828,8 @@ struct YouView: View {
                 Section("Workout") {
                     row(.guided, "Guided mode", "speaker.wave.2", cueLine)
                     Picker(selection: Binding(get: { model.units.load == .kg }, set: { model.setUnits($0 ? .metric : .imperial) })) {
-                        Text("kg · km").tag(true)
-                        Text("lb · mi").tag(false)
+                        Text("kg and km").tag(true)
+                        Text("lb and mi").tag(false)
                     } label: { Label("Units", systemImage: "ruler") }
                     .pickerStyle(.menu)
                 }
@@ -883,7 +955,7 @@ struct YouScreen: View {
                             .buttonStyle(SecondaryButtonStyle(height: 44, fill: true))
                             .disabled(model.syncing)
                     }
-                    Text("Server · \(model.account?.server.host() ?? model.serverURL.host() ?? "")")
+                    Text("Server: \(model.account?.server.host() ?? model.serverURL.host() ?? "")")
                         .font(.footnote).foregroundStyle(Palette.secondary)
                 }
                 .padding(.vertical, 6)
@@ -957,7 +1029,7 @@ struct VoicePicker: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(v.name).foregroundStyle(Palette.text)
-                                Text([quality(v), v.language].joined(separator: " · ")).font(.footnote).foregroundStyle(Palette.secondary)
+                                Text([quality(v), v.language].joined(separator: ", ")).font(.footnote).foregroundStyle(Palette.secondary)
                             }
                             Spacer()
                             if v.identifier == chosen { Image(systemName: "checkmark").foregroundStyle(Palette.accentText) }

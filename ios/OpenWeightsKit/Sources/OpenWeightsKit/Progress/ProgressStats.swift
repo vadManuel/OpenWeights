@@ -55,7 +55,15 @@ public struct ProgressStats: Sendable {
         /// same "current" the app uses to suggest loads. Restarts after a break.
         public var trend: [Double]
         public var workouts: Int
+        /// The best estimate before the range, so a record means a record of all time.
+        public var bestBeforeKg: Double? = nil
         public var currentKg: Double { trend.last ?? 0 }
+        /// The latest workout set the highest estimate ever (not just in the range).
+        public var latestIsBest: Bool {
+            guard let last = points.last?.e1rmKg else { return false }
+            let earlier = (points.dropLast().map(\.e1rmKg) + [bestBeforeKg].compactMap { $0 }).max()
+            return earlier.map { last > $0 + 0.01 } ?? false
+        }
         /// Trend now minus trend at the start of the range.
         public var changeKg: Double { (trend.last ?? 0) - (trend.first ?? 0) }
     }
@@ -166,10 +174,22 @@ public struct ProgressStats: Sendable {
             if (best[ex]?[day]?.e1rmKg ?? 0) < e { best[ex, default: [:]][day] = Point(day: day, e1rmKg: e, loadKg: load, reps: reps) }
         }
         let names = try exerciseNames()
+        // The best before the range, per exercise (same e1RM rule: the logged effort counts).
+        var before: [String: Double] = [:]
+        for r in try db.writer.read({ db in
+            try Row.fetchAll(db, sql: """
+                SELECT e.exercise_id AS ex, l.load_kg AS load, l.reps AS reps, l.rpe AS rpe
+                FROM set_log l JOIN session_exercise e ON e.id = l.session_exercise_id JOIN session s ON s.id = e.session_id
+                WHERE l.is_warmup = 0 AND l.load_kg > 0 AND l.reps > 0 AND s.local_date < ?
+                """, arguments: [from])
+        }) {
+            let load: Double = r["load"], reps: Int = r["reps"], ex: String = r["ex"]
+            if let e = TrainingMath.e1rm(load: load, reps: reps, rpe: r["rpe"]), e > before[ex] ?? 0 { before[ex] = e }
+        }
         var lifts = best.compactMap { ex, byDay -> Lift? in
             guard catalog.exercise(ex).map({ $0.measure == .loadReps }) ?? true else { return nil }
             let points = segmented(byDay.values.sorted { $0.day < $1.day })
-            return Lift(exerciseId: ex, name: names(ex), points: points, trend: Self.trend(points), workouts: points.count)
+            return Lift(exerciseId: ex, name: names(ex), points: points, trend: Self.trend(points), workouts: points.count, bestBeforeKg: before[ex])
         }
         lifts.sort { $0.workouts != $1.workouts ? $0.workouts > $1.workouts : $0.name < $1.name }
         return limit.map { Array(lifts.prefix($0)) } ?? lifts
@@ -266,7 +286,11 @@ public struct ProgressStats: Sendable {
                 if day >= thisWeek { now[g.name, default: 0] += n * weight } else { before[g.name, default: 0] += n * weight }
             }
         }
-        return Self.groups.map { MuscleSets(name: $0.name, thisWeek: now[$0.name] ?? 0, average: (before[$0.name] ?? 0) / 4) }
+        // Average over the weeks there's history for (up to 4), so a new user isn't divided by 4.
+        let first = try db.writer.read { try String.fetchOne($0, sql: "SELECT MIN(local_date) FROM session") } ?? thisWeek
+        let days = (calendar.date(thisWeek).flatMap { t in calendar.date(max(first, from)).map { t.timeIntervalSince($0) / 86_400 } }) ?? 28
+        let weeks = min(4, max(1, (days / 7).rounded(.down)))
+        return Self.groups.map { MuscleSets(name: $0.name, thisWeek: now[$0.name] ?? 0, average: (before[$0.name] ?? 0) / weeks) }
     }
 
     // MARK: Names

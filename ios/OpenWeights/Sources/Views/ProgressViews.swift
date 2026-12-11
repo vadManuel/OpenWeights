@@ -15,6 +15,8 @@ struct ProgressTab: View {
         var lifts: [ProgressStats.Lift]
         var muscles: [ProgressStats.MuscleSets]
         var workouts: Int
+        /// Each top lift's last top set, drawn (built once here, not in every row redraw).
+        var pictures: [String: LoadPicture] = [:]
     }
 
     var body: some View {
@@ -52,7 +54,7 @@ struct ProgressTab: View {
 
     var trends: some View {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 28) {
                     if let data {
                         if data.workouts < 3 {
                             ContentUnavailableView("Log 3 workouts to see trends", systemImage: "chart.line.uptrend.xyaxis",
@@ -60,12 +62,12 @@ struct ProgressTab: View {
                                 .padding(.top, 40)
                         } else {
                             ConsistencyCard(c: data.consistency, target: model.schedulePrefs.target_sessions_per_week)
-                            StrengthSection(lifts: data.lifts, range: range)
+                            StrengthSection(lifts: data.lifts, range: range, pictures: data.pictures)
                             MuscleSection(rows: data.muscles)
                         }
                     }
                 }
-                .padding(.horizontal, 16).padding(.bottom, 24)
+                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
             }
             .defaultScrollAnchor(DebugFlags.bool("OpenWeightsScrollEnd") ? .bottom : .top)
             .task(id: "\(range.rawValue)-\(model.history.first?.id ?? "")-\(model.history.count)") { load() }
@@ -77,10 +79,19 @@ struct ProgressTab: View {
             defer {
                 if DebugFlags.bool("OpenWeightsOpenLift"), path.isEmpty, let first = data?.lifts.first { path = [LiftRoute(exerciseId: first.exerciseId)] }
             }
-            data = Loaded(consistency: try stats.consistency(range, today: model.today),
-                          lifts: try stats.lifts(range, today: model.today),
+            let lifts = try stats.lifts(range, today: model.today)
+            var pictures: [String: LoadPicture] = [:]
+            if let resolver = try? model.workouts.resolver(model.units, gym: model.todaysGym) {
+                for lift in lifts.prefix(5) {
+                    guard let ex = Catalog.shared.exercise(lift.exerciseId), let top = lift.points.last else { continue }
+                    pictures[lift.exerciseId] = LoadPicture(implement: resolver.implement(for: ex, gym: model.todaysGym),
+                                                            load: model.units.load(fromKg: top.loadKg), unit: model.units.load.rawValue,
+                                                            barKind: resolver.barKind(for: ex, gym: model.todaysGym))
+                }
+            }
+            data = Loaded(consistency: try stats.consistency(range, today: model.today), lifts: lifts,
                           muscles: try stats.muscleSets(today: model.today),
-                          workouts: try DatabaseBackup.summary(model.db).workouts)
+                          workouts: try DatabaseBackup.summary(model.db).workouts, pictures: pictures)
         } catch {
             model.message = "Couldn't load progress: \(error.localizedDescription)"
         }
@@ -97,26 +108,16 @@ extension ProgressRange {
 
 struct ConsistencyCard: View {
     let c: ProgressStats.Consistency
-    /// Workouts a week the user aims for: bars that reach it are volt.
+    /// Workouts a week the user aims for: weeks that reach it are green.
     var target = 0
     private let cal = LocalCalendar(timeZone: .current)
+    @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 44
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .lastTextBaseline) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Eyebrow("Workouts per week")
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(TrainingMath.number(c.averagePerWeek)).font(.system(size: 34, weight: .heavy)).monospacedDigit()
-                        Text("average").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
-                    }
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("\(c.streak) week\(c.streak == 1 ? "" : "s")").font(.title3.weight(.heavy)).monospacedDigit()
-                    Text("in a row").font(.footnote).foregroundStyle(Palette.secondary)
-                }
-                .accessibilityElement(children: .combine)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                stat(TrainingMath.number(c.averagePerWeek), "workouts a week")
+                stat("\(c.streak)", c.streak == 1 ? "week in a row with a workout" : "weeks in a row with a workout")
             }
             Chart {
                 ForEach(c.weeks) { w in
@@ -127,7 +128,10 @@ struct ConsistencyCard: View {
                 }
                 if target > 0 {
                     RuleMark(y: .value("Target", target))
-                        .foregroundStyle(Palette.stroke).lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                        .foregroundStyle(Palette.stroke).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                        .annotation(position: .top, alignment: .leading, spacing: 2) {
+                            Text("Target \(target)").font(.caption.weight(.bold)).foregroundStyle(Palette.secondary)
+                        }
                 }
             }
             .chartYAxis(.hidden)
@@ -138,12 +142,16 @@ struct ConsistencyCard: View {
             }
             .frame(height: 96)
             .accessibilityChartDescriptor(WeeksDescriptor(weeks: c.weeks))
-            if target > 0 {
-                Text("The last \(c.weeks.count) weeks against your target of \(target)." + (c.weeks.contains { $0.workouts >= target } ? " Green weeks reached it." : ""))
-                    .font(.footnote).foregroundStyle(Palette.secondary)
-            }
         }
-        .card(padding: 16)
+    }
+
+    func stat(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.stamped(big)).foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.6)
+            Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -165,35 +173,35 @@ struct StrengthSection: View {
     @Environment(AppModel.self) private var model
     let lifts: [ProgressStats.Lift]
     let range: ProgressRange
+    var pictures: [String: LoadPicture] = [:]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Eyebrow("Strength, as an estimated 1-rep max")
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Strength").font(.title3.bold()).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if !lifts.isEmpty {
                     NavigationLink { AllLiftsView(lifts: lifts) } label: {
-                        Text("All lifts ›").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.accentText)
-                            .frame(minHeight: 44)
+                        Text("All lifts").font(.subheadline.weight(.bold)).foregroundStyle(Palette.text)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary)
                     }
+                    .frame(minHeight: 44)
                 }
             }
-            .padding(.horizontal, 4)
+            Text("Estimated 1-rep max, and your last top set").font(.footnote).foregroundStyle(Palette.secondary)
             if lifts.isEmpty {
                 Text("Log a lift with weight and 12 reps or fewer to see its trend.")
-                    .font(.subheadline).foregroundStyle(Palette.secondary).card(padding: 16)
+                    .font(.subheadline).foregroundStyle(Palette.secondary).padding(.top, 8)
             } else {
                 VStack(spacing: 0) {
-                    ForEach(Array(lifts.prefix(5).enumerated()), id: \.element.id) { k, lift in
-                        if k > 0 { Divider().overlay(Palette.hairline) }
-                        NavigationLink(value: LiftRoute(exerciseId: lift.exerciseId)) { LiftRow(lift: lift, range: range) }
+                    ForEach(lifts.prefix(5)) { lift in
+                        NavigationLink(value: LiftRoute(exerciseId: lift.exerciseId)) { LiftRow(lift: lift, range: range, picture: pictures[lift.exerciseId]) }
                             .buttonStyle(.plain)
                     }
+                    Rectangle().fill(Palette.hairline).frame(height: 1)
                 }
-                .card(padding: 0)
+                .padding(.top, 8)
             }
-            Text("Your most-trained lifts: the best estimate from your last 3 workouts with each (weight, reps and effort). It starts over after 3 weeks or more off.")
-                .font(.footnote).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
         }
     }
 }
@@ -203,31 +211,55 @@ struct LiftRow: View {
     @Environment(\.dynamicTypeSize) private var type
     let lift: ProgressStats.Lift
     let range: ProgressRange
+    /// The last top set, drawn.
+    var picture: LoadPicture? = nil
+    @ScaledMetric(relativeTo: .title) private var number: CGFloat = 30
+
+    /// The latest workout set the highest estimate ever.
+    var best: Bool { lift.latestIsBest }
+
+    /// "Top set 225 × 5" (or "50 × 10 each" with dumbbells).
+    var topSet: String? {
+        guard let p = lift.points.last else { return nil }
+        let each = picture.map { if case .dumbbells = $0.kind { true } else { false } } ?? false
+        return "Top set \(TrainingMath.number(model.units.load(fromKg: p.loadKg))) × \(p.reps)\(each ? " each" : "")"
+    }
 
     var body: some View {
         let units = model.units
         let value = TrainingMath.number(units.load(fromKg: lift.currentKg), places: 0)
-        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
-        layout {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(lift.name).font(.body.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(type.isAccessibilitySize ? 3 : 2)
-                Text(delta(lift, units: units, range: range)).font(.footnote)
-                    .foregroundStyle(isUp(lift) ? Palette.text : Palette.secondary)
+        VStack(alignment: .leading, spacing: 8) {
+            (type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(lift.name).font(.body.weight(.bold)).foregroundStyle(Palette.text).lineLimit(type.isAccessibilitySize ? 3 : 2)
+                    HStack(spacing: 6) {
+                        if best { TapeTag("Best", .best) }
+                        Text(delta(lift, units: units, range: range)).font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
+                    }
+                }
+                if !type.isAccessibilitySize { Spacer(minLength: 8) }
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(value).font(.stamped(number)).foregroundStyle(Palette.text)
+                    Text(units.load.rawValue).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if lift.points.count > 1 {
-                Sparkline(lift: lift).frame(width: 76, height: 28)
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(value).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Palette.text)
-                Text(units.load.rawValue).font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
+            if !type.isAccessibilitySize {
+                HStack(alignment: .center, spacing: 10) {
+                    if let picture { EquipmentThumb(picture: picture, kg: units.load == .kg).accessibilityHidden(true) }
+                    if let topSet { Text(topSet).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.secondary) }
+                    Spacer()
+                    if lift.points.count > 1 { Sparkline(lift: lift).frame(width: 96, height: 30) }
+                }
+                .frame(minHeight: 40)
+            } else if let topSet {
+                Text(topSet).font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        .frame(minHeight: 64)
+        .padding(.vertical, 12)
+        .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(lift.name), \(value) \(units.load == .kg ? "kilograms" : "pounds"), \(delta(lift, units: units, range: range))")
+        .accessibilityLabel("\(lift.name), \(value) \(units.load == .kg ? "kilograms" : "pounds")\(best ? ", a new best" : ""), \(delta(lift, units: units, range: range))\(topSet.map { ", " + $0 } ?? "")")
         .accessibilityAddTraits(.isButton)
     }
 }
@@ -237,8 +269,16 @@ func isUp(_ lift: ProgressStats.Lift) -> Bool { lift.changeKg > max(1, lift.curr
 func delta(_ lift: ProgressStats.Lift, units: Units, range: ProgressRange) -> String {
     guard lift.points.count > 1 else { return "1 workout" }
     let change = units.load(fromKg: lift.changeKg)
-    if abs(lift.changeKg) <= max(1, lift.currentKg * 0.025) { return "About the same \(range.since)" }
-    return "\(change > 0 ? "+" : "−")\(TrainingMath.number(abs(change), places: 0)) \(units.load.rawValue) \(range.since)"
+    // The data may start after the range does: say since when, not "in 12 months".
+    let cal = LocalCalendar(timeZone: .current)
+    let start = range.start(today: cal.day(.now), calendar: cal)
+    let since: String = {
+        guard let first = lift.points.first?.day, start.map({ first > cal.adding(days: 14, to: $0) }) ?? true,
+              let d = cal.date(first) else { return range.since }
+        return "since " + d.formatted(.dateTime.month(.abbreviated).day())
+    }()
+    if abs(lift.changeKg) <= max(1, lift.currentKg * 0.025) { return "About the same \(since)" }
+    return "\(change > 0 ? "+" : "−")\(TrainingMath.number(abs(change), places: 0)) \(units.load.rawValue) \(since)"
 }
 
 struct Sparkline: View {
@@ -247,11 +287,18 @@ struct Sparkline: View {
         Chart(Array(lift.points.enumerated()), id: \.offset) { k, p in
             LineMark(x: .value("n", k), y: .value("e1RM", lift.trend[k]), series: .value("Stretch", p.segment))
                 .foregroundStyle(isUp(lift) ? Palette.text : Palette.chartMark)
-                .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
         }
         .chartXAxis(.hidden).chartYAxis(.hidden).chartLegend(.hidden)
-        .chartYScale(domain: .automatic(includesZero: false))
+        .chartYScale(domain: domain)
         .accessibilityHidden(true)
+    }
+
+    /// At least ±7.5% around the values, so a flat trend draws flat, not as noise.
+    var domain: ClosedRange<Double> {
+        let lo = lift.trend.min() ?? 0, hi = lift.trend.max() ?? 1
+        let pad = max(0, (max(1, hi) * 0.15 - (hi - lo)) / 2)
+        return (lo - pad)...(hi + pad)
     }
 }
 
@@ -291,19 +338,13 @@ struct MuscleSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Eyebrow("Work sets per muscle · last 7 days").padding(.horizontal, 4)
+            Text("Work sets, last 7 days").font(.title3.bold()).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(rows) { MuscleRow(row: $0) }
-                HStack(spacing: 16) {
-                    HStack(spacing: 6) { Rectangle().fill(Palette.chartMark).frame(width: 1, height: 12); Text("10 and 20 sets") }
-                    HStack(spacing: 6) { Capsule().fill(Palette.text).frame(width: 3, height: 14); Text("your weekly average") }
-                }
-                .font(.caption).foregroundStyle(Palette.secondary)
-                .accessibilityHidden(true)
             }
-            .card(padding: 16)
-            Text("Every set except warm-ups. It counts fully for the muscles an exercise mainly works and half for the ones that help. 10–20 a week is a common target for growth.")
-                .font(.footnote).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
+            .padding(.top, 4)
+            Text("Shaded: 10–20 sets, a common target. Tick: your weekly average. Helper muscles count half.")
+                .font(.footnote).foregroundStyle(Palette.secondary)
         }
     }
 }
@@ -321,10 +362,11 @@ struct MuscleRow: View {
                 let w = geo.size.width
                 let x = { (v: Double) in min(max(v / MuscleSection.scale, 0), 1) * w }
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Palette.well).frame(height: 12)
+                    Capsule().fill(Palette.raised).frame(height: 12)
+                    // 10–20 sets: a common target for growth.
+                    Rectangle().fill(Palette.done.opacity(0.18)).frame(width: max(0, x(20) - x(10)), height: 12).offset(x: x(10))
                     Capsule().fill(row.thisWeek >= 10 ? Palette.done : Palette.chartMark).frame(width: max(row.thisWeek > 0 ? 6 : 0, x(row.thisWeek)), height: 12)
-                    Rectangle().fill(Palette.chartMark).frame(width: 1, height: 18).offset(x: x(10))
-                    Rectangle().fill(Palette.chartMark).frame(width: 1, height: 18).offset(x: x(20))
+
                     if row.average > 0 {
                         Capsule().fill(Palette.text).frame(width: 3, height: 22)
                             .overlay(Capsule().stroke(Palette.ground, lineWidth: 1))
@@ -389,7 +431,7 @@ struct LiftDetailView: View {
     func muscles(_ d: ProgressStats.LiftDetail) -> String {
         let m = (Catalog.shared.exercise(exerciseId)?.primary_muscles ?? []).prefix(2)
             .map { $0.replacingOccurrences(of: "_", with: " ").capitalized }
-        return (m + ["\(d.lift.workouts) \(d.lift.workouts == 1 ? "workout" : "workouts")"]).joined(separator: " · ")
+        return (m + ["\(d.lift.workouts) \(d.lift.workouts == 1 ? "workout" : "workouts")"]).joined(separator: ", ")
     }
     var unit: String { model.units.load.rawValue }
     func show(_ kg: Double) -> String { TrainingMath.number(model.units.load(fromKg: kg), places: 0) }
@@ -443,7 +485,7 @@ struct LiftDetailView: View {
                         .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                             VStack(spacing: 2) {
                                 Text("\(show(c.e1rmKg)) \(unit)").font(.subheadline.weight(.bold)).monospacedDigit()
-                                Text("\(shortDate(c.day)) · \(show(c.loadKg)) × \(c.reps)").font(.caption).foregroundStyle(Palette.secondary)
+                                Text("\(shortDate(c.day)), \(show(c.loadKg)) × \(c.reps)").font(.caption).foregroundStyle(Palette.secondary)
                             }
                             .padding(.horizontal, 10).padding(.vertical, 6)
                             .background(Palette.raised, in: RoundedRectangle(cornerRadius: 10))
@@ -481,7 +523,7 @@ struct LiftDetailView: View {
             if let b = d.bestE1rm { tile("Best est. 1RM", show(b.e1rmKg), shortDate(b.day)) }
             if let h = d.longestHold {
                 tile("Longest hold", Duration.seconds(h.seconds).formatted(.time(pattern: .minuteSecond)),
-                     (h.loadKg.map { $0 > 0 ? "at \(show($0)) \(unit) · " : "" } ?? "") + shortDate(h.day))
+                     (h.loadKg.map { $0 > 0 ? "at \(show($0)) \(unit), " : "" } ?? "") + shortDate(h.day))
             }
             tile("Workouts", "\(d.lift.workouts)", range.label.lowercased() == "all" ? "all time" : range.since.replacingOccurrences(of: "in ", with: "last "))
         }

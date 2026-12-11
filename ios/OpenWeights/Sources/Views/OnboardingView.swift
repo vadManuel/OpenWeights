@@ -3,6 +3,7 @@ import SwiftUI
 
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
+    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 30
     @State private var step = max(1, UserDefaults.standard.integer(forKey: "OpenWeightsOnboardingStep")) // simulator: a step
     @State private var metric = Locale.current.measurementSystem == .metric
     @State private var experience = "beginner"
@@ -37,7 +38,7 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                ForEach(1...4, id: \.self) { n in Capsule().fill(n <= step ? Palette.accent : Palette.well).frame(height: 4) }
+                ForEach(1...4, id: \.self) { n in Capsule().fill(n <= step ? Palette.accent : Palette.stroke).frame(height: 5) }
             }
             .padding(.horizontal, 20).padding(.top, 12)
             .accessibilityElement().accessibilityLabel("Step \(step) of 4")
@@ -61,7 +62,7 @@ struct OnboardingView: View {
                     Button("Back") { withAnimation { step -= 1 } }.buttonStyle(SecondaryButtonStyle(height: 56)).frame(width: 110)
                 }
                 if step == 2 {
-                    Button("Skip") { clearBody(); withAnimation { step += 1 } }.buttonStyle(SecondaryButtonStyle(height: 56)).frame(width: 110)
+                    Button("Leave blank") { clearBody(); withAnimation { step += 1 } }.buttonStyle(SecondaryButtonStyle(height: 56)).frame(width: 110)
                 }
                 Button(step == 4 ? "Get started" : "Continue") {
                     if step < 4 { withAnimation { step += 1 } } else { finish() }
@@ -86,7 +87,7 @@ struct OnboardingView: View {
 
     @ViewBuilder var aboutYou: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Train with a coach that lives in your chat.").font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
+            Text("Train with a coach that lives in your chat").font(.stamped(titleSize)).foregroundStyle(Palette.text)
             Text("Your history stays on this phone. Your assistant plans from a summary you control.")
                 .font(.body).foregroundStyle(Palette.secondary)
         }
@@ -110,8 +111,8 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 10) {
             Eyebrow("Units")
             Picker("Units", selection: $metric) {
-                Text("kg · km").tag(true)
-                Text("lb · mi").tag(false)
+                Text("kg and km").tag(true)
+                Text("lb and mi").tag(false)
             }
             .pickerStyle(.segmented).controlSize(.large)
         }
@@ -122,7 +123,7 @@ struct OnboardingView: View {
         let units: Units = metric ? .metric : .imperial
         VStack(alignment: .leading, spacing: 6) {
             Eyebrow("Optional")
-            Text("About your body").font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
+            Text("About your body").font(.stamped(titleSize)).foregroundStyle(Palette.text)
             Text("For calorie estimates. Without sex, birth year, height and weight, the app won't guess them.")
                 .font(.body).foregroundStyle(Palette.secondary)
         }
@@ -167,7 +168,7 @@ struct OnboardingView: View {
     func clearBody() { sex = nil; birthYear = nil; heightCm = nil; weight = nil; neck = nil; waist = nil; hips = nil; skinfolds = [:] }
 
     @ViewBuilder var yourWeek: some View {
-        Text("Your week").font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
+        Text("Your week").font(.stamped(titleSize)).foregroundStyle(Palette.text)
         VStack(spacing: 0) {
             Stepper(value: $sessions, in: 1...7) {
                 Text("\(sessions) workouts a week").monospacedDigit().foregroundStyle(Palette.text)
@@ -205,7 +206,7 @@ struct OnboardingView: View {
     }
 
     @ViewBuilder var connect: some View {
-        Text("You're set").font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
+        Text("You're set").font(.stamped(titleSize)).foregroundStyle(Palette.text)
         VStack(alignment: .leading, spacing: 18) {
             stepRow(1, "Copy your private connector link. It's on the Today screen once you start.")
             stepRow(2, "In Claude: Settings → Connectors → Add custom connector, and paste it.")

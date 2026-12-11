@@ -853,7 +853,7 @@ struct RestStepView: View {
     func isBest(_ w: WorkoutDraft) -> Bool {
         guard case let .set(i, j)? = w.lastLoggedStep, let it = w.items[safe: i], let s = it.sets[safe: j],
               it.measure(of: s) == .loadReps, let load = s.load, let reps = s.reps, reps > 0,
-              let mine = TrainingMath.e1rm(load: load, reps: reps, rpe: nil) else { return false }
+              let mine = TrainingMath.e1rm(load: load, reps: reps, rpe: s.rpe) else { return false }
         let earlier = it.sets.enumerated().filter { $0.offset != j && $0.element.done }.compactMap { _, x -> Double? in
             guard let l = x.load, let r = x.reps, r > 0 else { return nil }
             return TrainingMath.e1rm(load: l, reps: r, rpe: nil)
