@@ -44,9 +44,10 @@ extension AppModel {
         if steps > 0, var w = activeWorkout, w.guide == nil {
             _ = w.startGuide(now: .now)
             for _ in 0..<steps {
-                if w.guide?.phase == .rest || w.guide?.phase == .ready { _ = w.skipClock(now: .now) } else { _ = w.completeStep(now: .now) }
+                if [.rest, .ready, .interval].contains(w.guide?.phase) { _ = w.skipClock(now: .now) } else { _ = w.completeStep(now: .now) }
             }
             activeWorkout = w
+            GuideActivity.update(w, units: units) // the Live Activity, for Dynamic Island checks
         }
         if defaults.bool(forKey: "OpenWeightsList"), activeWorkout != nil { showingList = true }
         if defaults.bool(forKey: "OpenWeightsMinimize"), activeWorkout != nil { workoutOpen = false }

@@ -229,6 +229,21 @@ extension GuidedTests {
         #expect(w.guide?.phase == .cardio)
     }
 
+    /// A plain cardio block counts up for the Dynamic Island, without paused time (#2).
+    @Test func cardioElapsedCountsUpWithoutPauses() {
+        var c = WorkoutDraft.CardioItem(modality: "run")
+        c.segments = [Segment(kind: "steady", distance: 5)]
+        var w = WorkoutDraft(planId: nil, name: "Run", gymId: nil, startedAt: t0, intent: nil, items: [], cardio: [c])
+        _ = w.startGuide(now: at(0))
+        #expect(w.cardioElapsed(at: at(90)) == 90)
+        w.pauseGuide(now: at(100))
+        #expect(w.cardioElapsed(at: at(400)) == 100) // frozen while paused
+        w.resumeGuide(now: at(400))
+        #expect(w.cardioElapsed(at: at(460)) == 160)
+        _ = w.completeStep(now: at(500))
+        #expect(w.cardioElapsed(at: at(500)) == nil)
+    }
+
     @Test func pausedTimeIsLeftOutOfTheDuration() throws {
         let db = try AppDatabase.inMemory()
         var w = draft([item("squat", group: 0, sets: 1)])

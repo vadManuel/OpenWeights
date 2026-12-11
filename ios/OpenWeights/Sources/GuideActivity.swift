@@ -7,7 +7,17 @@ import OpenWeightsKit
 enum GuideActivity {
     static func update(_ w: WorkoutDraft, units: Units) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled, w.guide != nil else { return }
-        let content = ActivityContent(state: state(w), staleDate: nil)
+        var s = state(w)
+        // The clock may run out with the app asleep (sound off, nothing to keep it awake). Work
+        // out now what comes after it; the system shows that once the activity goes stale.
+        var staleDate: Date?
+        if let end = w.guide?.endsAt, w.guide?.isPaused == false {
+            var after = w
+            _ = after.tick(now: end)
+            s.then = state(after).face
+            staleDate = end
+        }
+        let content = ActivityContent(state: s, staleDate: staleDate)
         if Activity<GuideActivityAttributes>.activities.isEmpty {
             _ = try? Activity.request(attributes: GuideActivityAttributes(workoutName: w.name, startedAt: w.startedAt),
                                       content: content, pushType: nil)
@@ -60,11 +70,16 @@ enum GuideActivity {
             s.phase = .cardio
             s.title = CardioSection.label(w.cardio[k].modality)
             s.detail = w.cardio[k].plan ?? "Cardio"
+            // No countdown: time done counts up, frozen while paused.
+            if g?.isPaused == true { s.pausedLeft = w.cardioElapsed(at: .now) } else { s.elapsedFrom = g?.since }
         default:
             s.phase = .done
             s.title = "Workout done"
             s.detail = "Open OpenWeights to save it"
             s.progress = "All done"
+        }
+        if s.hero == nil, s.clockEnd == nil, s.elapsedFrom == nil, s.pausedLeft == nil {
+            s.hero = s.phase == .done ? "Done" : nil // the compact island is never empty
         }
         if g?.isPaused == true {
             s.phase = .paused

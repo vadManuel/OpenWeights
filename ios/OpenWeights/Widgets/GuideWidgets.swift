@@ -18,11 +18,11 @@ typealias GuideState = GuideActivityAttributes.ContentState
 struct GuideLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: GuideActivityAttributes.self) { ctx in
-            LockScreenCard(state: ctx.state, startedAt: ctx.attributes.startedAt)
+            LockScreenCard(state: ctx.state.showing(stale: ctx.isStale), startedAt: ctx.attributes.startedAt)
                 .activityBackgroundTint(card)
                 .activitySystemActionForegroundColor(volt)
         } dynamicIsland: { ctx in
-            let s = ctx.state
+            let s = ctx.state.showing(stale: ctx.isStale)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     Label(s.phase == .rest ? "Rest" : s.progress, systemImage: symbol(s.phase))
@@ -45,10 +45,11 @@ struct GuideLiveActivity: Widget {
             } compactLeading: {
                 Image(systemName: symbol(s.phase)).foregroundStyle(phaseColor(s.phase))
             } compactTrailing: {
-                if s.clockEnd != nil || s.pausedLeft != nil {
+                if s.clockEnd != nil || s.pausedLeft != nil || s.elapsedFrom != nil {
                     ClockText(state: s).font(.caption.weight(.bold)).foregroundStyle(phaseColor(s.phase)).frame(maxWidth: 52)
                 } else {
-                    Text(s.hero ?? "").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(volt)
+                    Text(s.hero ?? (s.phase == .paused ? "Paused" : "Go")).font(.caption.weight(.bold)).monospacedDigit()
+                        .foregroundStyle(phaseColor(s.phase)).lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: 64)
                 }
             } minimal: {
                 Image(systemName: symbol(s.phase)).foregroundStyle(phaseColor(s.phase))
@@ -80,6 +81,8 @@ struct ClockText: View {
             Text(Duration.seconds(Int(left.rounded())).formatted(.time(pattern: .minuteSecond))).monospacedDigit()
         } else if let start = state.clockStart, let end = state.clockEnd, end > start {
             Text(timerInterval: start...end, countsDown: true).monospacedDigit().multilineTextAlignment(.trailing)
+        } else if let from = state.elapsedFrom {
+            Text(timerInterval: from...Date.distantFuture, countsDown: false).monospacedDigit().multilineTextAlignment(.trailing)
         } else {
             Text(" ")
         }

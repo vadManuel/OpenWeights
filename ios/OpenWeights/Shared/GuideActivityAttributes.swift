@@ -17,10 +17,39 @@ struct GuideActivityAttributes: ActivityAttributes {
         /// The clock: from…to, so the system counts it down with the app asleep.
         var clockStart: Date?
         var clockEnd: Date?
-        /// While paused, what was left on the clock.
+        /// While paused, what the clock shows: time left, or time done on a cardio block.
         var pausedLeft: Double?
         /// "Exercise 2 of 6".
         var progress: String
+        /// A cardio block with no countdown: the clock counts up from here (#2).
+        var elapsedFrom: Date?
+        /// What to show once the clock runs out, in case the app is asleep then: the
+        /// activity goes stale at `clockEnd` and the widget switches to this (#3).
+        var then: Face?
+
+        /// The parts of the card that change when a clock runs out.
+        struct Face: Codable, Hashable {
+            var phase: Phase
+            var title: String
+            var detail: String
+            var hero: String?
+            var clockStart: Date?
+            var clockEnd: Date?
+            var elapsedFrom: Date?
+            var progress: String
+        }
+
+        var face: Face {
+            Face(phase: phase, title: title, detail: detail, hero: hero, clockStart: clockStart, clockEnd: clockEnd,
+                 elapsedFrom: elapsedFrom, progress: progress)
+        }
+
+        /// The state to draw: once stale, what comes after the clock.
+        func showing(stale: Bool) -> ContentState {
+            guard stale, let f = then else { return self }
+            return ContentState(phase: f.phase, title: f.title, detail: f.detail, hero: f.hero, clockStart: f.clockStart,
+                                clockEnd: f.clockEnd, pausedLeft: nil, progress: f.progress, elapsedFrom: f.elapsedFrom, then: nil)
+        }
     }
 
     var workoutName: String

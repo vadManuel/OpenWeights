@@ -257,6 +257,12 @@ extension WorkoutDraft {
         return toCardioLog(at: now)
     }
 
+    /// How long the cardio block on screen has run, without pauses. Nil on other steps.
+    public func cardioElapsed(at now: Date) -> Double? {
+        guard let g = guide, g.phase == .cardio else { return nil }
+        return max(0, (g.pausedAt ?? now).timeIntervalSince(g.since))
+    }
+
     /// Seconds paused so far, counting a pause still running at `now`.
     public func pausedSeconds(at now: Date) -> Double? {
         guard let g = guide else { return nil }
@@ -285,6 +291,8 @@ extension WorkoutDraft {
         guide?.pausedSeconds += now.timeIntervalSince(at)
         guide?.endsAt = g.pausedLeft.map { now.addingTimeInterval(max(1, $0)) }
         if let held = g.heldFrom { guide?.heldFrom = held.addingTimeInterval(now.timeIntervalSince(at)) }
+        // A cardio block's clock counts up from `since`: the pause doesn't count.
+        if g.phase == .cardio { guide?.since = g.since.addingTimeInterval(now.timeIntervalSince(at)) }
         guide?.pausedAt = nil
         guide?.pausedLeft = nil
         guide?.cued = nil

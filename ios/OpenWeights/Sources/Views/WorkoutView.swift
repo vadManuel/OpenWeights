@@ -343,12 +343,12 @@ struct SetRow: View {
                 }
                 if measure.isTimed {
                     NumberWell(unit: "sec", value: Binding(get: { set.timeS.map(Double.init) }, set: { set.timeS = $0.map { Int($0) } }),
-                               done: set.done, height: height)
+                               done: set.done, height: height, decimals: false)
                 } else if measure == .loadDistance {
                     NumberWell(unit: "m", value: $set.distanceM, done: set.done, height: height)
                 } else {
                     NumberWell(unit: "reps", value: Binding(get: { set.reps.map(Double.init) }, set: { set.reps = $0.map { Int($0) } }),
-                               done: set.done, height: height)
+                               done: set.done, height: height, decimals: false)
                 }
                 RPEMenu(rpe: $set.rpe, height: height)
                 DoneButton(done: set.done, height: height) {
@@ -391,16 +391,33 @@ struct SetRow: View {
 }
 
 /// A big number field with its unit inside.
+/// A number field. It edits its own text while focused, so "1." survives on the way to "1.23",
+/// and the value follows the text on every keystroke (#1).
 struct NumberWell: View {
     let unit: String
     @Binding var value: Double?
     var done = false
     var height: CGFloat = 52
+    var decimals = true
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var entry: NumberEntry { NumberEntry(decimals: decimals) }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
-            TextField("–", value: $value, format: .number)
-                .keyboardType(.decimalPad)
+            TextField("–", text: $text)
+                .focused($focused)
+                .keyboardType(decimals ? .decimalPad : .numberPad)
+                .onAppear { text = entry.format(value) }
+                .onChange(of: text) { _, typed in
+                    let clean = entry.sanitize(typed)
+                    if clean != typed { text = clean; return }
+                    if focused, entry.parse(clean) != value { value = entry.parse(clean) }
+                }
+                // Changes from elsewhere (a swap, a suggested load) show when not typing.
+                .onChange(of: value) { _, new in if !focused { text = entry.format(new) } }
+                .onChange(of: focused) { _, isFocused in if !isFocused { text = entry.format(value) } }
                 .multilineTextAlignment(.trailing)
                 .font(.title3.weight(.bold)).monospacedDigit()
                 .foregroundStyle(Palette.text)
