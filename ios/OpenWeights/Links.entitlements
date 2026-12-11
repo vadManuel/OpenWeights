@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Universal Links without iCloud: until the iCloud container iCloud.app.openweights.ios exists. See project.yml. -->
+<!-- Universal Links and the widgets' App Group, without iCloud: until the iCloud container iCloud.app.openweights.ios exists. See project.yml. -->
 <plist version="1.0">
 <dict>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:$(OPENWEIGHTS_LINK_DOMAIN)</string>
+	</array>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.app.openweights.ios</string>
 	</array>
 </dict>
 </plist>
