@@ -11,6 +11,12 @@ OpenWeights is licensed per directory. Copyright 2026 the OpenWeights contributo
   catalog/   Public domain: the upstream exercise data under the Unlicense, and
              this project's additions under CC0 1.0         (catalog/LICENSE)
 
-  Everything else (docs/, READMEs, repository files): Mozilla Public License 2.0.
+  .claude/skills/frontend-design, swiftui-pro, swiftui-expert-skill:
+             third-party Claude Code skills under their own licences
+             (Apache-2.0, MIT, MIT; see .claude/skills/VENDORED.md). Not part
+             of the app or the server.
+
+  Everything else (docs/, READMEs, repository files, our own skills in
+  .claude/skills): Mozilla Public License 2.0.
 
 SPDX: AGPL-3.0-only AND MPL-2.0 AND CC0-1.0 AND Unlicense
