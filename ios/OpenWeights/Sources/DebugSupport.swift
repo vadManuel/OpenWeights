@@ -319,6 +319,13 @@ struct WidgetGallery: View {
         _ = today
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                Text("Program widget: live, then the sample").font(.caption.bold()).foregroundStyle(.secondary)
+                HStack(spacing: 14) {
+                    ptile(ProgramWidgetView(summary: live, date: now, size: .systemSmall), 170)
+                    ptile(ProgramWidgetView(summary: .sample, date: now, size: .systemSmall), 170)
+                }
+                ptile(ProgramWidgetView(summary: live, date: now, size: .systemMedium), 364)
+                ptile(ProgramWidgetView(summary: .sample, date: now, size: .systemMedium), 364)
                 Text(live == nil ? "No summary in the App Group" : "Live summary").font(.caption.bold()).foregroundStyle(.secondary)
                 HStack(spacing: 14) { tile(SmallHome(s: HomeState(live, now: now)), 170) ; tile(SmallHome(s: HomeState(running, now: now)), 170) }
                 tile(MediumHome(s: HomeState(live, now: now)), 364)
@@ -331,7 +338,12 @@ struct WidgetGallery: View {
             }
             .padding(20).padding(.top, 40)
         }
-        .background(Color.black)
+        .background(LinearGradient(colors: [Color(white: 0.55), Color(white: 0.3)], startPoint: .top, endPoint: .bottom))
+    }
+
+    func ptile<V: View>(_ v: V, _ w: CGFloat) -> some View {
+        v.padding(16).frame(width: w, height: 170).background(WColor.ground, in: RoundedRectangle(cornerRadius: 22))
+            .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
     }
 
     func tile<V: View>(_ v: V, _ w: CGFloat) -> some View {

@@ -19,7 +19,41 @@ extension AppModel {
         let streak = (try? ProgressStats(db: db).consistency(.all, today: today).streak) ?? 0
         return WidgetSummary(next: next, inProgress: activeWorkout?.name,
                              inProgressSince: activeWorkout?.startedAt, lastWorkoutDay: history.first?.localDate,
-                             weekStart: calendar.weekStart(today), week: week, target: target, streak: streak, asOf: .now)
+                             weekStart: calendar.weekStart(today), week: week, target: target, streak: streak, asOf: .now,
+                             grid: widgetGrid(next: upNext?.session.name))
+    }
+
+    /// The Program widget's grid: the program's calendar weeks (or the last 8 weeks without
+    /// one), one letter a day: d done (a workout was logged), m missed, p planned, r rest.
+    func widgetGrid(next: String?) -> WidgetSummary.Grid? {
+        let thisMonday = calendar.weekStart(today)
+        let first: String, last: String
+        if let s = schedule, let a = s.entries.first?.date, let b = s.lastDate {
+            first = calendar.weekStart(a); last = calendar.adding(days: 6, to: calendar.weekStart(b))
+        } else {
+            first = calendar.adding(days: -49, to: thisMonday); last = calendar.adding(days: 6, to: thisMonday)
+        }
+        let logged = Set((try? db.writer.read { db in
+            try String.fetchAll(db, sql: "SELECT DISTINCT local_date FROM session WHERE local_date >= ? AND local_date <= ?", arguments: [first, last])
+        }) ?? [])
+        let open = Dictionary(grouping: (schedule?.entries ?? []).filter { !programDone.contains($0.id) }, by: \.date)
+        var days = "", day = first
+        while day <= last {
+            days += logged.contains(day) ? "d" : open[day] != nil ? (day < today ? "m" : "p") : "r"
+            day = calendar.adding(days: 1, to: day)
+        }
+        guard let s = schedule, let program = activeProgram?.programPlan else {
+            return .init(program: nil, subtitle: "days trained in 8 weeks", week: nil, weeks: nil, firstMonday: first,
+                         days: days, done: logged.count, total: 0, missed: 0, next: next)
+        }
+        let start = s.entries.first?.date ?? today
+        let week = today >= start ? (s.week(containing: today) ?? 1) : nil
+        let phase = s.entries.first { $0.week == (week ?? 1) }?.phase ?? ""
+        let subtitle = week.map { ["Week \($0) of \(s.weeks)", phase.isEmpty ? nil : phase.lowercased()].compactMap { $0 }.joined(separator: ", ") }
+            ?? "Starts \(relativeDay(start) == "Tomorrow" ? "tomorrow" : relativeDay(start))"
+        let missed = s.entries.filter { !programDone.contains($0.id) && $0.date < today }.count
+        return .init(program: program.name, subtitle: subtitle, week: week, weeks: s.weeks, firstMonday: first, days: days,
+                     done: s.entries.filter { programDone.contains($0.id) }.count, total: s.entries.count, missed: missed, next: next)
     }
 
     /// Saves the summary for the widgets and asks them to redraw, when it changed.

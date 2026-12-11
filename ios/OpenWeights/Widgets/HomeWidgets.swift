@@ -17,6 +17,20 @@ struct HomeWidget: Widget {
 }
 
 
+/// The program as a grid of days (#14): the block at a glance on the Home Screen.
+struct ProgramWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "OpenWeightsProgram", provider: HomeProvider()) { entry in
+            ProgramWidgetView(summary: entry.summary, date: entry.date)
+                .containerBackground(for: .widget) { WColor.ground }
+                .widgetURL(URL(string: "openweights://plan"))
+        }
+        .configurationDisplayName("Program")
+        .description("Your program as a grid of days: done, missed, today and what's left.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
 struct HomeEntry: TimelineEntry {
     var date: Date
     var summary: WidgetSummary?

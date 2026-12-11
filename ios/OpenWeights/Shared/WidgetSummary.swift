@@ -35,6 +35,28 @@ struct WidgetSummary: Codable, Equatable {
     /// Weeks in a row with a workout, as of `asOf`.
     var streak: Int
     var asOf: Date
+    /// The program as a grid of days (or the last 8 weeks without one): the Program widget.
+    var grid: Grid? = nil
+
+    struct Grid: Codable, Equatable {
+        /// The program's name, or nil for "Last 8 weeks".
+        var program: String?
+        /// "Week 3 of 8, accumulation" or "Starts Friday".
+        var subtitle: String
+        /// The program week now and how many, for the small widget's bar.
+        var week: Int?
+        var weeks: Int?
+        /// Monday of the first column.
+        var firstMonday: String
+        /// One letter per day from `firstMonday`, column by column: d done, m missed,
+        /// p planned, r rest.
+        var days: String
+        var done: Int
+        var total: Int
+        var missed: Int
+        /// The next session's name.
+        var next: String?
+    }
 
     static func load() -> WidgetSummary? {
         guard let data = UserDefaults(suiteName: appGroup)?.data(forKey: key) else { return nil }
