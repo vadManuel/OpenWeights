@@ -95,7 +95,8 @@ struct SetupTests {
         #expect(abs(help + 50) < 0.01)
     }
 
-    @Test func oneSideAtATimeLogsTheSetAfterBothSides() throws {
+    @Test func oneSideAtATimeIsStillOneTap() throws {
+        // The owner: a set done one side at a time logs with one Set done (no per-side steps).
         let db = try db()
         let w = Workouts(db: db, timeZone: TimeZone(identifier: "UTC")!)
         let plan = try session("""
@@ -103,19 +104,11 @@ struct SetupTests {
               {"exercise_id":"bulgarian_split_squat","name":"Bulgarian Split Squat","sets":[{"count":2,"reps":8,"intensity":{"load":35}}]}]}]}
             """)
         var draft = try w.draft(plan: nil, session: plan, gym: nil)
-        #expect(draft.items[0].twoSides(draft.items[0].sets[0]))
+        #expect(draft.items[0].perSide == true)
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         _ = draft.startGuide(now: now)
-        // Right side: nothing logged yet, still on the set.
         _ = draft.completeStep(now: now)
-        #expect(draft.guide?.firstSideDone == true && draft.items[0].sets[0].done == false && draft.guide?.phase == .set)
-        // Previous goes back to the first side, not the step before.
-        _ = draft.previousStep(now: now)
-        #expect(draft.guide?.firstSideDone == nil && draft.guide?.phase == .set)
-        // Both sides: logged once, and the next set starts on the right again.
-        _ = draft.completeStep(now: now)
-        _ = draft.completeStep(now: now)
-        #expect(draft.items[0].sets[0].done && draft.guide?.firstSideDone == nil)
+        #expect(draft.items[0].sets[0].done)
     }
 
     @Test func savingASledMovesThatMachinesLoggedLoads() throws {

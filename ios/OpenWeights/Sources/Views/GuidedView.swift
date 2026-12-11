@@ -158,8 +158,6 @@ struct SetStepView: View {
             let unit = model.units.load.rawValue
             let picture = LoadPicture(implement: it.implement, load: it.assisted == true ? s.load.map(abs) : s.load, unit: unit,
                                       barKind: it.barKind, bodyweight: it.measure == .bodyweight && it.assisted != true, oneDumbbell: it.oneDumbbell)
-            let sides = it.twoSides(s)
-            let firstSideDone = w.guide?.firstSideDone == true
             StepLayout(spacing: 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     TapeTag(w.setLabel(item: item, set: set))
@@ -169,13 +167,6 @@ struct SetStepView: View {
                 .accessibilityElement(children: .combine)
                 if run.count > 1 { SupersetChain(run: run, current: item, round: set) }
                 SetHero(item: it, set: s, unit: unit, hero: w.hero(item: item, set: set))
-                if sides {
-                    HStack(spacing: 10) {
-                        Text("Now: \(firstSideDone ? "left" : "right") \(it.sideWord)").font(.title2.weight(.heavy)).foregroundStyle(Palette.text)
-                        if firstSideDone { DoneChip(text: "Right") }
-                    }
-                    .accessibilityElement(children: .combine)
-                }
                 if adjusting {
                     Steppers(item: item, set: set).transition(.opacity)
                 } else {
@@ -216,7 +207,7 @@ struct SetStepView: View {
                         w.guide?.lastLogged != w.guide?.current
                             ? "Rested \(Duration.seconds(max(0, ctx.date.timeIntervalSince(since))).formatted(.time(pattern: .minuteSecond)))." : nil
                     }
-                    let line = [rested, sides && !firstSideDone ? "The set logs after both sides." : w.restAfterLine(item: item, set: set).map { $0 + "." }]
+                    let line = [rested, w.restAfterLine(item: item, set: set).map { $0 + "." }]
                         .compactMap { $0 }.joined(separator: " ")
                     if !line.isEmpty {
                         Text(line).font(.subheadline).monospacedDigit().foregroundStyle(Palette.secondary).frame(maxWidth: .infinity)
@@ -224,11 +215,9 @@ struct SetStepView: View {
                 }
                 Button {
                     guard !model.guideGuarded else { return }
-                    // One side at a time: the first tap stays on the set (GuideState.firstSideDone).
                     model.guide { w, now in w.completeStep(now: now) }
                 } label: {
-                    Text(sides ? "\(firstSideDone ? "Left" : "Right") \(it.sideWord) done"
-                         : adjusting ? "Save and set done" : "Set done").font(.title3.weight(.bold))
+                    Text(adjusting ? "Save and set done" : "Set done").font(.title3.weight(.bold))
                 }
                 .buttonStyle(PrimaryButtonStyle(height: 72))
                 .opacity(model.guideGuarded ? 0.55 : 1)
@@ -277,17 +266,6 @@ struct StepLayout<Content: View, Bottom: View>: View {
                 bottom
             }
         }
-    }
-}
-
-/// A green tick chip: "Right ✓".
-struct DoneChip: View {
-    let text: String
-    var body: some View {
-        Text("\(text) ✓").font(.footnote.weight(.bold))
-            .padding(.horizontal, 10).frame(height: 28)
-            .foregroundStyle(Palette.onDone).background(Palette.done, in: Capsule())
-            .accessibilityLabel("\(text) done")
     }
 }
 

@@ -82,12 +82,6 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         /// Bodyweight with assistance: loads are the help, stored negative (−40 = 40 lb of help).
         public var assisted: Bool? = nil
 
-        /// Done one side at a time, right then left, logged as one set: rep sets of a
-        /// one-side exercise. Alternating lifts (both sides in turn, rep by rep) aren't.
-        public func twoSides(_ set: PlannedSet) -> Bool {
-            perSide == true && !measure(of: set).isTimed && !exerciseId.contains("alternat")
-        }
-
         /// How one set is measured: a hold set of a rep exercise is measured in seconds.
         public func measure(of set: PlannedSet) -> Measure { set.hold == true ? measure.asHold : measure }
 

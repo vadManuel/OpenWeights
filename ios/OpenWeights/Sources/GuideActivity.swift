@@ -43,9 +43,6 @@ enum GuideActivity {
             s.title = w.items[i].name
             s.detail = w.setLabel(item: i, set: j)
             s.hero = w.hero(item: i, set: j).main
-            if w.items[i].twoSides(w.items[i].sets[j]) {
-                s.doneLabel = "\(g?.firstSideDone == true ? "Left" : "Right") \(w.items[i].sideWord) done"
-            }
         case (.rest?, _):
             s.phase = .rest
             s.title = "Rest"

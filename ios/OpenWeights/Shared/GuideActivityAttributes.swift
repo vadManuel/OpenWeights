@@ -25,8 +25,6 @@ struct GuideActivityAttributes: ActivityAttributes {
         var elapsedFrom: Date?
         /// A cardio block with a single timed segment: no Next interval (#7).
         var singleInterval: Bool?
-        /// The set button's words when a set is done one side at a time ("Left leg done").
-        var doneLabel: String?
         /// What to show once the clock runs out, in case the app is asleep then: the
         /// activity goes stale at `clockEnd` and the widget switches to this (#3).
         var then: Face?

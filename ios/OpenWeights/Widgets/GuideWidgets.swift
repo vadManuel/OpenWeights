@@ -149,7 +149,7 @@ struct ActionButtons: View {
     var body: some View {
         HStack(spacing: 8) {
             switch state.phase {
-            case .set: button(state.doneLabel ?? "Set done", .setDone, primary: true)
+            case .set: button("Set done", .setDone, primary: true)
             case .rest:
                 button("+15 s", .plus15)
                 button("Pause", .pause)
