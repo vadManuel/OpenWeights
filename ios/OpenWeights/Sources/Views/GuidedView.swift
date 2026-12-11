@@ -18,11 +18,11 @@ struct GuidedView: View {
                 stepScroller {
                     switch (g.phase, w.guideStep) {
                     case let (.set, .set(i, j)?): SetStepView(item: i, set: j)
-                    case (.rest, _): ScrollAtLargeText { RestStepView() }
+                    case (.rest, _): RestStepView()
                     case let (.ready, .set(i, j)?), let (.hold, .set(i, j)?): ClockStepView(item: i, set: j)
                     case let (.ready, .cardio(k)?), let (.interval, .cardio(k)?): IntervalStepView(index: k)
                     case let (.cardio, .cardio(k)?): CardioStepView(index: k)
-                    default: ScrollAtLargeText { GuideDoneView(finish: finish) }
+                    default: GuideDoneView(finish: finish)
                     }
                 }
                 .disabled(g.isPaused)
@@ -57,7 +57,7 @@ struct GuidedView: View {
     @Environment(\.dynamicTypeSize) private var type
 
     /// The step fills the screen. At the largest text sizes each step scrolls its content
-    /// and keeps its buttons pinned (StepLayout); rest and the finish screen scroll whole.
+    /// and keeps its buttons pinned (StepLayout).
     func stepScroller<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         content().padding(.horizontal, 20).frame(maxHeight: .infinity, alignment: .top)
     }
@@ -277,15 +277,6 @@ struct StepLayout<Content: View, Bottom: View>: View {
                 bottom
             }
         }
-    }
-}
-
-/// Scrolls only at the largest text sizes, where the step can't fit.
-struct ScrollAtLargeText<Content: View>: View {
-    @ViewBuilder let content: Content
-    @Environment(\.dynamicTypeSize) private var type
-    var body: some View {
-        if type.isAccessibilitySize { ScrollView { content } } else { content }
     }
 }
 
@@ -756,8 +747,14 @@ struct RestStepView: View {
     /// The set just logged beats every earlier one of the exercise (estimated 1RM).
     @State private var best = false
 
+    @Environment(\.dynamicTypeSize) private var type
+
     var body: some View {
-        if let w = model.activeWorkout, let g = w.guide {
+        if let w = model.activeWorkout, let g = w.guide, type.isAccessibilitySize {
+            // Largest text: no glass over the next set; the rest scrolls, its buttons stay pinned.
+            StepLayout(spacing: 14) { panelContent(w, g) } bottom: { restButtons(w) }
+                .task(id: w.guide?.lastLogged.map { "\($0)" } ?? "") { best = isBest(w) }
+        } else if let w = model.activeWorkout, let g = w.guide {
             ZStack(alignment: .bottom) {
                 // Behind the glass: the set that comes next, as it will look.
                 if case let .set(i, j)? = w.guideStep, let it = w.items[safe: i], let s = it.sets[safe: j] {
@@ -779,6 +776,62 @@ struct RestStepView: View {
 
     func panel(_ w: WorkoutDraft, _ g: GuideState) -> some View {
         VStack(alignment: .leading, spacing: 14) {
+            panelContent(w, g)
+            restButtons(w)
+        }
+        .padding(20)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
+        .padding(.bottom, 4)
+    }
+
+    @ViewBuilder func restButtons(_ w: WorkoutDraft) -> some View {
+        if type.isAccessibilitySize {
+            // Big text: Start on its own row, the clock buttons under it.
+            VStack(spacing: 8) {
+                Button(startLabel(w)) {
+                    guard !model.guideGuarded else { return }
+                    model.guide { w, now in w.skipClock(now: now) }
+                }
+                .buttonStyle(PrimaryButtonStyle(height: 60))
+                HStack(spacing: 8) { minus; plus }
+            }
+            .lineLimit(1).minimumScaleFactor(0.6)
+        } else {
+            restRow(w)
+        }
+    }
+
+    var minus: some View {
+        Button("−15 s") { model.guide { w, now in w.extendClock(by: -15, now: now); return [] } }
+            .buttonStyle(InkOutlineButtonStyle()).frame(maxWidth: .infinity)
+            .accessibilityLabel("15 seconds less")
+    }
+
+    var plus: some View {
+        Button("+15 s") { model.guide { w, now in w.extendClock(by: 15, now: now); return [] } }
+            .buttonStyle(InkOutlineButtonStyle()).frame(maxWidth: .infinity)
+            .accessibilityLabel("15 seconds more")
+    }
+
+    func restRow(_ w: WorkoutDraft) -> some View {
+        HStack(spacing: 8) {
+            Button("−15 s") { model.guide { w, now in w.extendClock(by: -15, now: now); return [] } }
+                .buttonStyle(InkOutlineButtonStyle())
+                .accessibilityLabel("15 seconds less")
+            Button("+15 s") { model.guide { w, now in w.extendClock(by: 15, now: now); return [] } }
+                .buttonStyle(InkOutlineButtonStyle())
+                .accessibilityLabel("15 seconds more")
+            Button(startLabel(w)) {
+                guard !model.guideGuarded else { return }
+                model.guide { w, now in w.skipClock(now: now) }
+            }
+            .buttonStyle(PrimaryButtonStyle(height: 60))
+            .layoutPriority(1)
+        }
+        .lineLimit(1).minimumScaleFactor(0.6)
+    }
+
+    @ViewBuilder func panelContent(_ w: WorkoutDraft, _ g: GuideState) -> some View {
             RestClock(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft)
             if case let .set(i, j)? = w.lastLoggedStep {
                 HStack(spacing: 10) {
@@ -825,24 +878,6 @@ struct RestStepView: View {
                 }
             }
             .accessibilityElement(children: .combine)
-            HStack(spacing: 8) {
-                Button("−15 s") { model.guide { w, now in w.extendClock(by: -15, now: now); return [] } }
-                    .buttonStyle(InkOutlineButtonStyle())
-                    .accessibilityLabel("15 seconds less")
-                Button("+15 s") { model.guide { w, now in w.extendClock(by: 15, now: now); return [] } }
-                    .buttonStyle(InkOutlineButtonStyle())
-                    .accessibilityLabel("15 seconds more")
-                Button(startLabel(w)) {
-                    guard !model.guideGuarded else { return }
-                    model.guide { w, now in w.skipClock(now: now) }
-                }
-                .buttonStyle(PrimaryButtonStyle(height: 60))
-                .layoutPriority(1)
-            }
-        }
-        .padding(20)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
-        .padding(.bottom, 4)
     }
 
     func startLabel(_ w: WorkoutDraft) -> String {
@@ -1194,26 +1229,33 @@ struct CardioStepView: View {
 struct GuideDoneView: View {
     @Environment(AppModel.self) private var model
     let finish: () -> Void
+    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 34
 
     var body: some View {
         if let w = model.activeWorkout {
             let skipped = w.items.reduce(0) { $0 + $1.sets.filter { $0.skipped == true }.count }
-            VStack(spacing: 16) {
-                Image(systemName: "checkmark").font(.system(size: 44, weight: .heavy)).foregroundStyle(Palette.onAccent)
-                    .frame(width: 96, height: 96).background(Palette.accent, in: Circle())
-                    .padding(.top, 28)
-                Text("Workout done").font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
-                Text([w.name, model.gyms.first { $0.id == w.gymId }?.name].compactMap { $0 }.joined(separator: " · "))
-                    .font(.subheadline).foregroundStyle(Palette.secondary)
-                HStack(spacing: 8) {
-                    StatTile(value: "\(max(1, Int(Date.now.timeIntervalSince(w.startedAt) / 60)))", label: "Minutes")
-                    StatTile(value: "\(w.doneSetCount)/\(w.plannedSetCount)", label: skipped > 0 ? "Sets · \(skipped) skipped" : "Sets")
-                    StatTile(value: "\(w.items.filter { $0.sets.contains(where: \.done) }.count)", label: "Exercises")
+            StepLayout(spacing: 14) {
+                Image(systemName: "checkmark").font(.system(size: 34, weight: .heavy)).foregroundStyle(Palette.onDone)
+                    .frame(width: 72, height: 72).background(Palette.done, in: Circle())
+                    .padding(.top, 20)
+                    .accessibilityHidden(true)
+                Text("Workout done").font(.stamped(titleSize)).foregroundStyle(Palette.text)
+                    .lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+                Text([ExerciseName.plain(w.name), model.gyms.first { $0.id == w.gymId }?.name].compactMap { $0 }.joined(separator: ", "))
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
+                StatsRow {
+                    HistoryStat(value: "\(max(1, Int(Date.now.timeIntervalSince(w.startedAt) / 60)))", label: "min")
+                    HistoryStat(value: "\(w.doneSetCount) of \(w.plannedSetCount)", label: "sets")
+                    HistoryStat(value: "\(w.items.filter { $0.sets.contains(where: \.done) }.count)", label: "exercises")
                 }
-                Spacer()
+                .padding(.top, 6)
+                if skipped > 0 {
+                    Text("\(skipped) \(skipped == 1 ? "set" : "sets") skipped").font(.subheadline).foregroundStyle(Palette.secondary)
+                }
+            } bottom: {
                 Button("Rate and save", action: finish).buttonStyle(PrimaryButtonStyle(height: 68))
                 Button("Add more") { model.showingList = true }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary).frame(minHeight: 44)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text).frame(maxWidth: .infinity, minHeight: 44)
             }
         }
     }

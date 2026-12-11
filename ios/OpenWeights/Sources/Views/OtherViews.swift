@@ -29,7 +29,7 @@ struct HistoryView: View {
                             .padding(.top, 60)
                     } else {
                         let month = String(model.today.prefix(7))
-                        HStack(alignment: .top, spacing: 8) {
+                        StatsRow {
                             HistoryStat(value: "\(model.history.filter { $0.localDate.hasPrefix(month) }.count)", label: "this month")
                             HistoryStat(value: "\(max(total, model.history.count))", label: "all time")
                         }
@@ -155,13 +155,24 @@ struct HistoryView: View {
     }
 }
 
+/// Stats side by side; stacked at the largest text sizes.
+struct StatsRow<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+        layout { content }
+    }
+}
+
 /// A stamped number over a small label, flat on the page.
 struct HistoryStat: View {
     let value: String
     let label: String
+    @ScaledMetric(relativeTo: .title) private var size: CGFloat = 30
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.stamped(30)).foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.6)
+            Text(value).font(.stamped(min(size, 64))).foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.6)
             Text(label).font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -187,6 +198,7 @@ struct SessionDetail: View {
     @State private var calories: Calories.Estimate?
     @State private var missing: [Calories.Need] = []
     @State private var explaining = false
+    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 30
 
     var body: some View {
         ScrollView {
@@ -197,9 +209,9 @@ struct SessionDetail: View {
                         .compactMap { $0 }.joined(separator: ", "))
                         .font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
                 }
-                Text(ExerciseName.plain(session.displayName)).font(.stamped(30)).foregroundStyle(Palette.text)
+                Text(ExerciseName.plain(session.displayName)).font(.stamped(titleSize)).foregroundStyle(Palette.text)
                     .lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
-                HStack(alignment: .top, spacing: 8) {
+                StatsRow {
                     let cardioMin = cardio.reduce(0) { $0 + $1.durationS } / 60
                     HistoryStat(value: rows.isEmpty && cardioMin > 0 ? "\(cardioMin)" : session.minutes.map { "\($0)" } ?? "–", label: "min")
                     let sets = rows.reduce(0) { $0 + $1.sets.count }
@@ -808,17 +820,9 @@ struct YouView: View {
             Form {
                 if DebugFlags.bool("OpenWeightsBackupFirst") { BackupSection() } // simulator screenshots
                 Section {
-                    NavigationLink(value: YouRoute.profile) {
-                        HStack(spacing: 14) {
-                            Image(systemName: "person.fill").font(.title2).foregroundStyle(Palette.text)
-                                .frame(width: 52, height: 52).background(Palette.well, in: Circle())
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Profile and goals").font(.headline).foregroundStyle(Palette.text)
-                                Text(profileLine).font(.subheadline).foregroundStyle(Palette.secondary)
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    }
+                    YouHeader(goal: goalName, line: profileLine)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 8, trailing: 4))
                 }
                 Section("Training") {
                     row(.body, "Body", "figure", model.caloriesMissing.isEmpty ? "Calories on" : "Add for calories")
@@ -864,9 +868,11 @@ struct YouView: View {
         }
     }
 
+    var goalName: String { model.goals.primary.replacingOccurrences(of: "_", with: " ").capitalizedFirst }
+
     var profileLine: String {
-        [model.goals.primary.replacingOccurrences(of: "_", with: " ").capitalizedFirst, model.profile.experience,
-         "\(model.schedulePrefs.target_sessions_per_week) days a week"].joined(separator: ", ")
+        [model.profile.experience.capitalizedFirst, "\(model.schedulePrefs.target_sessions_per_week) days a week",
+         "\(model.schedulePrefs.session_minutes) min"].joined(separator: ", ")
     }
 
     var cueLine: String {
@@ -877,6 +883,55 @@ struct YouView: View {
     var sharingLine: String {
         let on = [model.sharing.body ? "Body" : nil, model.sharing.notes ? "notes" : nil].compactMap { $0 }
         return on.isEmpty ? "Workouts only" : on.joined(separator: ", ").capitalizedFirst
+    }
+}
+
+/// The top of You: the goal you train for, how, and what you've done so far.
+struct YouHeader: View {
+    @Environment(AppModel.self) private var model
+    let goal: String
+    let line: String
+    @State private var total = 0
+    @State private var streak = 0
+    @State private var since: String?
+    @ScaledMetric(relativeTo: .title) private var goalSize: CGFloat = 30
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Button { model.youPath.append(.profile) } label: {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        TapeTag("Goal", .ink)
+                        Text(goal).font(.stamped(goalSize)).foregroundStyle(Palette.text).lineLimit(2).minimumScaleFactor(0.7)
+                        Text(line).font(.subheadline).foregroundStyle(Palette.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    HStack(spacing: 3) {
+                        Text("Edit").font(.subheadline.weight(.bold))
+                        Image(systemName: "chevron.right").font(.footnote.weight(.bold))
+                    }
+                    .foregroundStyle(Palette.text).padding(.top, 28)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Goal: \(goal). \(line)")
+            .accessibilityHint("Edits your profile and goals")
+            if total > 0 {
+                StatsRow {
+                    HistoryStat(value: "\(total)", label: total == 1 ? "workout" : "workouts")
+                    HistoryStat(value: "\(streak)", label: streak == 1 ? "week in a row" : "weeks in a row")
+                    if let since { HistoryStat(value: since, label: "first workout") }
+                }
+            }
+        }
+        .padding(.top, 4)
+        .task(id: model.history.count) {
+            total = (try? model.db.writer.read { try WorkoutSession.fetchCount($0) }) ?? 0
+            streak = (try? ProgressStats(db: model.db).consistency(.year, today: model.today).streak) ?? 0
+            let first = try? model.db.writer.read { try String.fetchOne($0, sql: "SELECT MIN(local_date) FROM session") }
+            since = first.flatMap { $0 }.flatMap { model.calendar.date($0) }?.formatted(.dateTime.month(.abbreviated).year())
+        }
     }
 }
 
