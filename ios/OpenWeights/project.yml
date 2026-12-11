@@ -38,8 +38,9 @@ targets:
         # Import links open the app (Universal Links): your server's host. The server must
         # list this app in APPLE_APP_IDS (server/wrangler.jsonc).
         OPENWEIGHTS_LINK_DOMAIN: openweights.openweights-server.workers.dev
-        # iCloud backup needs the iCloud entitlement (an explicit App ID). Building without it
-        # (CODE_SIGN_ENTITLEMENTS=Basic.entitlements OPENWEIGHTS_CLOUD_BACKUP=NO) leaves backup off, not broken.
+        # iCloud backup needs the iCloud entitlement and container (an explicit App ID). Building without it
+        # (CODE_SIGN_ENTITLEMENTS=Links.entitlements OPENWEIGHTS_CLOUD_BACKUP=NO: Universal Links only, or
+        # Basic.entitlements with a wildcard profile) leaves backup off, not broken.
         OPENWEIGHTS_CLOUD_BACKUP: "YES"
     entitlements:
       path: OpenWeights.entitlements
