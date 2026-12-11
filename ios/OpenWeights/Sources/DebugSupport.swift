@@ -58,6 +58,7 @@ extension AppModel {
             setProfile { $0.sex = "male"; $0.birth_year = 1994; $0.height_cm = 178 }
             try? db.saveWeight(kg: 82, on: calendar.adding(days: -2, to: today))
             try? db.saveMeasurements(neckCm: 39, waistCm: 88, hipsCm: nil, on: calendar.adding(days: -9, to: today))
+            try? db.saveSkinfolds(["chest_mm": 10, "abdomen_mm": 20, "thigh_mm": 15], on: calendar.adding(days: -1, to: today))
             reload()
         }
         if defaults.bool(forKey: "OpenWeightsList"), activeWorkout != nil { showingList = true }

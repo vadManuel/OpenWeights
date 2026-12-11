@@ -208,7 +208,7 @@ interface TrainingLoad {              // session-RPE method: load = minutes × R
 
 interface BodyMetrics {               // each field independently optional
   weight?: { latest: number; date: string; change_30d?: number };
-  body_fat_pct?: { latest: number; date: string };   // a tape estimate (US Navy) when measured
+  body_fat_pct?: { latest: number; date: string; source?: string }; // "caliper" (Jackson-Pollock 3-site), "tape" (US Navy), or as logged
   neck_cm?: { latest: number; date: string };        // tape measurements
   waist_cm?: { latest: number; date: string };
   hips_cm?: { latest: number; date: string };

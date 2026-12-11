@@ -103,7 +103,11 @@ public struct Snapshot: Codable, Sendable, Equatable {
 
     public struct BodyOut: Codable, Sendable, Equatable {
         public struct Weight: Codable, Sendable, Equatable { public var latest: Double; public var date: String; public var change_30d: Double? }
-        public struct Latest: Codable, Sendable, Equatable { public var latest: Double; public var date: String }
+        public struct Latest: Codable, Sendable, Equatable {
+            public var latest: Double; public var date: String
+            /// For body fat: "caliper", "tape", or where it was logged.
+            public var source: String? = nil
+        }
         public struct Averages: Codable, Sendable, Equatable { public var avg_7d: Double; public var baseline_30d: Double }
         public struct Sleep: Codable, Sendable, Equatable { public var last_night: Double?; public var avg_7d: Double }
         public var weight: Weight?

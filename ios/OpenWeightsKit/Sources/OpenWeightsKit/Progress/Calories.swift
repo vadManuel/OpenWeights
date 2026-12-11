@@ -62,6 +62,37 @@ public enum Calories {
         return (3...60).contains(bf) ? (bf * 10).rounded() / 10 : nil
     }
 
+    /// Skinfold sites (mm) for the Jackson-Pollock 3-site method, by sex.
+    public static func caliperSites(sex: String?) -> [String] {
+        sex == "female" ? ["triceps_mm", "suprailiac_mm", "thigh_mm"] : ["chest_mm", "abdomen_mm", "thigh_mm"]
+    }
+
+    /// Jackson-Pollock 3-site body density, then Siri. Skinfolds in mm, by `caliperSites`.
+    public static func caliperBodyFat(sex: String, age: Int, sumMm: Double) -> Double? {
+        guard sumMm > 5, sumMm < 250 else { return nil }
+        let a = Double(age)
+        let density = sex == "female"
+            ? 1.0994921 - 0.0009929 * sumMm + 0.0000023 * sumMm * sumMm - 0.0001392 * a
+            : 1.10938 - 0.0008267 * sumMm + 0.0000016 * sumMm * sumMm - 0.0002574 * a
+        let bf = 495 / density - 450
+        return (3...60).contains(bf) ? (bf * 10).rounded() / 10 : nil
+    }
+
+    /// Works out the caliper body fat for a day from that day's three skinfolds and saves it
+    /// (source "caliper"), when sex and birth year are set.
+    public static func updateCaliperBodyFat(_ db: Database, on day: String) throws {
+        let p = try AppDatabase.setting(db, .profile, as: Profile.self) ?? Profile()
+        guard let sex = p.sex, let born = p.birth_year, let year = Int(day.prefix(4)) else { return }
+        var sum = 0.0
+        for site in caliperSites(sex: sex) {
+            guard let v = try Double.fetchOne(db, sql: "SELECT value FROM body_metric WHERE type = ? AND date = ? LIMIT 1", arguments: [site, day]) else { return }
+            sum += v
+        }
+        guard let bf = caliperBodyFat(sex: sex, age: year - born, sumMm: sum) else { return }
+        try db.execute(sql: "INSERT OR REPLACE INTO body_metric (id, type, date, value, source) VALUES (?, 'body_fat_pct', ?, ?, 'caliper')",
+                       arguments: [ULID.make(), day, bf])
+    }
+
     // MARK: Activities
 
     /// METs for a cardio block. Walks, runs and hikes with a distance use the ACSM equations
@@ -115,10 +146,12 @@ public enum Calories {
     /// The latest value of a metric on or before a day; else the earliest after it (a weight
     /// logged a week after a workout is still the best guess for it).
     static func latest(_ db: Database, _ type: String, onOrBefore day: String) throws -> Double? {
-        if let v = try Double.fetchOne(db, sql: "SELECT value FROM body_metric WHERE type = ? AND date <= ? ORDER BY date DESC LIMIT 1", arguments: [type, day]) {
+        // Same day, calipers beat a tape estimate.
+        let order = "(source = 'caliper') DESC"
+        if let v = try Double.fetchOne(db, sql: "SELECT value FROM body_metric WHERE type = ? AND date <= ? ORDER BY date DESC, \(order) LIMIT 1", arguments: [type, day]) {
             return v
         }
-        return try Double.fetchOne(db, sql: "SELECT value FROM body_metric WHERE type = ? ORDER BY date LIMIT 1", arguments: [type])
+        return try Double.fetchOne(db, sql: "SELECT value FROM body_metric WHERE type = ? ORDER BY date, \(order) LIMIT 1", arguments: [type])
     }
 
     /// Works out the Navy body fat from the latest tape measurements for a day and saves it
@@ -163,6 +196,18 @@ extension AppDatabase {
                                arguments: [ULID.make(), type, day, v, ])
             }
             try Calories.updateTapeBodyFat(db, on: day)
+        }
+    }
+
+    /// Saves a day's skinfolds (mm, by site type such as "chest_mm") and the caliper body fat
+    /// they give.
+    public func saveSkinfolds(_ sites: [String: Double], on day: String) throws {
+        try writer.write { db in
+            for (type, v) in sites {
+                try db.execute(sql: "INSERT OR REPLACE INTO body_metric (id, type, date, value, source) VALUES (?, ?, ?, ?, 'user')",
+                               arguments: [ULID.make(), type, day, v])
+            }
+            try Calories.updateCaliperBodyFat(db, on: day)
         }
     }
 

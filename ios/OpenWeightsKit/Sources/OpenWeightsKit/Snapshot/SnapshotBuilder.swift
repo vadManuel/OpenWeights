@@ -481,7 +481,10 @@ public struct SnapshotBuilder: Sendable {
     }
 
     static func body(_ m: [BodyMetric], units: Units, today: String, cal: LocalCalendar) -> Snapshot.BodyOut? {
-        func latest(_ type: String) -> BodyMetric? { m.filter { $0.type == type }.max { $0.date < $1.date } }
+        // Same day, calipers beat a tape estimate.
+        func latest(_ type: String) -> BodyMetric? {
+            m.filter { $0.type == type }.max { ($0.date, $0.source == "caliper" ? 1 : 0) < ($1.date, $1.source == "caliper" ? 1 : 0) }
+        }
         func oneDecimal(_ v: Double) -> Double { (v * 10).rounded() / 10 }
         func averages(_ type: String) -> Snapshot.BodyOut.Averages? {
             guard let a7 = average(m, type, lastDays: 7, today: today, cal: cal),
@@ -497,7 +500,7 @@ public struct SnapshotBuilder: Sendable {
             if let old = monthAgo { change = oneDecimal(now - units.bodyWeight(fromKg: old.value)) }
             out.weight = Snapshot.BodyOut.Weight(latest: oneDecimal(now), date: w.date, change_30d: change)
         }
-        if let f = latest("body_fat_pct") { out.body_fat_pct = Snapshot.BodyOut.Latest(latest: f.value, date: f.date) }
+        if let f = latest("body_fat_pct") { out.body_fat_pct = Snapshot.BodyOut.Latest(latest: f.value, date: f.date, source: f.source) }
         // Tape measurements, in cm (#12).
         if let v = latest("neck_cm") { out.neck_cm = Snapshot.BodyOut.Latest(latest: v.value, date: v.date) }
         if let v = latest("waist_cm") { out.waist_cm = Snapshot.BodyOut.Latest(latest: v.value, date: v.date) }

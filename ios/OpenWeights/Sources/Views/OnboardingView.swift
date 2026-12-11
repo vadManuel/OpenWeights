@@ -19,6 +19,8 @@ struct OnboardingView: View {
     @State private var neck: Double?
     @State private var waist: Double?
     @State private var hips: Double?
+    @State private var skinfolds: [String: Double] = [:]
+    @State private var calipers = false
     @State private var ownServer = false
     /// Backups found in iCloud on a fresh install: offered once, before setup.
     @State private var found: [CloudBackup.Entry]?
@@ -146,11 +148,23 @@ struct OnboardingView: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 8)
             .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            DisclosureGroup(isExpanded: $calipers) {
+                VStack(spacing: 4) {
+                    CaliperRows(sex: sex, values: $skinfolds)
+                    Text(CaliperGuide.footer).font(.footnote).foregroundStyle(Palette.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.top, 8)
+            } label: {
+                Text("I have skinfold calipers (optional)").foregroundStyle(Palette.text)
+            }
+            .tint(Palette.secondary)
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             Text(BodyView.privacy).font(.footnote).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
         }
     }
 
-    func clearBody() { sex = nil; birthYear = nil; heightCm = nil; weight = nil; neck = nil; waist = nil; hips = nil }
+    func clearBody() { sex = nil; birthYear = nil; heightCm = nil; weight = nil; neck = nil; waist = nil; hips = nil; skinfolds = [:] }
 
     @ViewBuilder var yourWeek: some View {
         Text("Your week").font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
@@ -243,6 +257,7 @@ struct OnboardingView: View {
         }
         if let weight { model.logWeight(weight) }
         if neck != nil || waist != nil || hips != nil { model.saveMeasurements(neck: neck, waist: waist, hips: hips) }
+        if !skinfolds.isEmpty { model.saveSkinfolds(skinfolds) }
         model.message = nil
     }
 }

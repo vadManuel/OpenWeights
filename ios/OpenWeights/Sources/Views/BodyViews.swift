@@ -57,6 +57,22 @@ extension AppModel {
         Task { await syncNow() }
     }
 
+    /// The body fat calories use: the newest, calipers first on the same day.
+    var bodyFatInUse: BodyMetric? {
+        try? db.writer.read {
+            try BodyMetric.fetchOne($0, sql: "SELECT * FROM body_metric WHERE type = 'body_fat_pct' ORDER BY date DESC, (source = 'caliper') DESC LIMIT 1")
+        }
+    }
+
+    /// Skinfolds in mm, by site type.
+    func saveSkinfolds(_ sites: [String: Double]) {
+        let wanted = Set(Calories.caliperSites(sex: profile.sex))
+        try? db.saveSkinfolds(sites.filter { wanted.contains($0.key) }, on: today)
+        message = "Caliper readings saved"
+        reload()
+        Task { await syncNow() }
+    }
+
     /// Lengths in the user's units.
     func saveMeasurements(neck: Double?, waist: Double?, hips: Double?) {
         try? db.saveMeasurements(neckCm: neck.map(units.cm), waistCm: waist.map(units.cm), hipsCm: hips.map(units.cm), on: today)
@@ -144,6 +160,39 @@ enum TapeGuide {
     static let hips = "At the widest point"
 }
 
+/// Skinfold sites for calipers (Jackson-Pollock 3-site): label and where to pinch.
+enum CaliperGuide {
+    static func site(_ type: String) -> (label: String, how: String) {
+        switch type {
+        case "chest_mm": ("Chest", "Diagonal, halfway between the front armpit crease and the nipple")
+        case "abdomen_mm": ("Abdomen", "Vertical, 1 in (2 cm) right of the navel")
+        case "thigh_mm": ("Thigh", "Vertical, front, halfway between hip crease and top of kneecap")
+        case "triceps_mm": ("Triceps", "Vertical, back of the arm, halfway from shoulder tip to elbow")
+        case "suprailiac_mm": ("Suprailiac", "Diagonal, just above the hip bone, in line with the front of the armpit")
+        default: (type, "")
+        }
+    }
+    static let footer = "Right side. Pinch twice per site; if they differ by more than 2 mm, pinch a third time. Needs sex and birth year."
+}
+
+/// The three caliper fields for a sex, or a note when sex isn't set.
+struct CaliperRows: View {
+    let sex: String?
+    @Binding var values: [String: Double]
+
+    var body: some View {
+        if sex == "female" || sex == "male" {
+            ForEach(Calories.caliperSites(sex: sex), id: \.self) { type in
+                let g = CaliperGuide.site(type)
+                MeasureRow(label: g.label, how: g.how, unit: "mm",
+                           value: Binding(get: { values[type] }, set: { values[type] = $0 }))
+            }
+        } else {
+            Text("Choose sex above to see which sites to pinch.").font(.footnote).foregroundStyle(Palette.secondary)
+        }
+    }
+}
+
 /// You › Body.
 struct BodyView: View {
     @Environment(AppModel.self) private var model
@@ -151,11 +200,13 @@ struct BodyView: View {
     @State private var neck: Double?
     @State private var waist: Double?
     @State private var hips: Double?
+    @State private var skinfolds: [String: Double] = [:]
 
     var body: some View {
         let missing = model.caloriesMissing
         let unit = model.units.lengthUnit
         Form {
+            if DebugFlags.bool("OpenWeightsCalipersFirst") { caliperSections } // simulator screenshots
             Section {
                 BodyBasicsRows(sex: Binding(get: { model.profile.sex }, set: { v in model.setProfile { $0.sex = v } }),
                                birthYear: Binding(get: { model.profile.birth_year }, set: { v in model.setProfile { $0.birth_year = v } }),
@@ -186,14 +237,12 @@ struct BodyView: View {
                 if model.profile.sex == "female" {
                     MeasureRow(label: "Hips", how: TapeGuide.hips, unit: unit, value: $hips)
                 }
-                if let bf = model.latestMetric("body_fat_pct") {
-                    LabeledContent("Body fat", value: "\(TrainingMath.number(bf.value, places: 0)) %\(bf.source == "tape" ? " ± 3" : "")")
-                }
                 Button("Save measurements") { model.saveMeasurements(neck: neck, waist: waist, hips: hips) }
                     .disabled(neck == nil && waist == nil && hips == nil)
-            } header: { Text("Measurements") } footer: {
+            } header: { Text("Tape measurements") } footer: {
                 Text(measuredLine)
             }
+            if !DebugFlags.bool("OpenWeightsCalipersFirst") { caliperSections }
         }
         .tint(Palette.voltText)
         .scrollContentBackground(.hidden)
@@ -205,6 +254,28 @@ struct BodyView: View {
             neck = model.latestMetric("neck_cm").map { model.units.length(fromCm: $0.value) }
             waist = model.latestMetric("waist_cm").map { model.units.length(fromCm: $0.value) }
             hips = model.latestMetric("hips_cm").map { model.units.length(fromCm: $0.value) }
+            for site in Calories.caliperSites(sex: model.profile.sex) { skinfolds[site] = model.latestMetric(site)?.value }
+        }
+    }
+
+    /// Calipers, then the one body-fat number in use.
+    @ViewBuilder var caliperSections: some View {
+            Section {
+            CaliperRows(sex: model.profile.sex, values: $skinfolds)
+            if model.profile.sex != nil {
+                Button("Save caliper readings") { model.saveSkinfolds(skinfolds) }
+                    .disabled(Calories.caliperSites(sex: model.profile.sex).contains { skinfolds[$0] == nil })
+            }
+        } header: { Text("Calipers") } footer: {
+            Text("Optional. " + CaliperGuide.footer)
+        }
+        // The one body-fat number calories use: calipers beat the tape on the same day.
+        if let bf = model.bodyFatInUse {
+            Section {
+                LabeledContent("Body fat", value: "\(TrainingMath.number(bf.value, places: 0)) % ± \(bf.source == "caliper" ? "3.5" : "3")")
+            } footer: {
+                Text("Used for calories: from \(bf.source == "caliper" ? "calipers" : bf.source == "tape" ? "the tape" : "your assistant"), \(day(bf.date)). The newest reading wins; on the same day, calipers.")
+            }
         }
     }
 

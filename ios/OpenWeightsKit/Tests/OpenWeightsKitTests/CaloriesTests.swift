@@ -14,6 +14,28 @@ struct CaloriesTests {
         #expect(Calories.navyBodyFat(sex: "male", heightCm: 178, neckCm: 40, waistCm: 38, hipsCm: nil) == nil) // nonsense
     }
 
+    @Test func caliperBodyFatJacksonPollockThreeSite() throws {
+        // Man, 30, chest 10 + abdomen 20 + thigh 15 = 45 mm → density 1.0677 → 13.6 %
+        let man = try #require(Calories.caliperBodyFat(sex: "male", age: 30, sumMm: 45))
+        #expect(abs(man - 13.6) < 0.1)
+        // Woman, 30, triceps 15 + suprailiac 15 + thigh 25 = 55 mm → ≈ 22 %
+        let woman = try #require(Calories.caliperBodyFat(sex: "female", age: 30, sumMm: 55))
+        #expect((20...24).contains(woman))
+        #expect(Calories.caliperSites(sex: "female") == ["triceps_mm", "suprailiac_mm", "thigh_mm"])
+    }
+
+    @Test func caliperWinsOverTapeOnTheSameDay() throws {
+        let db = try AppDatabase.inMemory()
+        var p = Profile(); p.sex = "male"; p.birth_year = 1996; p.height_cm = 178
+        try db.setSetting(.profile, p)
+        try db.saveMeasurements(neckCm: 38, waistCm: 86, hipsCm: nil, on: "2026-12-01")
+        try db.saveSkinfolds(["chest_mm": 10, "abdomen_mm": 20], on: "2026-12-01") // one site short: no estimate
+        #expect(try db.writer.read { try Double.fetchOne($0, sql: "SELECT COUNT(*) FROM body_metric WHERE source = 'caliper'") } == 0)
+        try db.saveSkinfolds(["thigh_mm": 15], on: "2026-12-01")
+        let bf = try db.writer.read { try Calories.latest($0, "body_fat_pct", onOrBefore: "2026-12-05") }
+        #expect(bf.map { abs($0 - 13.6) < 0.1 } == true) // the caliper value, not the tape's 17 %
+    }
+
     @Test func restingRateUsesLeanMassWhenKnown() {
         var b = Calories.Body(sex: "male", age: 32, heightCm: 178, weightKg: 80)
         #expect(b.restingKcalPerDay == 1757.5) // Mifflin-St Jeor

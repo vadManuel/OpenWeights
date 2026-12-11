@@ -65,7 +65,8 @@ Where things stand and what's next. Update this as items land.
 
 - Calories (#12): optional sex, birth year, height and weight (onboarding step and You ›
   Body), plus tape measurements (neck, waist; hips for women) for a US Navy body-fat
-  estimate. Active calories per workout (Katch-McArdle or Mifflin-St Jeor resting rate,
+  estimate, and skinfold calipers (Jackson-Pollock 3-site; wins over the tape on the same
+  day). Active calories per workout (Katch-McArdle or Mifflin-St Jeor resting rate,
   METs; ACSM speed and incline for walks, runs, hikes); none without the four details.
   Snapshot: `active_kcal` per recent session and the measurements; `log_body_metrics` takes
   them too
@@ -93,8 +94,7 @@ Where things stand and what's next. Update this as items land.
 - Guided intervals for distance-only segments (needs live distance, e.g. from a watch)
 - Ask for notification permission during onboarding instead of at the first rest timer
 - Measurement reminders: once tape measurements and the body details are in, a reminder
-  every two weeks to update them (neck, waist, hips, weight), from You › Body
-- Skinfold calipers (3- or 7-site) as another body-fat source beside the tape
+  every two weeks to update them (tape, calipers, weight), from You › Body
 - Undo for gym changes made by the assistant
 - Pace/zone guidance during cardio; Apple Watch app
 - Check the program screens on a device (built and tested, not yet looked at in use)

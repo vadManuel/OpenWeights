@@ -602,7 +602,7 @@ the assistant may see) can only be changed in the app.
 | `settings` | `SettingsChange`, merged field by field |
 | `constraint` | `{ constraint: Constraint }` (create/replace by id) or `{ remove_id }` |
 | `note` | `{ note: { id, date, text, tags? } }` or `{ remove_id }` |
-| `body_metrics` | `{ metrics: { type: "weight_kg" \| "body_fat_pct" \| "resting_hr" \| "hrv_ms" \| "sleep_hours" \| "vo2max" \| "neck_cm" \| "waist_cm" \| "hips_cm", date, value }[] }` |
+| `body_metrics` | `{ metrics: { type: "weight_kg" \| "body_fat_pct" \| "resting_hr" \| "hrv_ms" \| "sleep_hours" \| "vo2max" \| "neck_cm" \| "waist_cm" \| "hips_cm" \| "chest_mm" \| "abdomen_mm" \| "thigh_mm" \| "triceps_mm" \| "suprailiac_mm", date, value }[] }` |
 | `program_response` | `{ program_id, action: "accept" \| "decline" }` |
 | `history` | `{ import_id, created_at, history: HistoryImport }`: a logged workout has `source: "assistant"` |
 

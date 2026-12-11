@@ -238,6 +238,9 @@ extension InboxApplier {
         for day in Set(c.metrics.filter { ["neck_cm", "waist_cm", "hips_cm"].contains($0.type) }.map(\.date)) {
             try Calories.updateTapeBodyFat(db, on: day)
         }
+        for day in Set(c.metrics.filter { $0.type.hasSuffix("_mm") }.map(\.date)) {
+            try Calories.updateCaliperBodyFat(db, on: day)
+        }
     }
 
     func applyProgramResponse(_ programId: String, accept: Bool, _ db: Database) throws {
