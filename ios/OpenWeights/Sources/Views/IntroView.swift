@@ -2,7 +2,7 @@ import SwiftUI
 
 /// What the assistant wrote for this workout (#20), shown in the moment between Start and
 /// the first set: the words arrive one by one, a violet bar fills while you settle in, and
-/// the workout begins on its own (or on a tap).
+/// the workout begins on its own after 15 seconds, or on a tap.
 struct IntroView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -15,8 +15,8 @@ struct IntroView: View {
 
     var words: [String] { intro.line.split(separator: " ").map(String.init) }
 
-    /// Long enough to read it twice at a calm pace.
-    var duration: Double { min(8, max(3.5, 1.8 + Double(words.count) * 0.3)) }
+    /// Time to read it, take a breath and get set (owner: 15 seconds).
+    let duration: Double = 15
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -24,6 +24,7 @@ struct IntroView: View {
             Text(intro.title)
                 .font(.subheadline.weight(.bold)).foregroundStyle(Palette.secondary)
                 .opacity(shown > 0 ? 1 : 0)
+                .accessibilityHidden(true)
             FlowLayout(spacing: 9) {
                 ForEach(Array(words.enumerated()), id: \.offset) { k, word in
                     Text(word)
@@ -88,6 +89,8 @@ struct IntroView: View {
         Task {
             try? await Task.sleep(for: .milliseconds(350))
             model.intro = nil
+            // Start the guide from here too, not only from the guided screen noticing (belt and braces).
+            if let w = model.activeWorkout, !model.showingList, !w.guideSteps.isEmpty, w.guide == nil { model.enterGuide() }
         }
     }
 }

@@ -27,7 +27,10 @@ struct GuidedView: View {
                 }
                 .disabled(g.isPaused)
             } else {
-                ProgressView().frame(maxHeight: .infinity)
+                // Only for an instant: with no opening words on screen, start the guide now, so
+                // the screen can never stay on this circle (it did after the intro on a phone).
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .task(id: model.intro == nil) { if model.intro == nil { model.enterGuide() } }
             }
         }
         .background(Palette.ground.ignoresSafeArea())
