@@ -113,6 +113,7 @@ Where things stand and what's next. Update this as items land.
 - Measurement reminders: once tape measurements and the body details are in, a reminder
   every two weeks to update them (tape, calipers, weight), from You › Body
 - Move a planned workout to another day ("Move to…" in the session preview)
+- Awards for milestones (weeks in a row, new bests, comebacks), apart from the opening words
 - Pace/zone guidance during cardio; Apple Watch app
 - Check the program screens on a device (built and tested, not yet looked at in use)
 
