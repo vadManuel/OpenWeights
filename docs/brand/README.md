@@ -1,12 +1,14 @@
 # App icon
 
 **Barbell end:** a bar with three plates loaded and a collar, drawn like the plates in the
-app. Black and white like the rest of the app (Dec 2026: violet dropped): ink plates on the
-whiteboard in the default icon, chalk plates on rubber black in dark mode.
+app. Black and white like the rest of the app (Dec 2026: violet dropped). The default icon is
+the dark one (owner, Dec 12): chalk plates on rubber black, in every appearance. iOS 26's
+"Default" icon style never switches to the dark variant, so the default is dark itself.
 
 | File | Use |
 |---|---|
-| `AppIcon.svg` | Default icon: ink `#17191C` plates on `#F4F4F2`, steel bar and collars |
+| `AppIcon.svg` | Default icon (same as dark): chalk `#ECEEEA` plates on `#1A1B1D` |
+| `AppIcon-Light.svg` | The earlier light icon, not used: ink `#17191C` plates on `#F4F4F2` |
 | `AppIcon-Dark.svg` | iOS dark appearance: chalk `#ECEEEA` plates on `#1A1B1D` |
 | `AppIcon-Tinted.svg` | iOS tinted appearance: white plates, grey steel, on black |
 
