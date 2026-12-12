@@ -33,6 +33,8 @@ public struct SnapshotBuilder: Sendable {
         public var activeKcal: [String: Int] = [:]
         /// Workouts the user left out of a lift's trend, as "session/exercise": no estimate from them.
         public var leftOut: Set<String> = []
+        /// The whole history, for the score and awards.
+        public var log: TrainingLog?
         public init() {}
     }
 
@@ -58,6 +60,7 @@ public struct SnapshotBuilder: Sendable {
         input.constraints = try ConstraintRecord.fetchAll(db)
         input.customExercises = try CustomExercise.fetchAll(db)
         input.leftOut = try TrendExclusion.keys(db)
+        input.log = try TrainingLog.read(db)
         input.plans = try PlanRecord.order(Column("received_at").desc).limit(40).fetchAll(db)
         input.notes = try Note.order(Column("date").desc).limit(15).fetchAll(db)
         let since = now.addingTimeInterval(-Double(historyDays) * 86_400)
@@ -384,6 +387,9 @@ public struct SnapshotBuilder: Sendable {
                          feedback: p.feedback)
         }
 
+        // MARK: score and awards
+        let standing = input.log.map { Self.standing($0, units: units, target: input.schedule.target_sessions_per_week, today: today, cal: cal) }
+
         // MARK: body
         let body: Snapshot.BodyOut? = input.sharing.body ? Self.body(input.bodyMetrics, units: units, today: today, cal: cal) : nil
 
@@ -425,7 +431,8 @@ public struct SnapshotBuilder: Sendable {
             exercise_stats: stats,
             volume_history: volume,
             conditioning: conditioning,
-            long_term: .init(first_session_date: allDays.first, total_sessions: sessions.count, monthly: monthly, all_time_prs: Array(prs)),
+            long_term: .init(first_session_date: allDays.first, total_sessions: sessions.count, monthly: monthly, all_time_prs: Array(prs),
+                             score: standing?.score, awards: standing?.awards),
             program: program,
             plan_outcomes: outcomes,
             notes: input.sharing.notes ? input.notes.map { .init(id: $0.id, date: $0.date, text: String($0.text.prefix(280)), tags: $0.tags.nilIfEmpty) } : nil,
@@ -456,6 +463,33 @@ public struct SnapshotBuilder: Sendable {
         if cardio > 0 && s.exercises.isEmpty { return cardio }
         let sets = s.exercises.reduce(0) { $0 + $1.sets.count }
         return max(cardio, Double(sets) * 2.5) // rough fallback: ~2.5 min per set incl. rest
+    }
+
+    static func standing(_ log: TrainingLog, units: Units, target: Int, today: String, cal: LocalCalendar)
+        -> (score: Snapshot.LongTerm.ScoreOut?, awards: Snapshot.LongTerm.AwardsOut?) {
+        let score = Score.compute(log, today: today, calendar: cal)
+        let awards = AwardBook.compute(log, score: score, units: units, targetPerWeek: target, today: today, calendar: cal)
+        let scoreOut = score.flatMap { s -> Snapshot.LongTerm.ScoreOut? in
+            guard let best = s.best else { return nil }
+            let before = s.value(on: cal.adding(days: -28, to: today)) ?? Score.start
+            return .init(about: "Starts at 1,000 at the user's first workout; 1,100 = 10% better. A chained index of estimated 1-rep maxes and run/row pace, weighted by what they train most. Ranks are plate colours, kept once reached.",
+                         now: Int(s.current.rounded()), best: Int(best.value.rounded()), best_date: best.day, rank: s.rank.name,
+                         change_28d: Int((s.current - before).rounded()),
+                         last_workout_change: s.lastWorkout.map { Int($0.change.rounded()) })
+        }
+        let since = cal.adding(days: -60, to: today)
+        var recent: [Snapshot.LongTerm.AwardsOut.Earned] = []
+        for a in awards where !a.hidden {
+            for (i, day) in a.earned.enumerated() where day >= since {
+                recent.append(.init(award: a.name, tier: a.tiers[i].title, metal: a.tiers[i].metal.rawValue, date: day))
+            }
+        }
+        let closest = awards.filter { !$0.hidden && $0.group != .secret && $0.next != nil && $0.progress > 0 && $0.times == 0 && $0.id != "rank" }
+            .sorted { $0.fraction > $1.fraction }.prefix(3)
+            .map { Snapshot.LongTerm.AwardsOut.Next(award: $0.name, next: $0.next!.title, progress: $0.progressText) }
+        let awardsOut = Snapshot.LongTerm.AwardsOut(earned: AwardBook.earnedCount(awards), total: AwardBook.total(awards),
+                                                     recent: Array(recent.sorted { $0.date > $1.date }.prefix(10)), closest: Array(closest))
+        return (scoreOut, awardsOut)
     }
 
     static func paceUnit(_ modality: String, _ units: Units) -> String {

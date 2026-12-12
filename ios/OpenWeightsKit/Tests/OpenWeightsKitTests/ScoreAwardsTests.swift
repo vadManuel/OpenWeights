@@ -152,4 +152,20 @@ struct AwardTests {
         #expect(log.sessions.count == 1)
         #expect(log.exercise("lat_pulldown")?.pattern == "vertical_pull")
     }
+
+    @Test func theAssistantSeesTheScoreAndAwards() throws {
+        let db = try AppDatabase.inMemory()
+        let sessions = (0..<4).map { i in
+            HistoryImport.Session(external_id: "t:\(i)", started_at: "2026-03-0\(2 + i)T12:00:00Z",
+                                  exercises: [.init(exercise_id: "lat_pulldown", sets: [.init(reps: 8, load_kg: 60 + 3 * Double(i), rpe: 9)])])
+        }
+        try db.writer.write { try HistoryImport(source: "test", sessions: sessions).apply($0, timeZone: TimeZone(identifier: "UTC")!, now: .now) }
+        let snap = try SnapshotBuilder(appVersion: "test").build(db, now: cal.date("2026-03-06")!.addingTimeInterval(20 * 3600), timeZone: TimeZone(identifier: "UTC")!)
+        let score = try #require(snap.long_term?.score)
+        #expect(score.now == 1150)
+        #expect(score.rank == "White plate")
+        let awards = try #require(snap.long_term?.awards)
+        #expect(awards.recent.contains { $0.award == "First workout" })
+        #expect(awards.earned > 0 && awards.total > awards.earned)
+    }
 }

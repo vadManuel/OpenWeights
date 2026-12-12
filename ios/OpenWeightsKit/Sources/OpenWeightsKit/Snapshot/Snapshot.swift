@@ -227,6 +227,30 @@ public struct Snapshot: Codable, Sendable, Equatable {
         public var total_sessions: Int
         public var monthly: [Month]
         public var all_time_prs: [PR]
+        /// The app's score (Progress tab).
+        public var score: ScoreOut? = nil
+        public var awards: AwardsOut? = nil
+
+        public struct ScoreOut: Codable, Sendable, Equatable {
+            public var about: String
+            public var now: Int
+            public var best: Int
+            public var best_date: String
+            public var rank: String
+            public var change_28d: Int
+            public var last_workout_change: Int?
+        }
+
+        public struct AwardsOut: Codable, Sendable, Equatable {
+            public struct Earned: Codable, Sendable, Equatable { public var award: String; public var tier: String; public var metal: String; public var date: String }
+            public struct Next: Codable, Sendable, Equatable { public var award: String; public var next: String; public var progress: String }
+            public var earned: Int
+            public var total: Int
+            /// Earned in the last 60 days, newest first, cap 10.
+            public var recent: [Earned]
+            /// The closest next tiers, cap 3.
+            public var closest: [Next]
+        }
     }
 
     public struct ProgramOut: Codable, Sendable, Equatable {

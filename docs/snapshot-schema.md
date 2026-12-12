@@ -349,6 +349,21 @@ interface LongTermStats {
     set: string;
     date: string;
   }[];
+  score?: {                           // the app's score (Progress tab), whole history
+    about: string;                    // one line on what it means, for the assistant
+    now: number;                      // starts at 1,000; 1,100 = 10% better than at the start
+    best: number;
+    best_date: string;
+    rank: string;                     // "Yellow plate": White 1,100 … Chrome 2,000, kept once reached
+    change_28d: number;
+    last_workout_change?: number;
+  };
+  awards?: {
+    earned: number;                   // every tier counts
+    total: number;
+    recent: { award: string; tier: string; metal: string; date: string }[]; // last 60 days, cap 10
+    closest: { award: string; next: string; progress: string }[];          // cap 3
+  };
 }
 ```
 

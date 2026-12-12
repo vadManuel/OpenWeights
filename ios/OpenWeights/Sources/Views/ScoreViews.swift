@@ -87,8 +87,8 @@ struct ScoreSparkline: View {
     var body: some View {
         Chart {
             RuleMark(y: .value("Start", Score.start)).foregroundStyle(Palette.secondary).lineStyle(StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
-            ForEach(points) { p in
-                LineMark(x: .value("Day", cal.date(p.day) ?? .now), y: .value("Score", p.value))
+            ForEach(stretches(points), id: \.point.id) { p in
+                LineMark(x: .value("Day", cal.date(p.point.day) ?? .now), y: .value("Score", p.point.value), series: .value("Stretch", p.stretch))
                     .foregroundStyle(Palette.text).lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
             }
             if let last = points.last {
@@ -98,6 +98,18 @@ struct ScoreSparkline: View {
         .chartXAxis(.hidden).chartYAxis(.hidden)
         .chartYScale(domain: yDomain(points))
     }
+}
+
+/// The line's stretches: workouts only, broken where 3+ weeks passed without one, so time off
+/// shows as a gap in the line.
+func stretches(_ points: [Score.Point]) -> [(point: Score.Point, stretch: Int)] {
+    var out: [(Score.Point, Int)] = []
+    var n = 0
+    for p in points where p.workout {
+        if let last = out.last, cal.days(from: last.0.day, to: p.day) > 21 { n += 1 }
+        out.append((p, n))
+    }
+    return out.map { (point: $0.0, stretch: $0.1) }
 }
 
 func yDomain(_ points: [Score.Point]) -> ClosedRange<Double> {
@@ -267,15 +279,7 @@ struct ScoreChart: View {
     let best: Score.Point?
 
     var body: some View {
-        let breaks = timeOff
         Chart {
-            ForEach(Array(breaks.enumerated()), id: \.offset) { _, b in
-                RectangleMark(xStart: .value("From", b.0), xEnd: .value("To", b.1))
-                    .foregroundStyle(Palette.chartMark.opacity(0.16))
-                    .annotation(position: .overlay, alignment: .bottom) {
-                        Text("Time off").font(.caption2.weight(.bold)).foregroundStyle(Palette.secondary).padding(.bottom, 4)
-                    }
-            }
             ForEach(Score.Rank.allCases.dropFirst().filter { yDomain(points).contains($0.threshold) }) { r in
                 RuleMark(y: .value("Rank", r.threshold)).foregroundStyle(Palette.hairline)
                     .annotation(position: .top, alignment: .leading, spacing: 2) {
@@ -283,8 +287,8 @@ struct ScoreChart: View {
                     }
             }
             RuleMark(y: .value("Start", Score.start)).foregroundStyle(Palette.secondary).lineStyle(StrokeStyle(lineWidth: 1.3, dash: [4, 4]))
-            ForEach(points) { p in
-                LineMark(x: .value("Day", cal.date(p.day) ?? .now), y: .value("Score", p.value))
+            ForEach(stretches(points), id: \.point.id) { p in
+                LineMark(x: .value("Day", cal.date(p.point.day) ?? .now), y: .value("Score", p.point.value), series: .value("Stretch", p.stretch))
                     .foregroundStyle(Palette.text).lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
             }
             if let best, points.contains(where: { $0.day == best.day }), best.value > (points.last?.value ?? 0) + 0.5 {
@@ -314,18 +318,6 @@ struct ScoreChart: View {
         guard let a = points.first, let b = points.last else { return 1 }
         let months = max(1, cal.days(from: a.day, to: b.day) / 30)
         return [1, 2, 3, 6, 12].first { months / $0 <= 4 } ?? 12
-    }
-
-    /// Stretches of 3+ weeks with no workout, shaded.
-    var timeOff: [(Date, Date)] {
-        var out: [(Date, Date)] = []
-        let workouts = points.filter(\.workout)
-        for (a, b) in zip(workouts, workouts.dropFirst()) where cal.days(from: a.day, to: b.day) > 21 {
-            if let x = cal.date(a.day), let y = cal.date(b.day) { out.append((x, y)) }
-        }
-        if let last = workouts.last, let end = points.last, cal.days(from: last.day, to: end.day) > 21,
-           let x = cal.date(last.day), let y = cal.date(end.day) { out.append((x, y)) }
-        return out
     }
 }
 

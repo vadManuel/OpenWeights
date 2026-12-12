@@ -64,7 +64,11 @@ public struct TrainingLog: Sendable {
     }
 
     public static func load(_ db: AppDatabase, catalog: Catalog = .shared) throws -> TrainingLog {
-        try db.writer.read { db in
+        try db.writer.read { try read($0, catalog: catalog) }
+    }
+
+    public static func read(_ db: Database, catalog: Catalog = .shared) throws -> TrainingLog {
+        do {
             let excluded = try TrendExclusion.keys(db)
             var sessions: [String: Session] = [:]
             for s in try WorkoutSession.fetchAll(db) {
