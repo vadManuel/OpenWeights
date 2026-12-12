@@ -99,10 +99,6 @@ struct ProgressTab: View {
             if DebugFlags.bool("OpenWeightsOpenMuscle"), model.progressPath.isEmpty { model.progressPath.append(MuscleRoute(name: "Legs")) }
             if DebugFlags.bool("OpenWeightsOpenScore"), model.progressPath.isEmpty { model.progressPath.append(ScoreRoute()) }
             if DebugFlags.bool("OpenWeightsOpenAwards"), model.progressPath.isEmpty { model.progressPath.append(AwardsRoute()) }
-            if DebugFlags.bool("OpenWeightsCelebrate"), model.celebration == nil, let st = data?.standing,
-               let a = st.awards.first(where: { $0.id == "comeback" && $0.isEarned }) ?? st.awards.first(where: \.isEarned), let t = a.top {
-                model.celebration = Celebration(workoutName: "Strength A", score: st.score?.current, change: 12, movers: ["Lat Pulldown", "One-Arm Dumbbell Row"], awards: [(a, t)])
-            }
         }
         switch result {
         case .success(let (consistency, lifts, muscles, workouts)):

@@ -310,6 +310,43 @@ public struct Workouts: Sendable {
         }
     }
 
+    /// A lift that beat its all-time best in a workout.
+    public struct NewBest: Sendable, Equatable {
+        public var exerciseId: String
+        public var name: String
+        /// The set that did it, in the user's units.
+        public var load: Double
+        public var reps: Int
+        /// How far past the old best, as a fraction (0.04 = 4%).
+        public var gain: Double
+
+        public init(exerciseId: String, name: String, load: Double, reps: Int, gain: Double) {
+            self.exerciseId = exerciseId; self.name = name; self.load = load; self.reps = reps; self.gain = gain
+        }
+    }
+
+    /// The lifts in a saved workout whose best set beat every earlier workout's best estimated
+    /// 1RM (the same rule as the "Best" mark during rest). A lift never done before has no
+    /// record to beat. Warm-ups and assisted sets don't count. Biggest gain first.
+    public func newBests(in draft: WorkoutDraft) throws -> [NewBest] {
+        let units = try units()
+        var out: [String: NewBest] = [:]
+        for item in draft.items where item.phase != "warmup" && item.assisted != true {
+            var top: (e1rm: Double, load: Double, reps: Int)?
+            for s in item.sets where s.done && item.measure(of: s) == .loadReps {
+                guard let load = s.load, load > 0, let reps = s.reps,
+                      let e = TrainingMath.e1rm(load: units.kg(fromLoad: load), reps: reps, rpe: s.rpe) else { continue }
+                if e > (top?.e1rm ?? 0) { top = (e, load, reps) }
+            }
+            guard let top, let before = try bestE1rmKg(item.exerciseId, before: draft.startedAt), before > 0,
+                  top.e1rm > before + 0.01 else { continue }
+            let gain = top.e1rm / before - 1
+            if let had = out[item.exerciseId], had.gain >= gain { continue }
+            out[item.exerciseId] = NewBest(exerciseId: item.exerciseId, name: item.name, load: top.load, reps: top.reps, gain: gain)
+        }
+        return out.values.sorted { $0.gain > $1.gain }
+    }
+
     /// Best recent estimated 1RM (kg) from the last three sessions with the exercise.
     public func currentE1rmKg(_ exerciseId: String) throws -> Double? {
         try db.writer.read { db in

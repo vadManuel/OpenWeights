@@ -38,8 +38,8 @@ struct Celebration: Identifiable, Equatable {
     var score: Double?
     var change: Double?
     var movers: [String]
-    /// Each new award, with the tier just reached.
-    var awards: [(award: Award, tier: Award.Tier)]
+    /// New bests and award tiers, easiest first and rarest last (the order they land).
+    var achievements: [Achievement]
 
     static func == (a: Celebration, b: Celebration) -> Bool { a.id == b.id }
 }
@@ -90,27 +90,31 @@ extension AppModel {
         standingCache?.value.showIntro = false
     }
 
-    /// After a workout is saved: the score's change and awards not shown before.
-    func celebrate(workoutName: String) {
-        let hadSeen = (try? db.setting(.awards, as: AwardsSeen.self)) != nil
+    /// After a workout is saved: the score's change, the lifts that beat their best, and awards
+    /// not shown before.
+    func celebrate(workout w: WorkoutDraft) {
+        let bests = (try? workouts.newBests(in: w)) ?? []
         let before = try? db.setting(.awards, as: AwardsSeen.self)
         let s = standing()
-        guard hadSeen, var seen = before else { return }
-        let old = Set(seen.keys)
-        var fresh: [(Award, Award.Tier)] = []
-        for a in s.awards {
-            for (i, key) in a.keys.enumerated() where !old.contains(key) { fresh.append((a, a.tiers[i])) }
+        var list: [(award: Award, tier: Award.Tier)] = []
+        if var seen = before {
+            let old = Set(seen.keys)
+            var fresh: [(Award, Award.Tier)] = []
+            for a in s.awards {
+                for (i, key) in a.keys.enumerated() where !old.contains(key) { fresh.append((a, a.tiers[i])) }
+            }
+            seen.keys = Array(old.union(s.awards.flatMap(\.keys))).sorted()
+            try? db.setSetting(.awards, seen)
+            // Only the top new tier of each family.
+            var best: [String: (Award, Award.Tier)] = [:]
+            for f in fresh { best[f.0.id] = f }
+            list = best.values.map { (award: $0.0, tier: $0.1) }
         }
-        seen.keys = Array(old.union(s.awards.flatMap(\.keys))).sorted()
-        try? db.setSetting(.awards, seen)
         let last = s.score?.lastWorkout
         let rose = (last?.change ?? 0) >= 0.5 && s.score?.points.last?.day == today
-        // Only the top new tier of each family.
-        var best: [String: (Award, Award.Tier)] = [:]
-        for f in fresh { best[f.0.id] = f }
-        let list = best.values.sorted { ($0.0.group == .secret ? 1 : 0, $0.0.name) < ($1.0.group == .secret ? 1 : 0, $1.0.name) }
-        guard rose || !list.isEmpty else { return }
-        celebration = Celebration(workoutName: workoutName, score: s.score?.current, change: rose ? last?.change : nil,
-                                  movers: rose ? last?.movers ?? [] : [], awards: list.map { (award: $0.0, tier: $0.1) })
+        let items = Achievement.ordered(bests: bests, awards: list)
+        guard rose || !items.isEmpty else { return }
+        celebration = Celebration(workoutName: w.name, score: s.score?.current, change: rose ? last?.change : nil,
+                                  movers: rose ? last?.movers ?? [] : [], achievements: items)
     }
 }

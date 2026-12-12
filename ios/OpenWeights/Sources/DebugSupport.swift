@@ -27,6 +27,7 @@ import GRDB
 ///   -OpenWeightsOpenMuscle YES      Progress opens on Legs
 ///   -OpenWeightsOpenGym YES         on Gyms, open the first gym
 ///   -OpenWeightsLeaveOut YES        on a lift's detail, leave its second-latest workout out
+///   -OpenWeightsCelebrate big       the after-Save celebration (big, light, single, bests)
 extension AppModel {
     func applyDebugLaunchArguments() {
         let defaults = UserDefaults.standard
@@ -92,7 +93,31 @@ extension AppModel {
         }
         if defaults.bool(forKey: "OpenWeightsList"), activeWorkout != nil { showingList = true }
         if defaults.bool(forKey: "OpenWeightsMinimize"), activeWorkout != nil { workoutOpen = false }
+        // -OpenWeightsCelebrate big|light|single|bests: the after-Save celebration with made-up achievements.
+        if let kind = defaults.string(forKey: "OpenWeightsCelebrate") { demoCelebration(kind) }
         if let url = connectorURL { print("OPENWEIGHTS_CONNECTOR_URL \(url.absoluteString)") }
+    }
+
+    /// Real award families from this history, at made-up tiers, so each weight can be checked.
+    private func demoCelebration(_ kind: String) {
+        let awards = standing().awards.filter { $0.group != .secret }
+        func tier(_ metal: Award.Metal, skip: Set<String> = []) -> (award: Award, tier: Award.Tier)? {
+            for a in awards where !skip.contains(a.id) { if let t = a.tiers.first(where: { $0.metal == metal }) { return (a, t) } }
+            return nil
+        }
+        let bests = [Workouts.NewBest(exerciseId: "barbell_back_squat", name: "Back squat", load: 245, reps: 5, gain: 0.04),
+                     Workouts.NewBest(exerciseId: "barbell_bench_press", name: "Bench press", load: 185, reps: 6, gain: 0.02)]
+        var list: [(award: Award, tier: Award.Tier)] = []
+        var used = Set<String>()
+        let metals: [Award.Metal] = switch kind {
+        case "light": [.bronze, .silver, .bronze]
+        case "single": [.gold]
+        case "bests": []
+        default: [.bronze, .silver, .gold, .platinum, .obsidian]
+        }
+        for m in metals { if let x = tier(m, skip: used) { list.append(x); used.insert(x.award.id) } }
+        let items = Achievement.ordered(bests: kind == "single" ? [] : (kind == "bests" ? [bests[0]] : bests), awards: list)
+        celebration = Celebration(workoutName: "Lower B", score: 1452, change: 16, movers: ["Back squat"], achievements: items)
     }
 
     private func seedDemoProgram() {

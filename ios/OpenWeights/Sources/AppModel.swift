@@ -400,7 +400,7 @@ final class AppModel {
             endGuide()
             activeWorkout = nil
             reload()
-            if w.doneCount > 0 { celebrate(workoutName: w.name) }
+            if w.doneCount > 0 { celebrate(workout: w) }
             Task { await syncNow() }
             Task { await backup.backUp(db) }
         } catch {
