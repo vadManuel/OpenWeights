@@ -326,7 +326,8 @@ struct WeekStrip: View {
                                     Circle().fill(Palette.done)
                                     Image(systemName: "checkmark").font(.footnote.weight(.heavy)).foregroundStyle(Palette.onDone)
                                 case .planned:
-                                    Circle().strokeBorder(d.isToday ? Palette.accent : Palette.text, lineWidth: d.isToday ? 3 : 2)
+                                    // Today is a solid disc: with no accent hue, shape tells it from planned days.
+                                    if d.isToday { Circle().fill(Palette.accent) } else { Circle().strokeBorder(Palette.text, lineWidth: 2) }
                                 case .rest:
                                     if d.isToday { Circle().strokeBorder(Palette.accent, lineWidth: 3) }
                                     Circle().fill(Palette.tertiary).frame(width: 5, height: 5)

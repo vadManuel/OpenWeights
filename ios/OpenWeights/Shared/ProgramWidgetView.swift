@@ -4,7 +4,7 @@ import WidgetKit
 /// The Training widget (#14). With a program: the program, the week you're in as days (small)
 /// and the whole block as a grid of days (medium). Without one: this week (small), and the
 /// next workout beside the last 8 weeks (medium). Done days are green, missed ones dashed,
-/// today a violet ring, planned ones outlined. Follows light and dark; reads by shape when tinted.
+/// today a thick ink ring, planned ones a thin grey outline. Follows light and dark; reads by shape when tinted.
 struct ProgramWidgetView: View {
     @Environment(\.widgetFamily) private var envFamily
     let summary: WidgetSummary?
@@ -225,7 +225,7 @@ struct WTag: View {
     var body: some View {
         Text(text).font(.caption2.weight(.bold))
             .padding(.horizontal, 6).padding(.vertical, 2)
-            .foregroundStyle(ink ? WColor.ground : .white)
+            .foregroundStyle(ink ? WColor.ground : WColor.onAccent)
             .background(ink ? WColor.text : WColor.accent, in: RoundedRectangle(cornerRadius: 2))
     }
 }
@@ -239,7 +239,7 @@ enum WColor {
     static let text = dynamic(0x17191C, 0xECEEEA)
     static let secondary = dynamic(0x5A6067, 0xA9AEB3)
     static let stroke = dynamic(0x7A8086, 0x737980)
-    static let accent = dynamic(0x6E36D9, 0xA68AF5)
+    static let accent = dynamic(0x17191C, 0xECEEEA) // ink / chalk: no accent hue
     static let done = dynamic(0x1B7A47, 0x4CC082)
     static let onAccent = dynamic(0xFFFFFF, 0x17191C)
     static let hairline = dynamic(0xC3C7C2, 0x3A3D42)

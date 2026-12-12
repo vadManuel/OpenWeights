@@ -3,7 +3,7 @@ import SwiftUI
 
 // Equipment you can see: the barbell with its plates, the dumbbell pair, the kettlebell, the
 // machine's weight stack with the pin. Plates are drawn in competition colours (the only
-// colour they carry); everything else is iron, so nothing competes with the violet accent.
+// colour they carry); everything else is iron, so nothing competes with them.
 
 /// Competition plate colours: lb (55 red, 45 blue, 35 yellow, 25 green, 10 white) and kg
 /// (25 red, 20 blue, 15 yellow, 10 green, 5 white); smaller change plates are steel.

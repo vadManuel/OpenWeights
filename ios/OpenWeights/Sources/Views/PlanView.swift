@@ -173,7 +173,7 @@ struct WeekList: View {
     }
 }
 
-/// A week's seven days as dots: done (green tick), today (violet ring), planned (ink ring),
+/// A week's seven days as dots: done (green tick), today (solid disc), planned (ink ring),
 /// missed (dashed), rest (a dot).
 struct DayDots: View {
     @Environment(AppModel.self) private var model
@@ -190,7 +190,9 @@ struct DayDots: View {
                         case .done:
                             Circle().fill(Palette.done)
                             Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(Palette.onDone)
-                        case .planned: Circle().strokeBorder(today ? Palette.accent : Palette.text, lineWidth: today ? 3 : 2)
+                        case .planned:
+                            // Today is a solid disc: with no accent hue, shape tells it from planned days.
+                            if today { Circle().fill(Palette.accent) } else { Circle().strokeBorder(Palette.text, lineWidth: 2) }
                         case .missed: Circle().strokeBorder(Palette.secondary, style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
                         case .rest:
                             if today { Circle().strokeBorder(Palette.accent, lineWidth: 3) }

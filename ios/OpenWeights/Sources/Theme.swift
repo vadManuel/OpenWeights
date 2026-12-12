@@ -1,11 +1,11 @@
 import SwiftUI
 import UIKit
 
-/// Chalk and ink with one violet accent (the design canvas, "Direction: simple + glass +
-/// violet"). Light mode is the gym whiteboard, dark mode rubber floor and cast iron. Colour
-/// has one meaning each: violet = act / now, green = done, yellow = a personal best, red =
-/// errors and deleting, and real competition colours only on drawn plates. Every colour
-/// adapts to light and dark mode.
+/// Chalk and ink, no accent hue (owner, Dec 12: violet out, pure black and white). Light mode
+/// is the gym whiteboard, dark mode rubber floor and cast iron. The main action and "now" are
+/// solid ink (light) or solid chalk (dark); colour keeps one meaning each: green = done,
+/// yellow = a personal best, red = errors and deleting, and real competition colours only on
+/// drawn plates. Every colour adapts to light and dark mode.
 enum Palette {
     /// Screen background: whiteboard / rubber.
     static let ground = dynamic(light: 0xF3F4F1, dark: 0x1A1B1D)
@@ -25,12 +25,13 @@ enum Palette {
     /// Captions and column labels: at least 4.5:1 on ground, surface and raised.
     static let tertiary = dynamic(light: 0x5F656C, dark: 0x9EA4AA)
 
-    /// The accent fill for the main action and "now". Text on it is `onAccent`. Violet: the
-    /// one hue competition plates don't use, and set apart from the blue plate by brightness.
-    static let accent = dynamic(light: 0x6E36D9, dark: 0xA68AF5)
+    /// The fill for the main action and "now": solid ink / solid chalk, so no hue competes with
+    /// the plates. Text on it is `onAccent`. "Now" next to other ink uses shape (a filled disc,
+    /// a thicker edge), never colour alone.
+    static let accent = dynamic(light: 0x17191C, dark: 0xECEEEA)
     static let onAccent = dynamic(light: 0xFFFFFF, dark: 0x17191C)
     /// The accent as text or an icon on a surface.
-    static let accentText = dynamic(light: 0x6E36D9, dark: 0xB39DFF)
+    static let accentText = dynamic(light: 0x17191C, dark: 0xECEEEA)
     /// Done: ticks, trained days. Text on it is `onDone`.
     static let done = dynamic(light: 0x1B7A47, dark: 0x4CC082)
     static let onDone = dynamic(light: 0xFFFFFF, dark: 0x0E0F10)

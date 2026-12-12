@@ -1339,7 +1339,7 @@ struct IntervalStepView: View {
     }
 }
 
-/// Every interval as a block, width by time: done ones ink, the current one violet, the rest
+/// Every interval as a block, width by time: done ones grey, the current one solid ink, the rest
 /// outlined; hard ones taller. A caption says where you are and what's left (#7).
 struct IntervalStrip: View {
     let intervals: [CardioInterval]
@@ -1355,7 +1355,7 @@ struct IntervalStrip: View {
                     ForEach(Array(intervals.enumerated()), id: \.offset) { k, it in
                         let w = max(4, (geo.size.width - gaps) * CGFloat(Double(it.seconds) / max(total, 1)))
                         RoundedRectangle(cornerRadius: 5)
-                            .fill(k < current ? Palette.text : k == current ? Palette.accent : Color.clear)
+                            .fill(k < current ? Palette.chartMark : k == current ? Palette.accent : Color.clear)
                             .overlay { if k > current { RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.stroke, lineWidth: 1.5) } }
                             .frame(width: w, height: it.kind == "work" ? 28 : 18)
                             .frame(height: 28, alignment: .bottom)

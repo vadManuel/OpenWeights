@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What the assistant wrote for this workout (#20), shown in the moment between Start and
-/// the first set: the words arrive one by one, a violet bar fills while you settle in, and
+/// the first set: the words arrive one by one, a bar fills while you settle in, and
 /// the workout begins on its own after 15 seconds, or on a tap.
 struct IntroView: View {
     @Environment(AppModel.self) private var model

@@ -14,8 +14,8 @@ struct OpenWeightsWidgets: WidgetBundle {
     }
 }
 
-/// The lock screen card is dark iron in every mode; violet is the main action and "now".
-private let volt = Color(red: 0xA6 / 255, green: 0x8A / 255, blue: 0xF5 / 255)
+/// The lock screen card is dark iron in every mode; chalk is the main action and "now".
+private let volt = Color(red: 0xEC / 255, green: 0xEE / 255, blue: 0xEA / 255) // chalk: the card is always dark
 private let ink = Color(red: 0x17 / 255, green: 0x19 / 255, blue: 0x1C / 255)
 private let card = Color(red: 0x2A / 255, green: 0x2D / 255, blue: 0x31 / 255)
 private let grey = Color(red: 0xA3 / 255, green: 0xA9 / 255, blue: 0xB3 / 255)
