@@ -7,7 +7,7 @@ struct ProgramWidget: Widget {
         StaticConfiguration(kind: "OpenWeightsProgram", provider: HomeProvider()) { entry in
             ProgramWidgetView(summary: entry.summary, date: entry.date)
                 .containerBackground(for: .widget) { WColor.ground }
-                .widgetURL(URL(string: "openweights://plan"))
+                .widgetURL(URL(string: "openweights://today"))
         }
         .configurationDisplayName("Training")
         .description("Your program as a grid of days, or without one, this week and your next workout.")
@@ -35,7 +35,7 @@ struct LockWeekWidget: Widget {
         StaticConfiguration(kind: "OpenWeightsLockWeek", provider: HomeProvider()) { entry in
             LockWeekView(summary: entry.summary)
                 .containerBackground(for: .widget) { Color.clear }
-                .widgetURL(URL(string: "openweights://plan"))
+                .widgetURL(URL(string: "openweights://today"))
         }
         .configurationDisplayName("This week")
         .description("Workouts done of this week's plan.")

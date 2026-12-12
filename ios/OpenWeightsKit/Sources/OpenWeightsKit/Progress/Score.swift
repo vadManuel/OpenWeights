@@ -39,7 +39,7 @@ public struct Score: Sendable, Equatable {
 
     /// Where the points came from, grouped.
     public enum Area: String, CaseIterable, Sendable, Identifiable {
-        case pull = "Pull", legs = "Legs", push = "Push", core = "Core", engine = "Engine", other = "Other"
+        case pull = "Pull", legs = "Legs", push = "Push", core = "Core", cardio = "Cardio", prehab = "Prehab"
         public var id: String { rawValue }
     }
 
@@ -80,7 +80,7 @@ public struct Score: Sendable, Equatable {
     public func byArea(since day: String?) -> [Change] {
         var sum: [Area: Double] = [:]
         for (d, list) in moves where day.map({ d > $0 }) ?? true {
-            for m in list { sum[areas[m.item] ?? .other, default: 0] += m.points }
+            for m in list { sum[areas[m.item] ?? .prehab, default: 0] += m.points }
         }
         return sum.filter { abs($0.value) >= 0.5 }.map { Change(name: $0.key.rawValue, points: $0.value) }
             .sorted { $0.points > $1.points }
@@ -96,8 +96,8 @@ public struct Score: Sendable, Equatable {
         case "squat", "hinge", "lunge", "calf_raise", "knee_flexion", "knee_extension", "hip_adduction", "hip_abduction",
              "glute_isolation", "olympic", "jump": .legs
         case "core_flexion", "core_rotation", "core_stability": .core
-        case "conditioning", "carry", "cardio": .engine
-        default: .other
+        case "conditioning", "carry", "cardio": .cardio
+        default: .prehab
         }
     }
 
@@ -130,7 +130,7 @@ public struct Score: Sendable, Equatable {
                 let v = d / Double(c.durationS) * pow(Double(c.durationS) / 1200, 0.06 / 1.06)
                 let id = "cardio:\(c.modality)"
                 items[id] = max(items[id] ?? 0, v)
-                names[id] = c.modality == "run" ? "Running" : "Rowing"; areas[id] = .engine
+                names[id] = c.modality == "run" ? "Running" : "Rowing"; areas[id] = .cardio
             }
             guard !items.isEmpty else { continue }
             byDay[s.day, default: [:]].merge(items) { max($0, $1) }
