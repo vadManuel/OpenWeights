@@ -61,7 +61,8 @@ public struct GuideState: Codable, Sendable, Equatable {
 public enum GuideEvent: Equatable, Sendable {
     /// A set, hold or cardio block starts. `newExercise`: move to a different station.
     case go(newExercise: Bool)
-    /// Rest begins. `roundDone`: the end of a superset or circuit round.
+    /// Rest begins. `roundDone`: the end of a superset or circuit round. `seconds` 0: moving
+    /// on to another exercise, which waits for the user (no clock).
     case rest(seconds: Int, roundDone: Bool)
     /// The 10-second get-ready before a timed set.
     case getReady
@@ -448,16 +449,22 @@ extension WorkoutDraft {
         return enter(.set(item: i, set: j), at: t)
     }
 
-    /// After logging `step`: rest if the plan says so, else straight to the next step.
+    /// After logging `step`: the next set of the same exercise (or the next move of a
+    /// superset or circuit) follows the plan's rest clock; moving on to another exercise
+    /// waits until the user taps Continue (owner: only circuits and intervals run on timers).
     mutating func advance(from step: GuideStep, at t: Date) -> [GuideEvent] {
         guard let next = nextPending(after: guideSteps.firstIndex(of: step)) else { return finishGuide(at: t) }
-        guard case let .set(i, j) = step else { return goTo(next, at: t, from: step) }
+        guard case let .set(i, j) = step else { return waitForNext(next, at: t, rate: nil) }
         let rest = restAfter(item: i, set: j) ?? 0
         let run = displayGroups.first { $0.contains(i) } ?? [i]
+        let nextItem: Int? = { if case let .set(k, _) = next { return k } else { return nil } }()
+        // Flowing: the same exercise again, or a superset/circuit partner in the workout itself.
+        let flows = nextItem == i || (nextItem.map { run.contains($0) } == true && items[i].groupKind != nil && items[i].phase == nil)
         let exerciseDone = run.allSatisfy { k in !items[k].sets.indices.contains { isPending(.set(item: k, set: $0)) } }
         let roundDone = run.count > 1 && run.allSatisfy { k in items[k].sets.count <= j || !isPending(.set(item: k, set: j)) }
         // Effort is asked after rep sets only: a hold has no "reps left".
         let rate = exerciseDone && !items[i].measure(of: items[i].sets[j]).isTimed && items[i].phase == nil ? run.map { items[$0].id } : nil
+        guard flows else { return waitForNext(next, at: t, rate: rate) }
         guard rest > 0 else {
             guide?.rate = rate
             return goTo(next, at: t, from: step)
@@ -472,6 +479,20 @@ extension WorkoutDraft {
         guide?.rate = rate
         guide?.cued = nil
         return [.rest(seconds: rest, roundDone: roundDone)]
+    }
+
+    /// Rest with no clock before another exercise: it starts when the user taps Continue.
+    mutating func waitForNext(_ next: GuideStep, at t: Date, rate: [UUID]?) -> [GuideEvent] {
+        let nextId = id(of: next)
+        guide?.current = nextId
+        guide?.phase = .rest
+        guide?.endsAt = nil
+        guide?.total = nil
+        guide?.since = t
+        guide?.heldFrom = nil
+        guide?.rate = rate
+        guide?.cued = nil
+        return [.rest(seconds: 0, roundDone: false)]
     }
 
     mutating func goTo(_ next: GuideStep, at t: Date, from: GuideStep?) -> [GuideEvent] {

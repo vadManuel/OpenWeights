@@ -38,7 +38,11 @@ struct GuidedTests {
         #expect(w.tick(now: at(150)) == [.go(newExercise: false)])
         #expect(w.guide?.phase == .set)
 
-        #expect(w.completeStep(now: at(200)) == [.rest(seconds: 120, roundDone: false)])
+        // The last squat set: on to rows, which waits for Continue (no clock between exercises).
+        #expect(w.completeStep(now: at(200)) == [.rest(seconds: 0, roundDone: false)])
+        #expect(w.guide?.phase == .rest && w.guide?.endsAt == nil && w.guideStep == .set(item: 1, set: 0))
+        #expect(w.tick(now: at(900)) == []) // however long it takes
+        #expect(w.guide?.phase == .rest)
         #expect(w.guide?.rate == [w.items[0].id]) // last squat set: ask about it
         w.rate(.oneOrTwo)
         #expect(w.items[0].sets[1].rpe == 8.5 && w.items[0].sets[0].rpe == nil)
@@ -70,7 +74,8 @@ struct GuidedTests {
                        item("curl", group: 1, sets: 1)])
         _ = w.startGuide(now: at(0))
         _ = w.completeStep(now: at(10))
-        #expect(w.completeStep(now: at(20)) == [.rest(seconds: 90, roundDone: true)])
+        // The superset's last round, then curls: Continue, not the round's 90 s.
+        #expect(w.completeStep(now: at(20)) == [.rest(seconds: 0, roundDone: false)])
         #expect(w.guide?.rate == [w.items[0].id, w.items[1].id])
         w.rate(.noneLeft)
         #expect(w.items[0].sets[0].rpe == 10 && w.items[1].sets[0].rpe == 10)
@@ -91,13 +96,29 @@ struct GuidedTests {
     }
 
     @Test func catchesUpSilentlyAfterBeingSuspended() {
+        var w = draft([item("plank", group: 0, sets: 2, rest: 60, measure: .time, time: 40)])
+        _ = w.startGuide(now: at(0)) // ready until 10, hold until 50, rest until 110, ready until 120, hold until 160
+        #expect(w.tick(now: at(500)) == []) // long past: no stale cues
+        #expect(w.items[0].sets[1].done && w.items[0].sets[1].timeS == 40)
+        #expect(w.guide?.phase == .done)
+    }
+
+    @Test func movingToAnotherExerciseWaitsForContinueButCircuitsFlow() {
+        // Straight sets, then a new exercise: no clock until Continue; then a hold gets its get-ready.
         var w = draft([item("squat", group: 0, sets: 1, rest: 60),
                        item("plank", group: 1, sets: 1, rest: 60, measure: .time, time: 40)])
         _ = w.startGuide(now: at(0))
-        _ = w.completeStep(now: at(10)) // rest until 70, then ready until 80, hold until 120
-        #expect(w.tick(now: at(500)) == []) // long past: no stale cues
-        #expect(w.items[1].sets[0].done && w.items[1].sets[0].timeS == 40)
-        #expect(w.guide?.phase == .done)
+        #expect(w.completeStep(now: at(10)) == [.rest(seconds: 0, roundDone: false)])
+        #expect(w.tick(now: at(500)) == [] && w.guide?.phase == .rest)
+        #expect(w.skipClock(now: at(510)) == [.getReady])
+        #expect(w.guideStep == .set(item: 1, set: 0) && w.guide?.phase == .ready)
+
+        // A circuit keeps its timers between its moves.
+        var c = draft([item("swing", group: 0, sets: 2, kind: "circuit", between: 15, round: 60),
+                       item("burpee", group: 0, sets: 2, kind: "circuit", between: 15, round: 60)])
+        _ = c.startGuide(now: at(0))
+        #expect(c.completeStep(now: at(30)) == [.rest(seconds: 15, roundDone: false)])
+        #expect(c.tick(now: at(45)) == [.go(newExercise: true)])
     }
 
     @Test func pauseFreezesTheClock() {

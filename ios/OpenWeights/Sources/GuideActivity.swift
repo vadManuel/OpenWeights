@@ -45,7 +45,9 @@ enum GuideActivity {
             s.hero = w.hero(item: i, set: j).main
         case (.rest?, _):
             s.phase = .rest
-            s.title = "Rest"
+            s.title = g?.endsAt == nil && g?.pausedLeft == nil ? "Up next" : "Rest"
+            // No clock before another exercise: time since the last set counts up instead.
+            if g?.endsAt == nil, g?.pausedLeft == nil, g?.isPaused == false { s.elapsedFrom = g?.since }
             s.detail = w.nextLine(units: .metric).map { "Next: \($0)" } ?? "Then you're done"
         case let (.ready?, .set(i, _)?):
             s.phase = .ready

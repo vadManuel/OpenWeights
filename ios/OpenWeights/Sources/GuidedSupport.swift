@@ -138,8 +138,13 @@ extension AppModel {
             player.play(.go, say: w.spokenStep(newExercise: newExercise, units: units))
             flashCue(Palette.accent)
         case let .rest(seconds, roundDone):
-            let rest = Self.spoken(seconds: seconds)
-            player.play(.rest, say: roundDone ? "Round done. Rest, \(rest)." : "Rest, \(rest).")
+            if seconds == 0 {
+                // On to another exercise: no clock, it waits for Continue.
+                player.play(.rest, say: w.nextLine(units: units).map { "Next: \($0). Continue when you're ready." } ?? "Continue when you're ready.")
+            } else {
+                let rest = Self.spoken(seconds: seconds)
+                player.play(.rest, say: roundDone ? "Round done. Rest, \(rest)." : "Rest, \(rest).")
+            }
             flashCue(Palette.secondary)
         case .getReady:
             var text: String?
@@ -405,7 +410,8 @@ struct WorkoutAccessory: View {
         if g.isPaused { return "Paused · \(w.name)" }
         switch g.phase {
         case .rest:
-            let left = g.endsAt.map { Duration.seconds(Int(max(0, $0.timeIntervalSinceNow).rounded(.up))).formatted(.time(pattern: .minuteSecond)) } ?? ""
+            guard let end = g.endsAt else { return "Up next · \(w.name)" } // waits for Continue
+            let left = Duration.seconds(Int(max(0, end.timeIntervalSinceNow).rounded(.up))).formatted(.time(pattern: .minuteSecond))
             return "Rest \(left) · \(w.name)"
         case .done: return "Done · \(w.name)"
         default: return w.nextLine(units: .metric) ?? w.name

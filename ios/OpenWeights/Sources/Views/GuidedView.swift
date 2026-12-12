@@ -786,7 +786,15 @@ struct RestStepView: View {
     }
 
     @ViewBuilder func restButtons(_ w: WorkoutDraft) -> some View {
-        if type.isAccessibilitySize {
+        if w.guide?.endsAt == nil, w.guide?.pausedLeft == nil {
+            // Another exercise next: no clock to nudge, one button to go on.
+            Button("Continue") {
+                guard !model.guideGuarded else { return }
+                model.guide { w, now in w.skipClock(now: now) }
+            }
+            .buttonStyle(PrimaryButtonStyle(height: 60))
+            .accessibilityHint("Starts the next exercise")
+        } else if type.isAccessibilitySize {
             // Big text: Start on its own row, the clock buttons under it.
             VStack(spacing: 8) {
                 Button(startLabel(w)) {
@@ -833,7 +841,8 @@ struct RestStepView: View {
     }
 
     @ViewBuilder func panelContent(_ w: WorkoutDraft, _ g: GuideState) -> some View {
-            RestClock(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft)
+            if g.endsAt == nil, g.pausedLeft == nil { BetweenExercises(since: g.since) }
+            else { RestClock(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft) }
             if case let .set(i, j)? = w.lastLoggedStep {
                 HStack(spacing: 10) {
                     if best { TapeTag("Best", .best) }
@@ -973,6 +982,26 @@ struct RatingView: View {
 }
 
 /// The rest clock: stamped minutes and seconds, and a bar that empties.
+/// Before another exercise: no countdown, just how long since the last set, counting up.
+struct BetweenExercises: View {
+    let since: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let elapsed = Int(max(0, ctx.date.timeIntervalSince(since)))
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Rest, then continue when you're ready").font(.headline).foregroundStyle(Palette.text)
+                Text(Duration.seconds(elapsed).formatted(.time(pattern: .minuteSecond)))
+                    .font(.stamped(56)).monospacedDigit().foregroundStyle(Palette.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .contentTransition(.numericText())
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Resting, \(Duration.seconds(elapsed).formatted(.units(allowed: [.minutes, .seconds], width: .wide))). Continue when you're ready.")
+        }
+    }
+}
+
 struct RestClock: View {
     let endsAt: Date?
     let total: Double?
