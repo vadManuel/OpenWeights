@@ -192,7 +192,7 @@ struct ScoreView: View {
                     .accessibilityLabel("Range: \(range.label)")
             }
         }
-        .task { score = model.standing().score }
+        .task { score = await model.loadStanding().score }
     }
 
     func content(_ score: Score) -> some View {

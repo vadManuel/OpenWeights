@@ -136,20 +136,24 @@ public struct Score: Sendable, Equatable {
             byDay[s.day, default: [:]].merge(items) { max($0, $1) }
             sessionItems.append((s.day, Set(items.keys)))
         }
-        let days = byDay.keys.sorted()
-        guard let firstDay = days.first else { return nil }
+        // Day numbers from here on: date strings are slow to compare by calendar.
+        let dayNumbers = byDay.keys.map(CivilDay.number).sorted()
+        let byNumber = Dictionary(uniqueKeysWithValues: byDay.map { (CivilDay.number($0.key), $0.value) })
+        let sessionNumbers = sessionItems.map { (day: CivilDay.number($0.day), items: $0.items) }
+        let todayN = CivilDay.number(today)
+        guard !dayNumbers.isEmpty else { return nil }
 
-        // Ticks: every workout day, plus a weekly tick through time off (and up to today).
-        var ticks: [String] = []
-        for (i, d) in days.enumerated() {
+        // Ticks: every workout day, plus a weekly tick through time off (and today during time off).
+        var ticks: [Int] = []
+        for (i, d) in dayNumbers.enumerated() {
             ticks.append(d)
-            let end = i + 1 < days.count ? days[i + 1] : today
-            var t = calendar.adding(days: 7, to: d)
-            while t < end { ticks.append(t); t = calendar.adding(days: 7, to: t) }
+            let end = i + 1 < dayNumbers.count ? dayNumbers[i + 1] : todayN
+            var t = d + 7
+            while t < end { ticks.append(t); t += 7 }
         }
-        // During time off, today's value too.
-        if let last = ticks.last, last < today, calendar.days(from: days.last!, to: today) > graceDays { ticks.append(today) }
-        struct Item { var recent: [(day: String, v: Double)] = []; var anchor = 0.0; var anchorDay = ""; var level = 0.0 }
+        if let last = ticks.last, last < todayN, todayN - dayNumbers.last! > graceDays { ticks.append(todayN) }
+
+        struct Item { var recent: [(day: Int, v: Double)] = []; var anchor = 0.0; var anchorDay = 0; var level = 0.0 }
         var items: [String: Item] = [:]
         var score = start
         var points: [Point] = []
@@ -157,19 +161,19 @@ public struct Score: Sendable, Equatable {
         var sessionCursor = 0
 
         for tick in ticks {
-            let trained = byDay[tick] ?? [:]
-            while sessionCursor < sessionItems.count, sessionItems[sessionCursor].day <= tick { sessionCursor += 1 }
+            let trained = byNumber[tick] ?? [:]
+            while sessionCursor < sessionNumbers.count, sessionNumbers[sessionCursor].day <= tick { sessionCursor += 1 }
             var weight: [String: Double] = [:]
-            for s in sessionItems[max(0, sessionCursor - window)..<sessionCursor] { for i in s.items { weight[i, default: 0] += 1 } }
+            for s in sessionNumbers[max(0, sessionCursor - window)..<sessionCursor] { for i in s.items { weight[i, default: 0] += 1 } }
 
             // (item, weight, log change) for every item that had a level before today.
             var deltas: [(id: String, w: Double, d: Double)] = []
             for (id, var item) in items {
-                let slipWeeks = Double(max(0, calendar.days(from: item.anchorDay, to: tick) - graceDays)) / 7
+                let slipWeeks = Double(max(0, tick - item.anchorDay - graceDays)) / 7
                 let slipped = item.anchor * max(floor, pow(slipPerWeek, slipWeeks))
                 var level = slipped
                 if let v = trained[id] {
-                    if let last = item.recent.last, calendar.days(from: last.day, to: tick) > graceDays { item.recent = [] }
+                    if let last = item.recent.last, tick - last.day > graceDays { item.recent = [] }
                     item.recent.append((tick, v)); item.recent = Array(item.recent.suffix(3))
                     let trend = item.recent.map(\.v).max() ?? v
                     if trend >= slipped { item.anchor = trend; item.anchorDay = tick; level = trend }
@@ -183,15 +187,16 @@ public struct Score: Sendable, Equatable {
             for (id, v) in trained where items[id] == nil {
                 items[id] = Item(recent: [(tick, v)], anchor: v, anchorDay: tick, level: v)
             }
+            let day = CivilDay.string(tick)
             let denom = deltas.reduce(0) { $0 + $1.w }
             let total = deltas.reduce(0) { $0 + $1.w * $1.d }
             if denom > 0, total != 0 {
                 let before = score
                 score *= exp(total / denom)
                 let change = score - before
-                moves[tick] = deltas.filter { $0.d != 0 }.map { ($0.id, change * $0.w * $0.d / total) }
+                moves[day] = deltas.filter { $0.d != 0 }.map { ($0.id, change * $0.w * $0.d / total) }
             }
-            points.append(Point(day: tick, value: score, workout: !trained.isEmpty))
+            points.append(Point(day: day, value: score, workout: !trained.isEmpty))
         }
         return Score(points: points, moves: moves.mapValues { $0.map { (item: $0.0, points: $0.1) } }, names: names, areas: areas)
     }

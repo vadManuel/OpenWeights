@@ -73,7 +73,7 @@ struct AwardsView: View {
         .navigationTitle("Awards")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $open) { AwardSheet(award: $0) }
-        .task { standing = model.standing() }
+        .task { standing = await model.loadStanding() }
     }
 
     var firstMonth: String? {

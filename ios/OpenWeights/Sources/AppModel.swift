@@ -51,6 +51,8 @@ final class AppModel {
     var intro: Intro?
     /// The score's change and new awards, shown once after Save.
     var celebration: Celebration?
+    /// The score and awards, worked out once per change to the data (dropped on reload).
+    @ObservationIgnored var standingCache: (key: String, value: Standing)?
     let backup = CloudBackup()
     /// Length of the current rest period, for the timer ring. Not saved: after a relaunch
     /// the ring starts full from what's left.
@@ -146,6 +148,7 @@ final class AppModel {
     }
 
     func reload() {
+        standingCache = nil
         do {
             account = try db.setting(.account, as: AccountSettings.self)
             units = try db.setting(.units, as: Units.self) ?? .metric

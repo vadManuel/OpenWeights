@@ -81,23 +81,31 @@ struct ProgressTab: View {
                 .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
             }
             .defaultScrollAnchor(DebugFlags.bool("OpenWeightsScrollEnd") ? .bottom : .top)
-            .task(id: "\(range.rawValue)-\(model.history.first?.id ?? "")-\(model.history.count)") { load() }
+            .task(id: "\(range.rawValue)-\(model.history.first?.id ?? "")-\(model.history.count)") { await load() }
     }
 
-    func load() {
-        let stats = ProgressStats(db: model.db)
-        do {
-            defer {
-                if DebugFlags.bool("OpenWeightsOpenLift"), model.progressPath.isEmpty, let first = data?.lifts.first { model.progressPath.append(LiftRoute(exerciseId: first.exerciseId)) }
-                if DebugFlags.bool("OpenWeightsOpenMuscle"), model.progressPath.isEmpty { model.progressPath.append(MuscleRoute(name: "Legs")) }
-                if DebugFlags.bool("OpenWeightsOpenScore"), model.progressPath.isEmpty { model.progressPath.append(ScoreRoute()) }
-                if DebugFlags.bool("OpenWeightsOpenAwards"), model.progressPath.isEmpty { model.progressPath.append(AwardsRoute()) }
-                if DebugFlags.bool("OpenWeightsCelebrate"), model.celebration == nil, let st = data?.standing,
-                   let a = st.awards.first(where: { $0.id == "comeback" && $0.isEarned }) ?? st.awards.first(where: \.isEarned), let t = a.top {
-                    model.celebration = Celebration(workoutName: "Strength A", score: st.score?.current, change: 12, movers: ["Lat Pulldown", "One-Arm Dumbbell Row"], awards: [(a, t)])
-                }
+    func load() async {
+        let (db, today, range) = (model.db, model.today, range)
+        let result = await Task.detached(priority: .userInitiated) {
+            Result { () throws -> (ProgressStats.Consistency, [ProgressStats.Lift], [ProgressStats.MuscleSets], Int) in
+                let stats = ProgressStats(db: db)
+                return (try stats.consistency(range, today: today), try stats.lifts(range, today: today),
+                        try stats.muscleSets(today: today), try DatabaseBackup.summary(db).workouts)
             }
-            let lifts = try stats.lifts(range, today: model.today)
+        }.value
+        let standing = await model.loadStanding()
+        defer {
+            if DebugFlags.bool("OpenWeightsOpenLift"), model.progressPath.isEmpty, let first = data?.lifts.first { model.progressPath.append(LiftRoute(exerciseId: first.exerciseId)) }
+            if DebugFlags.bool("OpenWeightsOpenMuscle"), model.progressPath.isEmpty { model.progressPath.append(MuscleRoute(name: "Legs")) }
+            if DebugFlags.bool("OpenWeightsOpenScore"), model.progressPath.isEmpty { model.progressPath.append(ScoreRoute()) }
+            if DebugFlags.bool("OpenWeightsOpenAwards"), model.progressPath.isEmpty { model.progressPath.append(AwardsRoute()) }
+            if DebugFlags.bool("OpenWeightsCelebrate"), model.celebration == nil, let st = data?.standing,
+               let a = st.awards.first(where: { $0.id == "comeback" && $0.isEarned }) ?? st.awards.first(where: \.isEarned), let t = a.top {
+                model.celebration = Celebration(workoutName: "Strength A", score: st.score?.current, change: 12, movers: ["Lat Pulldown", "One-Arm Dumbbell Row"], awards: [(a, t)])
+            }
+        }
+        switch result {
+        case .success(let (consistency, lifts, muscles, workouts)):
             var pictures: [String: LoadPicture] = [:]
             if let resolver = try? model.workouts.resolver(model.units, gym: model.todaysGym) {
                 for lift in lifts.prefix(5) {
@@ -107,10 +115,8 @@ struct ProgressTab: View {
                                                             barKind: resolver.barKind(for: ex, gym: model.todaysGym))
                 }
             }
-            data = Loaded(consistency: try stats.consistency(range, today: model.today), lifts: lifts,
-                          muscles: try stats.muscleSets(today: model.today),
-                          workouts: try DatabaseBackup.summary(model.db).workouts, pictures: pictures, standing: model.standing())
-        } catch {
+            data = Loaded(consistency: consistency, lifts: lifts, muscles: muscles, workouts: workouts, pictures: pictures, standing: standing)
+        case .failure(let error):
             model.message = "Couldn't load progress: \(error.localizedDescription)"
         }
     }

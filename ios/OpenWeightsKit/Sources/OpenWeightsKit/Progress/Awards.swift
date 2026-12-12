@@ -127,24 +127,24 @@ public enum AwardBook {
         func all(score: Score?, target: Int) -> [Award] {
             var out: [Award] = []
             let s = sessions
-            let byWeek = Dictionary(grouping: s) { calendar.weekStart($0.day) }
+            let byWeek = Dictionary(grouping: s) { CivilDay.string(CivilDay.weekStart(CivilDay.number($0.day))) }
 
             // Weeks in a row.
             var streakLine: [(String, Double)] = []
-            var weeks = Set<String>()
+            var weeks = Set<Int>()
             var best = 0
             for x in s {
-                let w = calendar.weekStart(x.day)
+                let w = CivilDay.weekStart(CivilDay.number(x.day))
                 weeks.insert(w)
                 var k = w, run = 0
-                while weeks.contains(k) { run += 1; k = calendar.adding(days: -7, to: k) }
+                while weeks.contains(k) { run += 1; k -= 7 }
                 best = max(best, run)
                 streakLine.append((x.day, Double(best)))
             }
-            let thisWeek = calendar.weekStart(today)
-            var k = weeks.contains(thisWeek) ? thisWeek : calendar.adding(days: -7, to: thisWeek)
+            let thisWeek = CivilDay.weekStart(CivilDay.number(today))
+            var k = weeks.contains(thisWeek) ? thisWeek : thisWeek - 7
             var current = 0
-            while weeks.contains(k) { current += 1; k = calendar.adding(days: -7, to: k) }
+            while weeks.contains(k) { current += 1; k -= 7 }
             out.append(make("streak", "Weeks in a row", .showingUp, .medal, rule: "Weeks in a row with at least one workout.",
                             tiers: [4, 8, 12, 26, 52].map { (Double($0), "\($0)", "\($0) weeks in a row") },
                             timeline: streakLine, progress: Double(current), text: { "\(Int($0)) \(Int($0) == 1 ? "week" : "weeks")" },
@@ -179,10 +179,10 @@ public enum AwardBook {
             var comebacks: [String] = []
             var prev: String?
             for x in s {
-                if let p = prev, calendar.days(from: p, to: x.day) >= 21 {
-                    let w0 = calendar.weekStart(x.day)
-                    let w3 = calendar.adding(days: 21, to: w0)
-                    if (0..<4).allSatisfy({ weeks.contains(calendar.adding(days: 7 * $0, to: w0)) }),
+                if let p = prev, CivilDay.number(x.day) - CivilDay.number(p) >= 21 {
+                    let w0 = CivilDay.weekStart(CivilDay.number(x.day))
+                    let w3 = CivilDay.string(w0 + 21)
+                    if (0..<4).allSatisfy({ weeks.contains(w0 + 7 * $0) }),
                        let day = byWeek[w3]?.map(\.day).min(), day <= today {
                         comebacks.append(day)
                     }
@@ -247,7 +247,7 @@ public enum AwardBook {
                 }
                 if volume > 0 { moved.append((x.day, volume)) }
                 for (ex, e) in day {
-                    if let last = lastSeen[ex], calendar.days(from: last, to: x.day) > 28, let b = allBest[ex] { targetAfterBreak[ex] = b }
+                    if let last = lastSeen[ex], CivilDay.number(x.day) - CivilDay.number(last) > 28, let b = allBest[ex] { targetAfterBreak[ex] = b }
                     if let t = targetAfterBreak[ex], e >= t - 0.01 { memory.append((x.day, 1)); targetAfterBreak[ex] = nil }
                     if let b = allBest[ex], e > b + 0.01 { bests.append((x.day, 1)) }
                     allBest[ex] = max(allBest[ex] ?? 0, e)

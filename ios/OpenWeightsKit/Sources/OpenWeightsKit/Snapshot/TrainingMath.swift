@@ -119,3 +119,36 @@ public struct LocalCalendar: Sendable {
         return f.string(from: date)
     }
 }
+
+/// Local dates ("YYYY-MM-DD") as whole day numbers, without a DateFormatter: fast enough for
+/// loops over the whole history. Day 0 is 1970-01-01, a Thursday.
+public enum CivilDay {
+    public static func number(_ s: String) -> Int {
+        let u = Array(s.utf8)
+        guard u.count >= 10 else { return 0 }
+        func n(_ a: Int, _ b: Int) -> Int { var v = 0; for i in a..<b { v = v * 10 + Int(u[i]) - 48 }; return v }
+        let m = n(5, 7), d = n(8, 10)
+        let y = n(0, 4) - (m <= 2 ? 1 : 0)
+        let era = (y >= 0 ? y : y - 399) / 400
+        let yoe = y - era * 400
+        let doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146_097 + doe - 719_468
+    }
+
+    public static func string(_ day: Int) -> String {
+        let z = day + 719_468
+        let era = (z >= 0 ? z : z - 146_096) / 146_097
+        let doe = z - era * 146_097
+        let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+        let mp = (5 * doy + 2) / 153
+        let d = doy - (153 * mp + 2) / 5 + 1
+        let m = mp < 10 ? mp + 3 : mp - 9
+        let y = yoe + era * 400 + (m <= 2 ? 1 : 0)
+        return String(format: "%04d-%02d-%02d", y, m, d)
+    }
+
+    /// The Monday of the week holding `day`.
+    public static func weekStart(_ day: Int) -> Int { day - ((day % 7 + 7 + 3) % 7) }
+}

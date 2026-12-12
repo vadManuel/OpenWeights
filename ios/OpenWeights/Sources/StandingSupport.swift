@@ -2,7 +2,7 @@ import Foundation
 import OpenWeightsKit
 
 /// The score and the awards, worked out from the history on the phone.
-struct Standing {
+struct Standing: Sendable {
     var score: Score?
     var awards: [Award]
     /// The "we went through your history" note is still open.
@@ -44,12 +44,12 @@ struct Celebration: Identifiable, Equatable {
     static func == (a: Celebration, b: Celebration) -> Bool { a.id == b.id }
 }
 
-extension AppModel {
-    func standing() -> Standing {
+extension Standing {
+    /// Works it all out from the database. Off the main thread: it reads the whole history.
+    nonisolated static func compute(db: AppDatabase, units: Units, target: Int, today: String, calendar: LocalCalendar) -> Standing {
         let log = (try? TrainingLog.load(db)) ?? TrainingLog(sessions: [])
         let score = Score.compute(log, today: today, calendar: calendar)
-        let awards = AwardBook.compute(log, score: score, units: units, targetPerWeek: schedulePrefs.target_sessions_per_week,
-                                       today: today, calendar: calendar)
+        let awards = AwardBook.compute(log, score: score, units: units, targetPerWeek: target, today: today, calendar: calendar)
         var seen = try? db.setting(.awards, as: AwardsSeen.self)
         if seen == nil {
             // First look: everything from the history counts as seen; no parade of celebrations.
@@ -59,11 +59,35 @@ extension AppModel {
         }
         return Standing(score: score, awards: awards, showIntro: !(seen?.introDone ?? true))
     }
+}
+
+extension AppModel {
+    private var standingKey: String { "\(today)-\(units.load.rawValue)-\(units.distance.rawValue)-\(schedulePrefs.target_sessions_per_week)" }
+
+    /// Now, on this thread (after Save, where it's needed at once).
+    func standing() -> Standing {
+        let s = Standing.compute(db: db, units: units, target: schedulePrefs.target_sessions_per_week, today: today, calendar: calendar)
+        standingCache = (standingKey, s)
+        return s
+    }
+
+    /// The cached standing, or worked out in the background. The cache is dropped on every reload.
+    func loadStanding() async -> Standing {
+        let key = standingKey
+        if let c = standingCache, c.key == key { return c.value }
+        let (db, units, target, today, calendar) = (db, units, schedulePrefs.target_sessions_per_week, today, calendar)
+        let s = await Task.detached(priority: .userInitiated) {
+            Standing.compute(db: db, units: units, target: target, today: today, calendar: calendar)
+        }.value
+        standingCache = (key, s)
+        return s
+    }
 
     func closeAwardsIntro() {
         guard var s = try? db.setting(.awards, as: AwardsSeen.self) else { return }
         s.introDone = true
         try? db.setSetting(.awards, s)
+        standingCache?.value.showIntro = false
     }
 
     /// After a workout is saved: the score's change and awards not shown before.

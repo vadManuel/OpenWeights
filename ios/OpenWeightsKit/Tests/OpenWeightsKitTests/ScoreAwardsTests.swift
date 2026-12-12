@@ -18,6 +18,17 @@ private func weekly(from: String, _ n: Int, _ sets: (Int) -> [(String, Double, I
 }
 
 struct ScoreTests {
+    @Test func dayNumbersMatchTheCalendar() {
+        var day = "1999-12-25"
+        for _ in 0..<12_000 {
+            let n = CivilDay.number(day)
+            #expect(CivilDay.string(n) == day)
+            #expect(CivilDay.string(CivilDay.weekStart(n)) == cal.weekStart(day))
+            #expect(CivilDay.number(cal.adding(days: 1, to: day)) == n + 1)
+            day = cal.adding(days: 3, to: day)
+        }
+    }
+
     @Test func startsAtAThousandAndTracksStrength() throws {
         // Bench up 10% over the weeks: the score ends 10% up.
         let log = TrainingLog(sessions: weekly(from: "2026-01-05", 6) { i in [("barbell_bench_press", 100 + 2 * Double(i), 5)] })
