@@ -92,6 +92,9 @@ Where things stand and what's next. Update this as items land.
   word by word, before the first set
 - Short titles (#19): session names ≤ 24 characters, program names ≤ 32; Start buttons say
   "Start workout" when a name doesn't fit
+- Score and awards (Progress): one score that starts at 1,000 and follows estimated 1-rep maxes
+  and run/row pace, with plate-colour ranks and its history over time; 96 awards in 24 families,
+  each its own artwork, worked out from the whole history and shown once after Save
 
 ## Next (agreed, not started)
 
@@ -113,7 +116,8 @@ Where things stand and what's next. Update this as items land.
 - Measurement reminders: once tape measurements and the body details are in, a reminder
   every two weeks to update them (tape, calipers, weight), from You › Body
 - Move a planned workout to another day ("Move to…" in the session preview)
-- Awards for milestones (weeks in a row, new bests, comebacks), apart from the opening words
+- Score and awards, next steps: send the score and recent awards to the assistant in the
+  snapshot; maybe pause the score's slide during an injury
 - Pace/zone guidance during cardio; Apple Watch app
 - Check the program screens on a device (built and tested, not yet looked at in use)
 

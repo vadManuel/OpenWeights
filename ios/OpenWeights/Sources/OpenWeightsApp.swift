@@ -79,6 +79,7 @@ struct RootView: View {
                                                     set: { if !$0 { model.workoutOpen = false } })) {
                     WorkoutView()
                 }
+                .sheet(item: $model.celebration) { CelebrationView(c: $0).presentationDetents([.large]) }
             }
         }
         .toast()

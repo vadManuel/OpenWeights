@@ -1,0 +1,92 @@
+import Foundation
+import OpenWeightsKit
+
+/// The score and the awards, worked out from the history on the phone.
+struct Standing {
+    var score: Score?
+    var awards: [Award]
+    /// The "we went through your history" note is still open.
+    var showIntro: Bool
+
+    var earned: Int { AwardBook.earnedCount(awards) }
+    var total: Int { AwardBook.total(awards) }
+    var visible: [Award] { awards.filter { !$0.hidden } }
+
+    /// Closest next tiers that have started (not secrets), nearest first.
+    var nextUp: [Award] {
+        visible.filter { $0.group != .secret && $0.next != nil && $0.progress > 0 && $0.times == 0 && $0.id != "rank" }
+            .sorted { $0.fraction > $1.fraction }
+            .prefix(3).map { $0 }
+    }
+
+    /// The latest earned awards, one per shape, for the Progress card.
+    var recent: [Award] {
+        var shapes = Set<String>(), out: [Award] = []
+        for a in visible.filter(\.isEarned).sorted(by: { ($0.lastEarned ?? "") > ($1.lastEarned ?? "") }) {
+            let shape = "\(a.art)"
+            if shapes.insert(shape).inserted { out.append(a) }
+            if out.count == 4 { break }
+        }
+        return out
+    }
+}
+
+/// Shown once after Save: the score's change and any new award.
+struct Celebration: Identifiable, Equatable {
+    let id = UUID()
+    var workoutName: String
+    var score: Double?
+    var change: Double?
+    var movers: [String]
+    /// Each new award, with the tier just reached.
+    var awards: [(award: Award, tier: Award.Tier)]
+
+    static func == (a: Celebration, b: Celebration) -> Bool { a.id == b.id }
+}
+
+extension AppModel {
+    func standing() -> Standing {
+        let log = (try? TrainingLog.load(db)) ?? TrainingLog(sessions: [])
+        let score = Score.compute(log, today: today, calendar: calendar)
+        let awards = AwardBook.compute(log, score: score, units: units, targetPerWeek: schedulePrefs.target_sessions_per_week,
+                                       today: today, calendar: calendar)
+        var seen = try? db.setting(.awards, as: AwardsSeen.self)
+        if seen == nil {
+            // First look: everything from the history counts as seen; no parade of celebrations.
+            let s = AwardsSeen(keys: awards.flatMap(\.keys), introDone: awards.allSatisfy { !$0.isEarned })
+            try? db.setSetting(.awards, s)
+            seen = s
+        }
+        return Standing(score: score, awards: awards, showIntro: !(seen?.introDone ?? true))
+    }
+
+    func closeAwardsIntro() {
+        guard var s = try? db.setting(.awards, as: AwardsSeen.self) else { return }
+        s.introDone = true
+        try? db.setSetting(.awards, s)
+    }
+
+    /// After a workout is saved: the score's change and awards not shown before.
+    func celebrate(workoutName: String) {
+        let hadSeen = (try? db.setting(.awards, as: AwardsSeen.self)) != nil
+        let before = try? db.setting(.awards, as: AwardsSeen.self)
+        let s = standing()
+        guard hadSeen, var seen = before else { return }
+        let old = Set(seen.keys)
+        var fresh: [(Award, Award.Tier)] = []
+        for a in s.awards {
+            for (i, key) in a.keys.enumerated() where !old.contains(key) { fresh.append((a, a.tiers[i])) }
+        }
+        seen.keys = Array(old.union(s.awards.flatMap(\.keys))).sorted()
+        try? db.setSetting(.awards, seen)
+        let last = s.score?.lastWorkout
+        let rose = (last?.change ?? 0) >= 0.5 && s.score?.points.last?.day == today
+        // Only the top new tier of each family.
+        var best: [String: (Award, Award.Tier)] = [:]
+        for f in fresh { best[f.0.id] = f }
+        let list = best.values.sorted { ($0.0.group == .secret ? 1 : 0, $0.0.name) < ($1.0.group == .secret ? 1 : 0, $1.0.name) }
+        guard rose || !list.isEmpty else { return }
+        celebration = Celebration(workoutName: workoutName, score: s.score?.current, change: rose ? last?.change : nil,
+                                  movers: rose ? last?.movers ?? [] : [], awards: list.map { (award: $0.0, tier: $0.1) })
+    }
+}

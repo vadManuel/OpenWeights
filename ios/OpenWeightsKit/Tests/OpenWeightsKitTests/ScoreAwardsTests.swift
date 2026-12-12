@@ -1,0 +1,155 @@
+import Foundation
+import Testing
+@testable import OpenWeightsKit
+
+private let cal = LocalCalendar(timeZone: TimeZone(identifier: "UTC")!)
+
+/// A workout on a day: (exercise, kg, reps) sets, at noon UTC unless an hour is given.
+private func w(_ day: String, _ sets: [(String, Double, Int)], hour: Int = 12, cardio: [TrainingLog.Cardio] = [],
+               gym: String? = nil, plan: String? = nil) -> TrainingLog.Session {
+    let date = cal.date(day)!.addingTimeInterval(Double(hour) * 3600)
+    return .init(id: "\(day)-\(hour)", day: day, startedAt: date, gymId: gym, planId: plan,
+                 sets: sets.map { .init(exerciseId: $0.0, loadKg: $0.1, reps: $0.2, timeS: nil, rpe: 9, counts: true) }, cardio: cardio)
+}
+
+/// Weekly workouts from a Monday, n weeks.
+private func weekly(from: String, _ n: Int, _ sets: (Int) -> [(String, Double, Int)]) -> [TrainingLog.Session] {
+    (0..<n).map { w(cal.adding(days: 7 * $0, to: from), sets($0)) }
+}
+
+struct ScoreTests {
+    @Test func startsAtAThousandAndTracksStrength() throws {
+        // Bench up 10% over the weeks: the score ends 10% up.
+        let log = TrainingLog(sessions: weekly(from: "2026-01-05", 6) { i in [("barbell_bench_press", 100 + 2 * Double(i), 5)] })
+        let score = try #require(Score.compute(log, today: "2026-02-10", calendar: cal))
+        #expect(score.first?.value == 1000)
+        #expect(abs(score.current - 1100) < 1)
+        #expect(score.rank == .white)
+    }
+
+    @Test func aNewLiftJoinsWithoutAJumpAndWeightsByHowOftenItsDone() throws {
+        // Bench every week; a heavy leg press joins in week 3 and never changes.
+        let log = TrainingLog(sessions: weekly(from: "2026-01-05", 5) { i in
+            [("barbell_bench_press", 100 + 5 * Double(i), 5)] + (i >= 2 ? [("leg_press", 300, 8)] : [])
+        })
+        let score = try #require(Score.compute(log, today: "2026-02-05", calendar: cal))
+        let values = score.points.filter(\.workout).map(\.value)
+        // Weeks 1–2: bench alone (+5%). From week 3, half the basket is a flat leg press.
+        #expect(abs(values[1] - 1050) < 1)
+        #expect(values[2] > values[1] && values[2] < values[1] * 1.05)
+        #expect(score.byArea(since: nil).first?.name == "Push")
+    }
+
+    @Test func timeOffHoldsThreeWeeksThenSlipsSlowly() throws {
+        let log = TrainingLog(sessions: weekly(from: "2026-01-05", 3) { _ in [("lat_pulldown", 80, 8)] })
+        let score = try #require(Score.compute(log, today: "2026-04-20", calendar: cal))
+        let lastWorkout = "2026-01-19"
+        #expect(score.value(on: cal.adding(days: 21, to: lastWorkout)) == 1000)
+        // ~12 weeks past the grace period: about 1% a week.
+        #expect(abs(score.current - 1000 * pow(0.99, Double(cal.days(from: lastWorkout, to: "2026-04-20") - 21) / 7)) < 2)
+    }
+
+    @Test func oneOddWorkoutCantSwingIt() throws {
+        // A typo (10x the load) moves the lift at most 20%, and a bad day doesn't drop it.
+        var sessions = weekly(from: "2026-01-05", 3) { _ in [("lat_pulldown", 60, 8)] }
+        sessions.append(w("2026-01-26", [("lat_pulldown", 600, 8)]))
+        let score = try #require(Score.compute(TrainingLog(sessions: sessions), today: "2026-01-27", calendar: cal))
+        #expect(abs(score.current - 1200) < 1)
+        let dip = TrainingLog(sessions: weekly(from: "2026-01-05", 3) { i in [("lat_pulldown", i == 2 ? 40 : 60, 8)] })
+        #expect(try #require(Score.compute(dip, today: "2026-01-20", calendar: cal)).current == 1000)
+    }
+
+    @Test func runningPaceCountsAndLastWorkoutNamesWhatMovedIt() throws {
+        let run = { (m: Double) in [TrainingLog.Cardio(modality: "run", durationS: 1200, distanceM: m)] }
+        let log = TrainingLog(sessions: [w("2026-03-02", [], cardio: run(3000)), w("2026-03-04", [], cardio: run(3300))])
+        let score = try #require(Score.compute(log, today: "2026-03-05", calendar: cal))
+        #expect(abs(score.current - 1100) < 1)
+        #expect(score.lastWorkout?.movers == ["Running"])
+    }
+
+    @Test func leftOutWorkoutsDontCount() throws {
+        var sessions = weekly(from: "2026-01-05", 2) { _ in [("lat_pulldown", 60, 8)] }
+        var odd = w("2026-01-19", [("lat_pulldown", 90, 8)])
+        odd.sets[0].counts = false
+        sessions.append(odd)
+        #expect(try #require(Score.compute(TrainingLog(sessions: sessions), today: "2026-01-20", calendar: cal)).current == 1000)
+    }
+}
+
+struct AwardTests {
+    func awards(_ sessions: [TrainingLog.Session], today: String, units: Units = .imperial, weights: [(day: String, kg: Double)] = []) -> [String: Award] {
+        let log = TrainingLog(sessions: sessions, bodyWeights: weights)
+        let list = AwardBook.compute(log, score: Score.compute(log, today: today, calendar: cal), units: units, targetPerWeek: 2,
+                                     today: today, calendar: cal)
+        return Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0) })
+    }
+
+    @Test func streaksAreDatedTheDayTheyWereReachedAndProgressIsTheCurrentRun() {
+        var s = weekly(from: "2026-01-05", 9) { _ in [("lat_pulldown", 60, 8)] }
+        s += weekly(from: "2026-04-06", 2) { _ in [("lat_pulldown", 60, 8)] }
+        let a = awards(s, today: "2026-04-14")["streak"]!
+        #expect(a.earned == ["2026-01-26", "2026-02-23"])  // 4 and 8 weeks
+        #expect(a.next?.threshold == 12)
+        #expect(a.progress == 2)
+        #expect(a.note == "best 9")
+    }
+
+    @Test func comebackNeedsFourWeeksBack() {
+        var s = weekly(from: "2026-01-05", 2) { _ in [("lat_pulldown", 60, 8)] }
+        s += weekly(from: "2026-03-02", 3) { _ in [("lat_pulldown", 50, 8)] }
+        #expect(awards(s, today: "2026-03-20")["comeback"]!.isEarned == false)
+        s.append(w("2026-03-23", [("lat_pulldown", 55, 8)]))
+        let a = awards(s, today: "2026-03-24")
+        #expect(a["comeback"]!.earned == ["2026-03-23"])
+        #expect(a["comeback"]!.times == 1)
+    }
+
+    @Test func plateClubsUseTheUsersPlates() {
+        let s = [w("2026-02-02", [("barbell_back_squat", 102.1, 5)])] // 225 lb
+        let lb = awards(s, today: "2026-02-03")["plates"]!
+        #expect(lb.earned.count == 2)
+        #expect(lb.tiers[1].mark == "225 lb")
+        let kg = awards(s, today: "2026-02-03", units: .metric)["plates"]!
+        #expect(kg.earned.count == 2) // 100 kg = bar + 2 × 20 kg a side
+        #expect(kg.tiers[1].mark == "100 kg")
+    }
+
+    @Test func bestsAndMuscleMemory() {
+        let s = [w("2026-01-05", [("lat_pulldown", 60, 8)]), w("2026-01-12", [("lat_pulldown", 65, 8)]),
+                 // Six weeks away, then back to 65.
+                 w("2026-02-23", [("lat_pulldown", 55, 8)]), w("2026-03-02", [("lat_pulldown", 65, 8)])]
+        let a = awards(s, today: "2026-03-03")
+        #expect(a["bests"]!.progress == 1) // the first workout isn't a "best"
+        #expect(a["memory"]!.earned == ["2026-03-02"])
+    }
+
+    @Test func timeOfDayDistanceAndSecrets() {
+        let run = [TrainingLog.Cardio(modality: "run", durationS: 1800, distanceM: 5100)]
+        let s = [w("2026-01-01", [("lat_pulldown", 60, 8)], hour: 6), w("2026-01-01", [], hour: 22, cardio: run),
+                 w("2026-02-13", Array(repeating: ("push_up", 0, 10), count: 10))]
+        let a = awards(s, today: "2026-03-01")
+        #expect(a["early"]!.earned == ["2026-01-01"])
+        #expect(a["night"]!.earned == ["2026-01-01"])
+        #expect(a["longrun"]!.earned.count == 1)
+        #expect(a["newyear"]!.isEarned && a["double"]!.isEarned && a["hundred"]!.isEarned && a["friday13"]!.isEarned)
+        #expect(a["leap"]!.art == .secret)
+        #expect(a["perfect"]!.earned == ["2026-01-01"]) // 2 in a week, the target
+    }
+
+    @Test func bodyWeightAwardStaysHiddenWithoutAWeight() {
+        let s = [w("2026-02-02", [("barbell_back_squat", 90, 5)])]
+        #expect(awards(s, today: "2026-02-03")["bodyweight"]!.hidden)
+        let a = awards(s, today: "2026-02-03", weights: [("2026-01-01", 80)])["bodyweight"]!
+        #expect(!a.hidden && a.isEarned)
+    }
+
+    @Test func loadsFromTheDatabase() throws {
+        let db = try AppDatabase.inMemory()
+        let session = HistoryImport.Session(external_id: "t:1", started_at: "2026-03-02T12:00:00Z",
+                                            exercises: [.init(exercise_id: "lat_pulldown", sets: [.init(reps: 8, load_kg: 60, rpe: 9)])])
+        try db.writer.write { try HistoryImport(source: "test", sessions: [session]).apply($0, timeZone: TimeZone(identifier: "UTC")!, now: .now) }
+        let log = try TrainingLog.load(db)
+        #expect(log.sessions.count == 1)
+        #expect(log.exercise("lat_pulldown")?.pattern == "vertical_pull")
+    }
+}

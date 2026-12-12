@@ -1,0 +1,366 @@
+import Foundation
+
+/// Awards: families of milestones, each with its own artwork, tiered by metal. All of them are
+/// worked out from the history on the phone, so past workouts earn them too (dated the day
+/// they were earned). Nothing is stored except which ones the user has already been shown.
+public struct Award: Sendable, Identifiable, Equatable {
+    public enum Group: String, CaseIterable, Sendable, Identifiable {
+        case showingUp = "Showing up", stronger = "Getting stronger", moving = "Moving", exploring = "Exploring", secret = "Secret"
+        public var id: String { rawValue }
+    }
+
+    /// The artwork. Each family has its own shape so the case isn't a wall of one badge.
+    public enum Art: Sendable, Equatable {
+        case medal, plaque, ticket, pennant, stamp, rosette, belt, seal, plateClub, dumbbell, coin, odometer, bib, cup, stopwatch
+        case patch(Icon)
+        case secret
+    }
+
+    public enum Icon: String, Sendable { case grid, compass, mountain, clipboard, scale, car, bus, train, jet, ship }
+
+    /// The tiers' finish. The shape says what, the metal says how far.
+    public enum Metal: String, CaseIterable, Sendable { case bronze, silver, gold, platinum, obsidian }
+
+    public struct Tier: Sendable, Equatable {
+        public var threshold: Double
+        /// Big text on the artwork ("12", "225", "5K").
+        public var mark: String
+        /// "12 weeks in a row".
+        public var title: String
+        public var metal: Metal
+        /// For coins: what the weight equals.
+        public var icon: Icon? = nil
+        /// For belts: the rank.
+        public var rank: Score.Rank? = nil
+    }
+
+    public var id: String
+    public var name: String
+    public var group: Group
+    public var art: Art
+    public var tiers: [Tier]
+    /// What earns it, in a line.
+    public var rule: String
+    /// The day each earned tier was reached (count = tiers earned).
+    public var earned: [String]
+    /// Where the user is now, in the tiers' units (for the next tier's progress).
+    public var progress: Double
+    /// How `progress` reads ("3 weeks", "61 mi").
+    public var progressText: String
+    /// Extra for the detail sheet ("best 14").
+    public var note: String? = nil
+    /// Repeats for one-tier awards that can happen again (comebacks).
+    public var times: Int = 0
+    /// Not shown at all (a secret's name before it's found is shown as "Secret").
+    public var hidden = false
+
+    public var isEarned: Bool { !earned.isEmpty }
+    public var top: Tier? { earned.isEmpty ? nil : tiers[earned.count - 1] }
+    public var next: Tier? { earned.count < tiers.count ? tiers[earned.count] : nil }
+    /// 0–1 towards the next tier.
+    public var fraction: Double {
+        guard let n = next else { return 1 }
+        return max(0, min(1, progress / n.threshold))
+    }
+    /// The tier shown on the artwork: the best earned, else the first.
+    public var shown: Tier { top ?? tiers[0] }
+    public var lastEarned: String? { earned.last }
+    /// One key per earned tier, for "already shown".
+    public var keys: [String] { earned.indices.map { "\(id):\($0)" } }
+}
+
+public enum AwardBook {
+    public static func compute(_ log: TrainingLog, score: Score?, units: Units, targetPerWeek: Int, today: String,
+                               calendar: LocalCalendar) -> [Award] {
+        let b = Builder(log: log, units: units, calendar: calendar, today: today)
+        return b.all(score: score, target: max(1, targetPerWeek))
+    }
+
+    /// Total awards (every tier counts).
+    public static func total(_ awards: [Award]) -> Int { awards.filter { !$0.hidden }.reduce(0) { $0 + $1.tiers.count } }
+    public static func earnedCount(_ awards: [Award]) -> Int { awards.reduce(0) { $0 + $1.earned.count } }
+
+    struct Builder {
+        let log: TrainingLog
+        let units: Units
+        let calendar: LocalCalendar
+        let today: String
+        var sessions: [TrainingLog.Session] { log.sessions.filter { $0.day <= today } }
+        var lb: Bool { units.load == .lb }
+        var mi: Bool { units.distance == .mi }
+
+        static func metal(_ i: Int) -> Award.Metal { Award.Metal.allCases[min(i, 4)] }
+
+        /// First day a running value reached each threshold.
+        func ladder(_ timeline: [(String, Double)], _ thresholds: [Double]) -> [String] {
+            var out: [String] = []
+            for t in thresholds {
+                guard let hit = timeline.first(where: { $0.1 >= t - 1e-6 }) else { break }
+                out.append(hit.0)
+            }
+            return out
+        }
+
+        func cumulative(_ per: [(String, Double)]) -> [(String, Double)] {
+            var total = 0.0
+            return per.map { total += $0.1; return ($0.0, total) }
+        }
+
+        func bestSoFar(_ per: [(String, Double)]) -> [(String, Double)] {
+            var best = 0.0
+            return per.map { best = max(best, $0.1); return ($0.0, best) }
+        }
+
+        func make(_ id: String, _ name: String, _ group: Award.Group, _ art: Award.Art, rule: String,
+                  tiers: [(Double, String, String)], timeline: [(String, Double)], progress: Double? = nil,
+                  text: (Double) -> String, note: String? = nil, icons: [Award.Icon]? = nil) -> Award {
+            let t = tiers.enumerated().map { i, x in
+                Award.Tier(threshold: x.0, mark: x.1, title: x.2, metal: Self.metal(i), icon: icons?[i])
+            }
+            let p = progress ?? timeline.last?.1 ?? 0
+            return Award(id: id, name: name, group: group, art: art, tiers: t, rule: rule,
+                         earned: ladder(timeline, tiers.map(\.0)), progress: p, progressText: text(p), note: note)
+        }
+
+        func n(_ v: Double) -> String { Int(v.rounded()).formatted(.number.grouping(.automatic).locale(Locale(identifier: "en_US"))) }
+
+        func all(score: Score?, target: Int) -> [Award] {
+            var out: [Award] = []
+            let s = sessions
+            let byWeek = Dictionary(grouping: s) { calendar.weekStart($0.day) }
+
+            // Weeks in a row.
+            var streakLine: [(String, Double)] = []
+            var weeks = Set<String>()
+            var best = 0
+            for x in s {
+                let w = calendar.weekStart(x.day)
+                weeks.insert(w)
+                var k = w, run = 0
+                while weeks.contains(k) { run += 1; k = calendar.adding(days: -7, to: k) }
+                best = max(best, run)
+                streakLine.append((x.day, Double(best)))
+            }
+            let thisWeek = calendar.weekStart(today)
+            var k = weeks.contains(thisWeek) ? thisWeek : calendar.adding(days: -7, to: thisWeek)
+            var current = 0
+            while weeks.contains(k) { current += 1; k = calendar.adding(days: -7, to: k) }
+            out.append(make("streak", "Weeks in a row", .showingUp, .medal, rule: "Weeks in a row with at least one workout.",
+                            tiers: [4, 8, 12, 26, 52].map { (Double($0), "\($0)", "\($0) weeks in a row") },
+                            timeline: streakLine, progress: Double(current), text: { "\(Int($0)) \(Int($0) == 1 ? "week" : "weeks")" },
+                            note: best > 0 ? "best \(best)" : nil))
+
+            // Workouts.
+            out.append(make("workouts", "Workouts", .showingUp, .plaque, rule: "Workouts logged.",
+                            tiers: [10, 25, 50, 100, 250, 500, 1000].map { (Double($0), n(Double($0)), "\(n(Double($0))) workouts") },
+                            timeline: cumulative(s.map { ($0.day, 1) }), text: { n($0) }))
+
+            // Perfect weeks: the weekly target hit.
+            var perfect: [(String, Double)] = []
+            for (_, list) in byWeek {
+                let sorted = list.sorted { $0.startedAt < $1.startedAt }
+                if sorted.count >= target { perfect.append((sorted[target - 1].day, 1)) }
+            }
+            out.append(make("perfect", "Perfect weeks", .showingUp, .pennant, rule: "Weeks with \(target) or more workouts, your weekly target.",
+                            tiers: [1, 5, 10, 25, 52].map { (Double($0), "×\($0)", $0 == 1 ? "A perfect week" : "\($0) perfect weeks") },
+                            timeline: cumulative(perfect.sorted { $0.0 < $1.0 }), text: { n($0) }))
+
+            // Early bird, night owl.
+            var tz = Calendar(identifier: .gregorian); tz.timeZone = calendar.timeZone
+            let hour = { (d: Date) in tz.component(.hour, from: d) }
+            out.append(make("early", "Early bird", .showingUp, .stamp, rule: "Workouts started before 7 am.",
+                            tiers: [1, 10, 25].map { (Double($0), "\($0)", $0 == 1 ? "Before 7 am" : "\($0) before 7 am") },
+                            timeline: cumulative(s.filter { hour($0.startedAt) < 7 }.map { ($0.day, 1) }), text: { n($0) }))
+            out.append(make("night", "Night owl", .showingUp, .stamp, rule: "Workouts started after 9 pm.",
+                            tiers: [1, 10, 25].map { (Double($0), "\($0)", $0 == 1 ? "After 9 pm" : "\($0) after 9 pm") },
+                            timeline: cumulative(s.filter { hour($0.startedAt) >= 21 }.map { ($0.day, 1) }), text: { n($0) }))
+
+            // Comeback: 4 weeks in a row of training after 3+ weeks off.
+            var comebacks: [String] = []
+            var prev: String?
+            for x in s {
+                if let p = prev, calendar.days(from: p, to: x.day) >= 21 {
+                    let w0 = calendar.weekStart(x.day)
+                    let w3 = calendar.adding(days: 21, to: w0)
+                    if (0..<4).allSatisfy({ weeks.contains(calendar.adding(days: 7 * $0, to: w0)) }),
+                       let day = byWeek[w3]?.map(\.day).min(), day <= today {
+                        comebacks.append(day)
+                    }
+                }
+                prev = x.day
+            }
+            var cb = make("comeback", "Comeback", .showingUp, .rosette, rule: "Four weeks in a row of training after three or more weeks off.",
+                          tiers: [(1, "Back", "Comeback")], timeline: comebacks.map { ($0, 1) }, text: { n($0) })
+            cb.times = comebacks.count
+            cb.progressText = comebacks.count == 1 ? "Once" : "\(comebacks.count) times"
+            out.append(cb)
+
+            // Firsts.
+            if let first = s.first {
+                out.append(Award(id: "first", name: "First workout", group: .showingUp, art: .ticket,
+                                 tiers: [.init(threshold: 1, mark: "First workout", title: "First workout", metal: .gold)],
+                                 rule: "Your first workout logged.", earned: [first.day], progress: 1, progressText: first.day))
+            }
+            let planned = s.filter { $0.planId != nil }
+            out.append(make("planned", "From the plan", .showingUp, .patch(.clipboard), rule: "Workouts done from your assistant's plan.",
+                            tiers: [1, 10, 25, 50, 100].map { (Double($0), "\($0)", $0 == 1 ? "First planned workout" : "\($0) planned workouts") },
+                            timeline: cumulative(planned.map { ($0.day, 1) }), text: { n($0) }))
+
+            // Rank.
+            let ranks = Score.Rank.allCases.dropFirst()
+            var rank = Award(id: "rank", name: "Rank", group: .stronger, art: .belt,
+                             tiers: ranks.enumerated().map { i, r in .init(threshold: r.threshold, mark: n(r.threshold), title: r.name, metal: Self.metal(i), rank: r) },
+                             rule: "Your score reaching each plate. Kept once reached.", earned: [], progress: score?.current ?? Score.start,
+                             progressText: n(score?.current ?? Score.start))
+            if let score { rank.earned = ladder(score.points.map { ($0.day, $0.value + 0.5) }, ranks.map(\.threshold)) }
+            out.append(rank)
+
+            // Lifts, in order: bests, plate clubs, heavy dumbbells, muscle memory, body weight.
+            var allBest: [String: Double] = [:]
+            var bests: [(String, Double)] = []
+            var barbellTop: [(String, Double)] = [], dumbbellTop: [(String, Double)] = []
+            var lastSeen: [String: String] = [:], targetAfterBreak: [String: Double] = [:]
+            var memory: [(String, Double)] = []
+            var bodyHits: [(String, Double)] = []
+            var moved: [(String, Double)] = []
+            var exercises: [(String, Double)] = []
+            var seenEx = Set<String>()
+            var holds: [(String, Double)] = []
+            for x in s {
+                var day: [String: Double] = [:]
+                var volume = 0.0
+                for set in x.sets {
+                    let info = log.exercise(set.exerciseId)
+                    if seenEx.insert(set.exerciseId).inserted { exercises.append((x.day, 1)) }
+                    if let t = set.timeS, set.reps == nil { holds.append((x.day, Double(t))) }
+                    guard let load = set.loadKg, load > 0, let reps = set.reps, reps > 0 else { continue }
+                    if info?.measure ?? .loadReps == .loadReps { volume += load * Double(reps) }
+                    let eq = info?.equipment ?? []
+                    if eq.contains("barbell"), !eq.contains("smith_machine") {
+                        barbellTop.append((x.day, load))
+                        if let bw = bodyWeight(on: x.day), load >= bw { bodyHits.append((x.day, 1)) }
+                    }
+                    if eq.contains("dumbbells"), !eq.contains("barbell") { dumbbellTop.append((x.day, load)) }
+                    if set.counts, let e = Score.measure(set, info: info), info?.measure ?? .loadReps == .loadReps {
+                        day[set.exerciseId] = max(day[set.exerciseId] ?? 0, e)
+                    }
+                }
+                if volume > 0 { moved.append((x.day, volume)) }
+                for (ex, e) in day {
+                    if let last = lastSeen[ex], calendar.days(from: last, to: x.day) > 28, let b = allBest[ex] { targetAfterBreak[ex] = b }
+                    if let t = targetAfterBreak[ex], e >= t - 0.01 { memory.append((x.day, 1)); targetAfterBreak[ex] = nil }
+                    if let b = allBest[ex], e > b + 0.01 { bests.append((x.day, 1)) }
+                    allBest[ex] = max(allBest[ex] ?? 0, e)
+                    lastSeen[ex] = x.day
+                }
+            }
+            out.append(make("bests", "New bests", .stronger, .seal, rule: "Times a lift beat its best estimated 1-rep max.",
+                            tiers: [1, 10, 25, 50, 100, 250].map { (Double($0), "\($0)", $0 == 1 ? "A new best" : "\($0) new bests") },
+                            timeline: cumulative(bests), text: { n($0) }))
+            let plate = lb ? 45 * Units.kgPerLb : 20.0
+            let bar = plate
+            let clubs = (1...4).map { bar + 2 * plate * Double($0) }
+            let clubName = ["One", "Two", "Three", "Four"]
+            out.append(make("plates", "Plate clubs", .stronger, .plateClub, rule: "A barbell set with 1 to 4 big plates a side.",
+                            tiers: clubs.enumerated().map { i, kg in (kg - 0.3, loadText(kg), "\(clubName[i]) plate club") },
+                            timeline: bestSoFar(barbellTop), text: { $0 > 0 ? "best " + loadText($0) : "No barbell lifts yet" }))
+            let hands = lb ? [50.0, 70, 100].map { $0 * Units.kgPerLb } : [22.5, 32.5, 45]
+            out.append(make("dumbbell", "Heavy hands", .stronger, .dumbbell, rule: "A dumbbell set this heavy, each hand.",
+                            tiers: hands.map { ($0 - 0.2, num(units.load(fromKg: $0)), "\(loadText($0)) dumbbells") },
+                            timeline: bestSoFar(dumbbellTop), text: { $0 > 0 ? "best " + loadText($0) : "Not yet" }))
+            var mm = make("memory", "Muscle memory", .stronger, .rosette, rule: "Back to a lift's best after more than four weeks away from it.",
+                          tiers: [(1, "Regained", "Muscle memory")], timeline: memory, text: { n($0) })
+            mm.times = memory.count
+            mm.progressText = memory.count == 1 ? "1 lift" : "\(memory.count) lifts"
+            out.append(mm)
+            var bw = make("bodyweight", "Your weight", .stronger, .patch(.scale), rule: "A barbell set at or above your body weight.",
+                          tiers: [(1, "Body", "Lifted your body weight")], timeline: bodyHits, text: { n($0) })
+            bw.hidden = log.bodyWeights.isEmpty && bodyHits.isEmpty
+            out.append(bw)
+
+            // Moving.
+            let objects: [(Double, String, Award.Icon)] = [(4_000, "a car", .car), (25_000, "a bus", .bus), (250_000, "a train", .train),
+                                                          (1_000_000, "a jumbo jet", .jet), (10_000_000, "a cargo ship", .ship)]
+            out.append(make("moved", "Weight moved", .moving, .coin, rule: "Load × reps, every work set added up.",
+                            tiers: objects.map { ($0.0 * Units.kgPerLb, lb ? "\(short($0.0)) lb" : "\(short($0.0 * Units.kgPerLb)) kg", "Moved \($0.1)") },
+                            timeline: cumulative(moved), text: { lb ? "\(short($0 / Units.kgPerLb)) lb" : "\(short($0)) kg" }, icons: objects.map(\.2)))
+            let foot = s.flatMap { x in x.cardio.filter { ["run", "walk", "hike"].contains($0.modality) }.map { (x.day, $0.distanceM ?? 0) } }
+            let footTiers: [Double] = mi ? [10, 26.2, 100, 250, 500, 1000].map { $0 * 1609.344 } : [10, 42.195, 100, 250, 500, 1000].map { $0 * 1000 }
+            out.append(make("foot", "On foot", .moving, .odometer, rule: "Running, walking and hiking, added up.",
+                            tiers: footTiers.map { ($0 - 1, distText($0, places: 0), "\(distText($0)) on foot") },
+                            timeline: cumulative(foot), text: { distText($0) }))
+            let runs = s.flatMap { x in x.cardio.filter { $0.modality == "run" }.map { (x.day, $0.distanceM ?? 0) } }
+            let races: [(Double, String)] = [(5000, "5K"), (10000, "10K"), (21097.5, "Half"), (42195, "Marathon")]
+            out.append(make("longrun", "Longest run", .moving, .bib, rule: "One run, in one go.",
+                            tiers: races.map { ($0.0 - 5, $0.1, $0.1 == "Half" ? "A half marathon" : $0.1 == "Marathon" ? "A marathon" : "A \($0.1) run") },
+                            timeline: bestSoFar(runs), text: { $0 > 0 ? "best " + distText($0) : "No runs yet" }))
+            let climbs = s.filter { $0.cardio.contains { $0.modality.contains("climb") || $0.modality.contains("boulder") } }
+            out.append(make("climb", "Climbing", .moving, .patch(.mountain), rule: "Climbing sessions.",
+                            tiers: [1, 10, 25, 50].map { (Double($0), "×\($0)", $0 == 1 ? "On the wall" : "\($0) climbs") },
+                            timeline: cumulative(climbs.map { ($0.day, 1) }), text: { n($0) }))
+
+            // Exploring.
+            var houses: [(String, Double)] = []
+            for (_, list) in byWeek {
+                var hit = Set<String>()
+                for x in list.sorted(by: { $0.startedAt < $1.startedAt }) {
+                    for set in x.sets {
+                        let prim = Set(log.exercise(set.exerciseId)?.primaryMuscles ?? [])
+                        for g in ProgressStats.groups where !g.muscles.isDisjoint(with: prim) { hit.insert(g.name) }
+                    }
+                    if hit.count == ProgressStats.groups.count { houses.append((x.day, 1)); break }
+                }
+            }
+            out.append(make("fullhouse", "Full house", .exploring, .patch(.grid), rule: "Every muscle group in one week.",
+                            tiers: [1, 10, 25, 52].map { (Double($0), $0 == 1 ? "All 6" : "×\($0)", $0 == 1 ? "A full house" : "\($0) full houses") },
+                            timeline: cumulative(houses.sorted { $0.0 < $1.0 }), text: { n($0) }))
+            out.append(make("explorer", "Explorer", .exploring, .patch(.compass), rule: "Different exercises done.",
+                            tiers: [10, 25, 50, 100].map { (Double($0), "\($0)", "\($0) exercises") },
+                            timeline: cumulative(exercises), text: { n($0) }))
+            out.append(make("programs", "Program done", .exploring, .cup, rule: "Programs finished, every week.",
+                            tiers: [1, 3, 10].map { (Double($0), $0 == 1 ? "Done" : "×\($0)", $0 == 1 ? "A program finished" : "\($0) programs") },
+                            timeline: cumulative(log.programsDone.map { ($0, 1) }), text: { n($0) }))
+            out.append(make("hold", "Hang time", .exploring, .stopwatch, rule: "One hold or hang, in one go.",
+                            tiers: [30, 60, 120].map { (Double($0), clock($0), "A \(clock($0)) hold") },
+                            timeline: bestSoFar(holds), text: { $0 > 0 ? "best " + clock(Int($0)) : "No holds yet" }))
+            var gyms = Set<String>(), gymLine: [(String, Double)] = []
+            for x in s { if let g = x.gymId, gyms.insert(g).inserted { gymLine.append((x.day, Double(gyms.count))) } }
+            out.append(make("passport", "Passport", .exploring, .stamp, rule: "Gyms you've trained at.",
+                            tiers: [2, 3, 5].map { (Double($0), "\($0)", "\($0) gyms") },
+                            timeline: gymLine, text: { "\(Int($0)) \(Int($0) == 1 ? "gym" : "gyms")" }))
+
+            // Secrets: hidden until found.
+            let sameDay = Dictionary(grouping: s, by: \.day).filter { $0.value.count > 1 }.keys.sorted()
+            let hundred = s.filter { $0.sets.compactMap(\.reps).reduce(0, +) == 100 }.map(\.day)
+            var wday = Calendar(identifier: .gregorian); wday.timeZone = calendar.timeZone
+            let secrets: [(String, String, String, String, [String])] = [
+                ("newyear", "New Year's Day", "Jan 1", "A workout on January 1.", s.map(\.day).filter { $0.hasSuffix("-01-01") }),
+                ("leap", "Leap day", "Feb 29", "A workout on February 29.", s.map(\.day).filter { $0.hasSuffix("-02-29") }),
+                ("double", "Double day", "2", "Two workouts in one day.", sameDay),
+                ("hundred", "Round hundred", "100", "Exactly 100 reps in one workout.", hundred),
+                ("friday13", "Friday the 13th", "13", "A workout on a Friday the 13th.",
+                 s.map(\.day).filter { d in d.hasSuffix("-13") && calendar.date(d).map { wday.component(.weekday, from: $0) == 6 } == true }),
+            ]
+            for (id, name, mark, rule, days) in secrets {
+                let first = days.sorted().first
+                out.append(Award(id: id, name: name, group: .secret, art: first == nil ? .secret : .stamp,
+                                 tiers: [.init(threshold: 1, mark: mark, title: name, metal: .gold)], rule: rule,
+                                 earned: first.map { [$0] } ?? [], progress: first == nil ? 0 : 1, progressText: first == nil ? "Keep training" : "Found"))
+            }
+            return out
+        }
+
+        func bodyWeight(on day: String) -> Double? {
+            log.bodyWeights.last { $0.day <= day }?.kg ?? log.bodyWeights.first?.kg
+        }
+        func num(_ v: Double) -> String { TrainingMath.number(TrainingMath.roundedLoad(v)) }
+        func loadText(_ kg: Double) -> String { "\(num(units.load(fromKg: kg))) \(units.load.rawValue)" }
+        func distText(_ m: Double, places: Int = 1) -> String {
+            "\(TrainingMath.number(units.distance(fromMeters: m), places: places)) \(units.distance.rawValue)"
+        }
+        func short(_ v: Double) -> String {
+            v >= 1_000_000 ? "\(TrainingMath.number(v / 1_000_000))M" : v >= 10_000 ? "\(Int((v / 1000).rounded()))k" : n(v)
+        }
+        func clock(_ s: Int) -> String { String(format: "%d:%02d", s / 60, s % 60) }
+    }
+}

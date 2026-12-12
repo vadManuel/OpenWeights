@@ -49,6 +49,8 @@ final class AppModel {
     /// Guided mode waits for it. Not saved: a relaunch goes straight to the workout.
     struct Intro: Equatable { var title: String; var line: String }
     var intro: Intro?
+    /// The score's change and new awards, shown once after Save.
+    var celebration: Celebration?
     let backup = CloudBackup()
     /// Length of the current rest period, for the timer ring. Not saved: after a relaunch
     /// the ring starts full from what's left.
@@ -62,6 +64,8 @@ final class AppModel {
     var tab: AppTab = .today
     /// Progress shows its trends or the workout history.
     var progressView: ProgressSegment = .trends
+    /// The screens pushed on the Progress tab (a lift, Score, Awards).
+    var progressPath = NavigationPath()
     /// The screens pushed on the You tab (Manage gyms…, Planning around…).
     var youPath: [YouRoute] = []
     /// Bumped when Plan is opened, so the tab badge redraws.
@@ -397,6 +401,7 @@ final class AppModel {
             endGuide()
             activeWorkout = nil
             reload()
+            if w.doneCount > 0 { celebrate(workoutName: w.name) }
             Task { await syncNow() }
             Task { await backup.backUp(db) }
         } catch {

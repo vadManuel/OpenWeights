@@ -8,7 +8,6 @@ struct ProgressTab: View {
     @Environment(AppModel.self) private var model
     @AppStorage("progress.range") private var range: ProgressRange = .year
     @State private var data: Loaded?
-    @State private var path = NavigationPath()
 
     struct Loaded {
         var consistency: ProgressStats.Consistency
@@ -17,11 +16,12 @@ struct ProgressTab: View {
         var workouts: Int
         /// Each top lift's last top set, drawn (built once here, not in every row redraw).
         var pictures: [String: LoadPicture] = [:]
+        var standing: Standing?
     }
 
     var body: some View {
         @Bindable var model = model
-        NavigationStack(path: $path) {
+        NavigationStack(path: $model.progressPath) {
             Group {
                 if model.progressView == .history { HistoryView() } else { trends }
             }
@@ -50,6 +50,8 @@ struct ProgressTab: View {
             }
             .navigationDestination(for: LiftRoute.self) { LiftDetailView(exerciseId: $0.exerciseId, initialRange: range) }
             .navigationDestination(for: MuscleRoute.self) { MuscleGroupView(name: $0.name) }
+            .navigationDestination(for: ScoreRoute.self) { _ in ScoreView() }
+            .navigationDestination(for: AwardsRoute.self) { _ in AwardsView() }
         }
     }
 
@@ -62,6 +64,14 @@ struct ProgressTab: View {
                                                    description: Text("Your progress shows up here as you train."))
                                 .padding(.top, 40)
                         } else {
+                            if let standing = data.standing {
+                                VStack(spacing: 14) {
+                                    if let score = standing.score {
+                                        NavigationLink(value: ScoreRoute()) { ScoreCard(score: score) }.buttonStyle(.plain)
+                                    }
+                                    NavigationLink(value: AwardsRoute()) { AwardsCard(standing: standing) }.buttonStyle(.plain)
+                                }
+                            }
                             ConsistencyCard(c: data.consistency, target: model.schedulePrefs.target_sessions_per_week)
                             StrengthSection(lifts: data.lifts, range: range, pictures: data.pictures)
                             MuscleSection(rows: data.muscles)
@@ -78,8 +88,14 @@ struct ProgressTab: View {
         let stats = ProgressStats(db: model.db)
         do {
             defer {
-                if DebugFlags.bool("OpenWeightsOpenLift"), path.isEmpty, let first = data?.lifts.first { path.append(LiftRoute(exerciseId: first.exerciseId)) }
-                if DebugFlags.bool("OpenWeightsOpenMuscle"), path.isEmpty { path.append(MuscleRoute(name: "Legs")) }
+                if DebugFlags.bool("OpenWeightsOpenLift"), model.progressPath.isEmpty, let first = data?.lifts.first { model.progressPath.append(LiftRoute(exerciseId: first.exerciseId)) }
+                if DebugFlags.bool("OpenWeightsOpenMuscle"), model.progressPath.isEmpty { model.progressPath.append(MuscleRoute(name: "Legs")) }
+                if DebugFlags.bool("OpenWeightsOpenScore"), model.progressPath.isEmpty { model.progressPath.append(ScoreRoute()) }
+                if DebugFlags.bool("OpenWeightsOpenAwards"), model.progressPath.isEmpty { model.progressPath.append(AwardsRoute()) }
+                if DebugFlags.bool("OpenWeightsCelebrate"), model.celebration == nil, let st = data?.standing,
+                   let a = st.awards.first(where: { $0.id == "comeback" && $0.isEarned }) ?? st.awards.first(where: \.isEarned), let t = a.top {
+                    model.celebration = Celebration(workoutName: "Strength A", score: st.score?.current, change: 12, movers: ["Lat Pulldown", "One-Arm Dumbbell Row"], awards: [(a, t)])
+                }
             }
             let lifts = try stats.lifts(range, today: model.today)
             var pictures: [String: LoadPicture] = [:]
@@ -93,7 +109,7 @@ struct ProgressTab: View {
             }
             data = Loaded(consistency: try stats.consistency(range, today: model.today), lifts: lifts,
                           muscles: try stats.muscleSets(today: model.today),
-                          workouts: try DatabaseBackup.summary(model.db).workouts, pictures: pictures)
+                          workouts: try DatabaseBackup.summary(model.db).workouts, pictures: pictures, standing: model.standing())
         } catch {
             model.message = "Couldn't load progress: \(error.localizedDescription)"
         }

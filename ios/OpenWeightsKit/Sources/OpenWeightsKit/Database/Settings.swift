@@ -4,6 +4,15 @@ import Foundation
 public enum SettingKey: String, Sendable {
     case account, units, profile, goals, schedule, gymSettings = "gym_settings", sharing, program
     case activeWorkout = "active_workout"
+    case awards
+}
+
+/// Which awards the user has already been shown, so a new one is celebrated once.
+public struct AwardsSeen: Codable, Sendable, Equatable {
+    public var keys: [String]
+    /// The "we went through your history" note was closed.
+    public var introDone: Bool
+    public init(keys: [String], introDone: Bool = false) { self.keys = keys; self.introDone = introDone }
 }
 
 public struct AccountSettings: Codable, Sendable, Equatable {
