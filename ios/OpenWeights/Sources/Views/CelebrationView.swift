@@ -87,6 +87,9 @@ struct CelebrationView: View {
     @State private var settled = false
     @State private var open: Award?
     @State private var run: Task<Void, Never>?
+    /// The rare Support OpenWeights reminder goes under the list (only once tips work).
+    @State private var remind = false
+    @State private var showReminder = false
     /// Where the stage is on screen, for the chalk (drawn over everything).
     @State private var stageFrame: CGRect = .zero
 
@@ -102,6 +105,8 @@ struct CelebrationView: View {
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { stageFrame = $0 }
                     if settled { list.transition(.opacity) }
                 }
+                // After the awards, never on top of them: fades in a moment after everything lands.
+                if showReminder { SupportReminderCard().padding(.top, items.isEmpty ? 28 : 8).padding(.bottom, 12).transition(.opacity) }
             }
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity)
@@ -123,7 +128,15 @@ struct CelebrationView: View {
         .screenBackground()
         .safeAreaInset(edge: .bottom) { buttons }
         .sheet(item: $open) { AwardSheet(award: $0) }
-        .task { await play() }
+        .task {
+            remind = SupportStore.shared.shouldRemind(workoutCount: model.history.count)
+            await play()
+        }
+        .task(id: settled) {
+            guard settled, remind else { return }
+            try? await Task.sleep(for: .milliseconds(1500))
+            withAnimation(.smooth(duration: 0.5)) { showReminder = true }
+        }
         .onDisappear { run?.cancel() }
     }
 

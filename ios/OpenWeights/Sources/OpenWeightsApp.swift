@@ -13,6 +13,7 @@ struct OpenWeightsApp: App {
                 RootView()
                     .environment(model)
                     .onOpenURL { model.handle(url: $0) }
+                    .task { SupportStore.shared.start() }
                     .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in model.dayChanged() }
                     .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange).receive(on: RunLoop.main)) { _ in model.dayChanged() }
                     #if DEBUG

@@ -812,6 +812,7 @@ struct DayChipStyle: ToggleStyle {
 struct YouView: View {
     @Environment(AppModel.self) private var model
     @State private var confirmDelete = false
+    @State private var debugSupport = DebugFlags.bool("OpenWeightsSupport") // simulator screenshots
     @AppStorage(CueSettings.sounds) private var sounds = true
     @AppStorage(CueSettings.voice) private var voice = false
     @AppStorage(CueSettings.haptics) private var haptics = true
@@ -846,6 +847,7 @@ struct YouView: View {
                     row(.backup, "iCloud backup", "icloud", "")
                     row(.export, "Export", "square.and.arrow.up", "")
                 }
+                SupportRow()
                 Section {
                     row(.sharing, "Shared with your assistant", "person.2", sharingLine)
                     Button("Delete my data from the server", role: .destructive) { confirmDelete = true }
@@ -857,6 +859,7 @@ struct YouView: View {
             .navigationTitle("You")
             .navigationDestination(for: YouRoute.self) { YouScreen(route: $0) }
             .refreshable { await model.syncNow() }
+            .sheet(isPresented: $debugSupport) { SupportSheet() }
             .confirmationDialog("Delete everything the server holds for you?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete server data", role: .destructive) { Task { await model.deleteServerData() } }
             } message: {
