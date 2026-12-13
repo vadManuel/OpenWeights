@@ -207,7 +207,7 @@ struct SetStepView: View {
                     .frame(maxHeight: .infinity)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    if s.done { Label("Logged. Set done again to update it.", systemImage: "checkmark.circle.fill").foregroundStyle(Palette.done) }
+                    if s.done { Label("Logged", systemImage: "checkmark.circle.fill").foregroundStyle(Palette.done) }
                     if let last = it.lastTime { Text("Last time: \(last)").foregroundStyle(Palette.secondary).lineLimit(1) }
                     if let cue = it.cue { Text(cue).foregroundStyle(Palette.secondary) }
                     if it.calibrate { Text("New exercise: start light and work up to the target effort.").foregroundStyle(Palette.secondary) }
@@ -334,7 +334,7 @@ struct SetupSheet: View {
                             Text("Not set").tag("")
                             ForEach(ExerciseSetup.attachments, id: \.self) { Text($0).tag($0) }
                         }
-                    } header: { Text("Pulley") } footer: { Text("Count notches from the bottom.") }
+                    } header: { Text("Pulley") }
                 }
                 if case .plateLoaded? = item.implement {
                     Section {
@@ -678,12 +678,10 @@ struct StepFooter: View {
             Section {
                 Button { model.guide { w, now in w.skipStep(now: now) } } label: {
                     Label("Skip this set", systemImage: "forward")
-                    Text("Not logged; counts as skipped")
                 }
                 if let n = setsLeftHere, n > 1 {
                     Button { model.guide { w, now in w.skipExercise(now: now) } } label: {
                         Label("Skip this exercise", systemImage: "forward.end")
-                        Text("Its \(n) sets left aren't logged")
                     }
                 }
             }
@@ -711,20 +709,17 @@ struct StepFooter: View {
                 Section {
                     Button { guard !model.guideGuarded else { return }; model.nextInterval() } label: {
                         Label("End this interval", systemImage: "forward")
-                        Text("Starts the next one")
                     }
                 }
             }
             Section {
                 Button { model.guide { w, now in w.endIntervals(now: now) } } label: {
                     Label(many ? "End intervals now" : "End now", systemImage: "stop.fill")
-                    Text("Keeps the time done")
                 }
             }
             Section {
                 Button { model.guide { w, now in w.skipStep(now: now) } } label: {
                     Label("Skip this cardio", systemImage: "xmark")
-                    Text("Logs nothing, moves on")
                 }
             }
             roundSection
@@ -739,7 +734,6 @@ struct StepFooter: View {
         Menu {
             Button { model.guide { w, now in w.skipStep(now: now) } } label: {
                 Label("Skip this cardio", systemImage: "forward")
-                Text("Logs nothing, moves on")
             }
             roundSection
         } label: {
@@ -977,7 +971,6 @@ struct RatingView: View {
                 if ids.count > 1 { Text(names[n]).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary).padding(.top, n == 0 ? 0 : 4) }
                 choices(for: id, current: w?.rating(of: id), name: names[n])
             }
-            Text("Optional. Tells your assistant whether to add weight.").font(.footnote).foregroundStyle(Palette.secondary)
         }
     }
 
@@ -1044,8 +1037,6 @@ struct BetweenExercises: View {
                 }
             }
             .frame(height: 8)
-            Text(left > 0 ? "Then continue when you're ready." : "Continue when you're ready.")
-                .font(.subheadline).foregroundStyle(Palette.secondary)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(left > 0
@@ -1055,7 +1046,7 @@ struct BetweenExercises: View {
 
     func open(elapsed: Int) -> some View {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Rest, then continue when you're ready").font(.headline).foregroundStyle(Palette.text)
+                Text("Rest").font(.headline).foregroundStyle(Palette.text)
                 Text(Duration.seconds(elapsed).formatted(.time(pattern: .minuteSecond)))
                     .font(.stamped(56)).monospacedDigit().foregroundStyle(Palette.secondary)
                     .lineLimit(1).minimumScaleFactor(0.5)
@@ -1224,7 +1215,7 @@ struct HoldToStop: View {
                     .frame(width: pressing ? geo.size.width : 0)
                     .animation(pressing ? .linear(duration: 0.7) : .easeOut(duration: 0.15), value: pressing)
             }
-            Text("Press and hold to end the set").font(.headline).foregroundStyle(Palette.text)
+            Text("Hold to end").font(.headline).foregroundStyle(Palette.text)
                 .lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 16).frame(maxWidth: .infinity)
         }
         .frame(height: 72)

@@ -431,8 +431,12 @@ struct NumberWell: View {
                     // Emptied while typing: keep the old value (leaving puts it back on screen).
                     if focused, !clean.isEmpty, entry.parse(clean) != value { value = entry.parse(clean) }
                 }
-                // Changes from elsewhere (a swap, a suggested load) show when not typing.
-                .onChange(of: value) { _, new in if !focused { text = entry.format(new) } }
+                // Changes from elsewhere (a swap, a suggested load, cleared after Log) show at once,
+                // even while the keyboard is still up.
+                .onChange(of: value) { _, new in
+                    if !focused { text = entry.format(new) }
+                    else if entry.parse(text) != new { text = new == nil ? "" : entry.format(new) }
+                }
                 .onChange(of: focused) { _, isFocused in
                     // Typing replaces the whole entry, never adds to it (#25).
                     text = isFocused ? "" : entry.format(value)
@@ -764,8 +768,6 @@ struct FinishSheet: View {
                         }
                     }
                     .card(padding: 18, radius: 20)
-                    Label("Your assistant sees this after the next sync.", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.footnote).foregroundStyle(Palette.secondary)
                     if nothingDone {
                         Text("Tick at least one set to save this workout, or discard it.")
                             .font(.footnote).foregroundStyle(Palette.warning)

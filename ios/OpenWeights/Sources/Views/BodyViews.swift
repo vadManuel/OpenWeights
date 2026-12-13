@@ -131,11 +131,12 @@ struct BodyBasicsRows: View {
     }
 }
 
-/// One tape measurement: what it is, where to measure, and the number.
+/// One tape measurement: what it is, where to measure, the last one, and the number.
 struct MeasureRow: View {
     let label: String
     let how: String
     let unit: String
+    var last: String? = nil
     @Binding var value: Double?
 
     var body: some View {
@@ -143,6 +144,7 @@ struct MeasureRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label).foregroundStyle(Palette.text)
                 Text(how).font(.footnote).foregroundStyle(Palette.secondary)
+                if let last { Text("Last: \(last)").font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary) }
             }
             Spacer(minLength: 8)
             NumberWell(unit: unit, value: $value, height: 44).frame(width: 104)
@@ -179,12 +181,14 @@ enum CaliperGuide {
 struct CaliperRows: View {
     let sex: String?
     @Binding var values: [String: Double]
+    /// The last reading for a site ("12 mm, Dec 3"), shown under its label.
+    var last: (String) -> String? = { _ in nil }
 
     var body: some View {
         if sex == "female" || sex == "male" {
             ForEach(Calories.caliperSites(sex: sex), id: \.self) { type in
                 let g = CaliperGuide.site(type)
-                MeasureRow(label: g.label, how: g.how, unit: "mm",
+                MeasureRow(label: g.label, how: g.how, unit: "mm", last: last(type),
                            value: Binding(get: { values[type] }, set: { values[type] = $0 }))
             }
         } else {
@@ -227,17 +231,21 @@ struct BodyView: View {
                     Text("Today").foregroundStyle(Palette.text)
                     Spacer()
                     NumberWell(unit: model.units.body_weight.rawValue, value: $weight, height: 44).frame(width: 104)
-                    Button("Log") { if let weight { model.logWeight(weight); self.weight = nil } }
+                    Button("Log") { if let weight { model.logWeight(weight); self.weight = nil; dismissKeyboard() } }
                         .disabled(weight == nil).fontWeight(.semibold).frame(minWidth: 44, minHeight: 44)
                 }
             }
             Section {
-                MeasureRow(label: "Neck", how: TapeGuide.neck, unit: unit, value: $neck)
-                MeasureRow(label: "Waist", how: TapeGuide.waist(model.profile.sex), unit: unit, value: $waist)
+                MeasureRow(label: "Neck", how: TapeGuide.neck, unit: unit, last: lastLength("neck_cm"), value: $neck)
+                MeasureRow(label: "Waist", how: TapeGuide.waist(model.profile.sex), unit: unit, last: lastLength("waist_cm"), value: $waist)
                 if model.profile.sex == "female" {
-                    MeasureRow(label: "Hips", how: TapeGuide.hips, unit: unit, value: $hips)
+                    MeasureRow(label: "Hips", how: TapeGuide.hips, unit: unit, last: lastLength("hips_cm"), value: $hips)
                 }
-                Button("Save measurements") { model.saveMeasurements(neck: neck, waist: waist, hips: hips) }
+                Button("Save measurements") {
+                    model.saveMeasurements(neck: neck, waist: waist, hips: hips)
+                    neck = nil; waist = nil; hips = nil
+                    dismissKeyboard()
+                }
                     .disabled(neck == nil && waist == nil && hips == nil)
             } header: { Text("Tape measurements") } footer: {
                 Text(measuredLine)
@@ -250,20 +258,27 @@ struct BodyView: View {
         .navigationTitle("Body")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
-        .onAppear {
-            neck = model.latestMetric("neck_cm").map { model.units.length(fromCm: $0.value) }
-            waist = model.latestMetric("waist_cm").map { model.units.length(fromCm: $0.value) }
-            hips = model.latestMetric("hips_cm").map { model.units.length(fromCm: $0.value) }
-            for site in Calories.caliperSites(sex: model.profile.sex) { skinfolds[site] = model.latestMetric(site)?.value }
-        }
+    }
+
+    /// Each field starts empty and clears after it's saved; the last reading shows under its label.
+    func lastLength(_ type: String) -> String? {
+        model.latestMetric(type).map { "\(TrainingMath.number(model.units.length(fromCm: $0.value))) \(model.units.lengthUnit), \(day($0.date))" }
+    }
+
+    func lastSkinfold(_ type: String) -> String? {
+        model.latestMetric(type).map { "\(TrainingMath.number($0.value)) mm, \(day($0.date))" }
+    }
+
+    func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     /// Calipers, then the one body-fat number in use.
     @ViewBuilder var caliperSections: some View {
             Section {
-            CaliperRows(sex: model.profile.sex, values: $skinfolds)
+            CaliperRows(sex: model.profile.sex, values: $skinfolds, last: lastSkinfold)
             if model.profile.sex != nil {
-                Button("Save caliper readings") { model.saveSkinfolds(skinfolds) }
+                Button("Save caliper readings") { model.saveSkinfolds(skinfolds); skinfolds = [:]; dismissKeyboard() }
                     .disabled(Calories.caliperSites(sex: model.profile.sex).contains { skinfolds[$0] == nil })
             }
         } header: { Text("Calipers") } footer: {

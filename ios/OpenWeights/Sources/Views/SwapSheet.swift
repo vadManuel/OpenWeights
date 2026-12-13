@@ -38,9 +38,6 @@ struct SwapSheet: View {
                 } else {
                     Section { ForEach(results) { row($0) } }
                 }
-                Section {} footer: {
-                    Text("Same reps and effort as planned. Starting weights come from your history with each exercise. You can undo a swap for a few seconds.")
-                }
             }
             .scrollContentBackground(.hidden)
             .screenBackground()
