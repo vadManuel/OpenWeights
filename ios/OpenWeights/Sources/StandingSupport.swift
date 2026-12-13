@@ -171,8 +171,19 @@ extension AppModel {
             try? await Task.sleep(for: .milliseconds(450))
             present(history: history)
         }
-        backupIfDue()
-        Task { await readHealth() }
+        afterCelebration { [weak self] in
+            self?.backupIfDue()
+            await self?.readHealth()
+        }
+    }
+
+    /// Work that reloads the history (a sync, a Health read, a backup) waits until the
+    /// celebration is closed, so it never stalls an award landing.
+    func afterCelebration(_ work: @escaping @MainActor () async -> Void) {
+        Task { @MainActor [weak self] in
+            while self?.celebration != nil { try? await Task.sleep(for: .milliseconds(400)) }
+            await work()
+        }
     }
 
     /// Once, after the update that celebrates history on arrival: awards earned by workouts that

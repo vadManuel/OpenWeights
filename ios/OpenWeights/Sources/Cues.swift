@@ -121,6 +121,9 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
     private var buffers: [Tone: AVAudioPCMBuffer] = [:]
     private var thuds: [ThudSound: AVAudioPCMBuffer] = [:]
+    /// A celebration is on screen: the session stays on (ambient) until it ends, so no slam
+    /// waits for audio to switch on, which stalls the main thread right at the landing.
+    private var celebrating = false
     private let synth = AVSpeechSynthesizer()
     private var releaseTask: Task<Void, Never>?
     private(set) var speaking = false
@@ -237,6 +240,34 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
         }
     }
 
+    /// The celebration opened: switch audio on now, off the main thread, and keep it on.
+    func beginCelebration() async {
+        guard soundsOn, !keepingAlive, !celebrating else { return }
+        celebrating = true
+        releaseTask?.cancel()
+        prepareEngine()
+        nonisolated(unsafe) let engine = self.engine
+        await Task.detached(priority: .userInitiated) {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+            try? session.setActive(true)
+            if !engine.isRunning { try? engine.start() }
+        }.value
+        sessionOn = true
+    }
+
+    /// The celebration closed: audio off again, off the main thread.
+    func endCelebration() {
+        guard celebrating else { return }
+        celebrating = false
+        guard !keepingAlive else { return }
+        sessionOn = false
+        Task.detached(priority: .utility) {
+            try? await Task.sleep(for: .milliseconds(400))
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+
     /// A celebration sound: over the music, and silent when the ring switch is (unlike the
     /// workout's cues, which have to be heard). Follows the Sound setting.
     func play(_ sound: ThudSound) {
@@ -250,6 +281,12 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
             }
         }
         guard let buffer = thuds[sound] else { return }
+        if celebrating {
+            // Already on: just play.
+            player.scheduleBuffer(buffer, at: nil, options: .interrupts)
+            player.play()
+            return
+        }
         releaseTask?.cancel()
         prepareEngine()
         if !sessionOn {
@@ -352,7 +389,7 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
         releaseTask?.cancel()
         releaseTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(seconds))
-            guard !Task.isCancelled, !self.speaking, !self.keepingAlive else { return }
+            guard !Task.isCancelled, !self.speaking, !self.keepingAlive, !self.celebrating else { return }
             self.sessionOn = false
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }

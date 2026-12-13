@@ -424,9 +424,12 @@ final class AppModel {
             activeWorkout = nil
             reload()
             if w.doneCount > 0 { celebrate(workout: w, sessionId: saved) }
-            Task { await syncNow() }
-            Task { await saveWorkoutsToHealth() }
-            Task { await backup.backUp(db) }
+            afterCelebration { [weak self] in
+                guard let self else { return }
+                Task { await self.syncNow() }
+                Task { await self.saveWorkoutsToHealth() }
+                Task { await self.backup.backUp(self.db) }
+            }
         } catch {
             message = "Couldn't save the workout: \(error.localizedDescription)"
         }

@@ -167,6 +167,9 @@ struct CelebrationView: View {
         .sheet(item: $open) { AwardSheet(award: $0) }
         .task {
             remind = c.kind == .workout && SupportStore.shared.shouldRemind(workoutCount: model.history.count)
+            Haptics.prepare()
+            await CuePlayer.shared.prepareThuds()
+            await CuePlayer.shared.beginCelebration()
             await play()
         }
         .task(id: step == .shelf) {
@@ -174,7 +177,7 @@ struct CelebrationView: View {
             try? await Task.sleep(for: .milliseconds(1500))
             withAnimation(.smooth(duration: 0.5)) { showReminder = true }
         }
-        .onDisappear { run?.cancel(); Haptics.stop() }
+        .onDisappear { run?.cancel(); Haptics.stop(); CuePlayer.shared.endCelebration() }
     }
 
     // MARK: Stages
@@ -611,25 +614,33 @@ struct HistoryAwardsCard: View {
 private enum Haptics {
     static var rumble: Task<Void, Never>?
 
+    private static let light = UIImpactFeedbackGenerator(style: .light)
+    private static let medium = UIImpactFeedbackGenerator(style: .medium)
+    private static let heavy = UIImpactFeedbackGenerator(style: .heavy)
+    private static let rigid = UIImpactFeedbackGenerator(style: .rigid)
+
+    /// Warm the Taptic Engine before the first landing, so it doesn't lag behind the slam.
+    static func prepare() { [light, medium, heavy, rigid].forEach { $0.prepare() } }
+
     static func land(_ weight: Int) {
         switch weight {
-        case ...1: UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        case 2: UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        case 3: UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+        case ...1: light.impactOccurred()
+        case 2: medium.impactOccurred()
+        case 3: heavy.impactOccurred()
         case 4:
-            UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
-            rumble = Task { try? await Task.sleep(for: .milliseconds(90)); UIImpactFeedbackGenerator(style: .rigid).impactOccurred() }
+            heavy.impactOccurred()
+            rumble = Task { try? await Task.sleep(for: .milliseconds(90)); rigid.impactOccurred() }
         default:
-            UIImpactFeedbackGenerator(style: .heavy).impactOccurred(intensity: 1)
+            heavy.impactOccurred(intensity: 1)
             rumble = Task {
-                let g = UIImpactFeedbackGenerator(style: .heavy)
                 for k in 0..<9 {
                     try? await Task.sleep(for: .milliseconds(55))
                     if Task.isCancelled { return }
-                    g.impactOccurred(intensity: 0.85 - Double(k) * 0.08)
+                    heavy.impactOccurred(intensity: 0.85 - Double(k) * 0.08)
                 }
             }
         }
+        prepare()
     }
 
     static func stop() { rumble?.cancel() }
