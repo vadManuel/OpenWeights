@@ -36,6 +36,77 @@ enum Tone: CaseIterable {
     var duration: Double { notes.reduce(0) { $0 + $1.1 + $1.2 } }
 }
 
+/// The celebration's sounds, made like the gym's: a tick for a best, a plate's clank for an
+/// everyday award, a bar dropped for gold, a deeper drop with a rumble for platinum and obsidian,
+/// a heavy plate going on for a new rank.
+enum ThudSound: CaseIterable {
+    case tick, clank, slam, bigSlam, rankUp
+
+    var duration: Double {
+        switch self { case .tick: 0.08; case .clank: 0.7; case .slam: 1.0; case .bigSlam: 1.8; case .rankUp: 1.3 }
+    }
+
+    /// Samples at `rate`, peak around 0.3 (the cues' level).
+    func render(rate: Double) -> [Float] {
+        let n = Int(duration * rate)
+        var out = [Double](repeating: 0, count: n)
+        var rng = SeededRandom(seed: 11)
+        func noise() -> Double { rng.next() * 2 - 1 }
+        /// Inharmonic partials of struck iron: (Hz, level, decay s).
+        func metal(_ partials: [(Double, Double, Double)], gain: Double) {
+            for i in 0..<n {
+                let t = Double(i) / rate
+                let attack = min(1, t / 0.002)
+                var v = 0.0
+                for (f, a, d) in partials { v += a * exp(-t / d) * sin(2 * .pi * f * t) }
+                out[i] += gain * attack * v
+            }
+        }
+        /// A low knock whose pitch falls, like a weight landing on rubber.
+        func thump(from f0: Double, to f1: Double, decay: Double, gain: Double) {
+            var phase = 0.0
+            for i in 0..<n {
+                let t = Double(i) / rate
+                let f = f1 + (f0 - f1) * exp(-t / 0.05)
+                phase += 2 * .pi * f / rate
+                out[i] += gain * min(1, t / 0.003) * exp(-t / decay) * sin(phase)
+            }
+        }
+        /// Filtered noise: the hit's crack, or a rumble's tail.
+        func hiss(decay: Double, gain: Double, smooth: Double) {
+            var y = 0.0
+            for i in 0..<n {
+                let t = Double(i) / rate
+                y += smooth * (noise() - y)
+                out[i] += gain * exp(-t / decay) * y
+            }
+        }
+        switch self {
+        case .tick:
+            hiss(decay: 0.006, gain: 0.9, smooth: 0.6)
+            metal([(1900, 1, 0.02), (3100, 0.5, 0.012)], gain: 0.4)
+        case .clank:
+            hiss(decay: 0.004, gain: 0.8, smooth: 0.7)
+            metal([(410, 1, 0.22), (1090, 0.65, 0.16), (2370, 0.4, 0.1), (3720, 0.25, 0.06)], gain: 0.5)
+        case .slam:
+            thump(from: 120, to: 52, decay: 0.24, gain: 1)
+            hiss(decay: 0.03, gain: 0.7, smooth: 0.25)
+            metal([(310, 1, 0.3), (830, 0.5, 0.2), (1910, 0.3, 0.12)], gain: 0.3)
+        case .bigSlam:
+            thump(from: 100, to: 38, decay: 0.42, gain: 1.1)
+            hiss(decay: 0.06, gain: 0.8, smooth: 0.2)
+            hiss(decay: 0.7, gain: 0.35, smooth: 0.02) // the floor rumbling on
+            metal([(250, 1, 0.45), (690, 0.5, 0.3), (1630, 0.3, 0.18)], gain: 0.3)
+        case .rankUp:
+            thump(from: 110, to: 48, decay: 0.3, gain: 0.9)
+            hiss(decay: 0.02, gain: 0.7, smooth: 0.4)
+            metal([(220, 1, 0.5), (590, 0.7, 0.4), (1450, 0.45, 0.26), (2900, 0.25, 0.14)], gain: 0.55)
+        }
+        let peak = out.map(abs).max() ?? 1
+        return out.map { Float($0 / max(peak, 1e-6) * 0.32) }
+    }
+}
+
 /// Plays cues: tones over the user's music (which dips, never stops), speech, haptics.
 @MainActor
 final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
@@ -49,6 +120,7 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
     private(set) var keepingAlive = false
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
     private var buffers: [Tone: AVAudioPCMBuffer] = [:]
+    private var thuds: [ThudSound: AVAudioPCMBuffer] = [:]
     private let synth = AVSpeechSynthesizer()
     private var releaseTask: Task<Void, Never>?
     private(set) var speaking = false
@@ -150,6 +222,33 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
                 }
             }
         }
+    }
+
+    /// A celebration sound: over the music, and silent when the ring switch is (unlike the
+    /// workout's cues, which have to be heard). Follows the Sound setting.
+    func play(_ sound: ThudSound) {
+        guard soundsOn, !keepingAlive else { return }
+        if thuds[sound] == nil {
+            let samples = sound.render(rate: format.sampleRate)
+            if let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)), let data = buf.floatChannelData?[0] {
+                buf.frameLength = AVAudioFrameCount(samples.count)
+                for (i, v) in samples.enumerated() { data[i] = v }
+                thuds[sound] = buf
+            }
+        }
+        guard let buffer = thuds[sound] else { return }
+        releaseTask?.cancel()
+        prepareEngine()
+        if !sessionOn {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+            try? session.setActive(true)
+            sessionOn = true
+        }
+        if !engine.isRunning { try? engine.start() }
+        player.scheduleBuffer(buffer, at: nil, options: .interrupts)
+        player.play()
+        release(after: sound.duration + 0.3)
     }
 
     func keepAlive(_ on: Bool) {

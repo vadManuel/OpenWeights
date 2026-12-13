@@ -467,8 +467,9 @@ struct CelebrationView: View {
         bursts.append(Burst(origin: CGPoint(x: bounds.midX, y: bounds.midY + dy), start: now, count: count, speed: speed, life: life))
     }
 
-    private func hit(_ weight: Int) {
+    private func hit(_ weight: Int, sound: ThudSound? = nil) {
         Haptics.land(weight)
+        CuePlayer.shared.play(sound ?? (weight >= 4 ? .bigSlam : weight == 3 ? .slam : .clank))
         let h = Impact.of(weight)
         puff(count: h.dust, speed: h.dustSpeed, dy: -40)
         if weight >= 3, !reduceMotion { shake = h; shakeTrigger += 1 }
@@ -520,7 +521,7 @@ struct CelebrationView: View {
                 try? await Task.sleep(for: .milliseconds(750))
                 if Task.isCancelled { return }
                 withAnimation(reduceMotion ? .easeOut(duration: 0.25) : .spring(response: 0.3, dampingFraction: 0.55)) { slammed = true }
-                hit(4)
+                hit(4, sound: .rankUp)
                 if !reduceMotion { withAnimation(.easeOut(duration: 0.25)) { flood = 1 } }
                 try? await Task.sleep(for: .milliseconds(1300))
                 withAnimation(.easeOut(duration: 0.6)) { flood = 0 }
@@ -535,6 +536,7 @@ struct CelebrationView: View {
                 if Task.isCancelled { return }
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { bestsShown = i + 1 }
                 Haptics.land(0)
+                CuePlayer.shared.play(.tick)
                 try? await Task.sleep(for: .milliseconds(420))
             }
             try? await Task.sleep(for: .milliseconds(700))
