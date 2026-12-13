@@ -69,9 +69,8 @@ struct ProgramDetail: View {
                         }
                         .id(monday)
                     }
-                    Rectangle().fill(Palette.hairline).frame(height: 1)
                 }
-                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 30)
+                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 30)
             }
             .onAppear {
                 if mondays.first != thisMonday, mondays.contains(thisMonday) { proxy.scrollTo(thisMonday, anchor: .top) }
@@ -127,14 +126,8 @@ struct ProgramDetail: View {
 
     func week(_ monday: String, current: Bool) -> some View {
         let days = model.planDays(from: monday)
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(WeekDetail.range(model, monday)).font(.title2.bold()).foregroundStyle(Palette.text)
-                Spacer()
-                if current { TapeTag("This week") } else { Text(WeekList.count(days)).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary) }
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
+        return VStack(alignment: .leading, spacing: 8) {
+            GroupHeading(current ? "This week, " + WeekDetail.range(model, monday) : WeekDetail.range(model, monday), trailing: WeekList.count(days))
             PlanDayRows(days: days) { preview = $0 }
         }
     }
@@ -153,11 +146,12 @@ struct ProgramDetail: View {
                 Text(line).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
                 Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
             }
-            .frame(minHeight: 58)
-            .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+            .padding(.horizontal, 16).frame(minHeight: 52)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padding(.top, 8)
         .accessibilityHint("Shows the week")
     }
 }
