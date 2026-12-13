@@ -42,22 +42,91 @@ private struct Impact {
 
     static func of(_ weight: Int) -> Impact {
         switch weight {
-        case 3: .init(shake: 5, rotation: 0.4, shakeTime: 0.28, push: 9, dust: 46, dustSpeed: 120, hold: 0.4)
-        case 4: .init(shake: 16, rotation: 1.2, shakeTime: 0.5, push: 13, dust: 150, dustSpeed: 240, hold: 0.5)
-        case 5...: .init(shake: 24, rotation: 1.8, shakeTime: 0.65, push: 18, dust: 240, dustSpeed: 330, hold: 0.7)
+        case 1: .init(shake: 0, rotation: 0, shakeTime: 0, push: 0, dust: 24, dustSpeed: 38, hold: 0.15)
+        case 2: .init(shake: 0, rotation: 0, shakeTime: 0, push: 0, dust: 46, dustSpeed: 58, hold: 0.15)
+        case 3: .init(shake: 5, rotation: 0.4, shakeTime: 0.28, push: 9, dust: 80, dustSpeed: 85, hold: 0.4)
+        case 4: .init(shake: 16, rotation: 1.2, shakeTime: 0.5, push: 13, dust: 120, dustSpeed: 105, hold: 0.5)
+        case 5...: .init(shake: 24, rotation: 1.8, shakeTime: 0.65, push: 18, dust: 150, dustSpeed: 120, hold: 0.7)
         default: .init(shake: 0, rotation: 0, shakeTime: 0, push: 0, dust: 14, dustSpeed: 46, hold: 0.15)
         }
     }
 }
 
 /// A puff of chalk dust.
+/// Chalk thrown from under something that landed on the mat: `count` bits from round its
+/// `foot`, skidding out up to `speed` points, then lying where they fell until `life` ends.
 private struct Burst: Identifiable {
     let id = UUID()
     var origin: CGPoint
     var start: Date
     var count: Int
     var speed: CGFloat
-    var life: Double = 1.4
+    var foot: CGFloat = 60
+    var life: Double = 2.6
+}
+
+/// How each tier hits the mat: how high it drops from (its starting size), how deep the dent
+/// goes before it springs back, how many rings run out through the rubber.
+private struct MatHit {
+    let drop: CGFloat, dent: Double, rings: Int
+    static func of(_ weight: Int) -> MatHit {
+        switch weight {
+        case ...1: .init(drop: 1.3, dent: 0, rings: 0)
+        case 2: .init(drop: 1.6, dent: 0, rings: 1)
+        case 3: .init(drop: 2.0, dent: 0.35, rings: 1)
+        case 4: .init(drop: 3.2, dent: 0.7, rings: 2)
+        default: .init(drop: 3.2, dent: 1.0, rings: 3)
+        }
+    }
+}
+
+/// The mat pressed into a bowl, lit from the top left: dark in the middle, the inner wall in
+/// shadow at the top left and lit at the bottom right, a raised lip lit the other way.
+private struct MatDent: View, Animatable {
+    var depth: Double
+    let radius: CGFloat
+    nonisolated var animatableData: Double { get { depth } set { depth = newValue } }
+
+    var body: some View {
+        let d = max(0, depth)
+        ZStack {
+            Circle().fill(RadialGradient(gradient: Gradient(stops: [
+                .init(color: .black.opacity(0.78 * d), location: 0), .init(color: .black.opacity(0.55 * d), location: 0.55),
+                .init(color: .black.opacity(0.2 * d), location: 0.9), .init(color: .clear, location: 1)]),
+                center: .center, startRadius: 0, endRadius: radius))
+            Circle().stroke(LinearGradient(stops: [.init(color: .black.opacity(0.85 * d), location: 0), .init(color: .clear, location: 0.5),
+                                                   .init(color: .white.opacity(0.3 * d), location: 1)],
+                                           startPoint: UnitPoint(x: 0.15, y: 0.15), endPoint: UnitPoint(x: 0.85, y: 0.85)), lineWidth: 26 * d)
+                .frame(width: radius * 1.8, height: radius * 1.8).blur(radius: 3.5)
+            Circle().stroke(LinearGradient(stops: [.init(color: .white.opacity(0.3 * d), location: 0), .init(color: .clear, location: 0.5),
+                                                   .init(color: .black.opacity(0.6 * d), location: 1)],
+                                           startPoint: UnitPoint(x: 0.15, y: 0.15), endPoint: UnitPoint(x: 0.85, y: 0.85)), lineWidth: 16 * d)
+                .frame(width: radius * 2.12, height: radius * 2.12).blur(radius: 3.5)
+        }
+        .frame(width: radius * 2, height: radius * 2)
+        .allowsHitTesting(false)
+    }
+}
+
+/// Rings running out through the rubber from a landing, one after another.
+private struct MatRings: View, Animatable {
+    var wave: Double
+    let rings: Int
+    let radius: CGFloat
+    nonisolated var animatableData: Double { get { wave } set { wave = newValue } }
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<rings, id: \.self) { j in
+                let lag = Double(j) * 0.15
+                let p = min(1, max(0, (wave - lag) / (1 - lag)))
+                Circle().stroke(Color.white.opacity(p > 0 ? (1 - p) * 0.35 * (1 - 0.25 * Double(j)) : 0), lineWidth: 6 - CGFloat(j) * 1.5)
+                    .frame(width: radius * 2 * (1.1 + 1.6 * p), height: radius * 2 * (1.1 + 1.6 * p))
+                    .blur(radius: 4)
+            }
+        }
+        .allowsHitTesting(false)
+    }
 }
 
 /// After Save: the rank on the bar (the score counting up, the next rank's plate filling, a
@@ -83,6 +152,9 @@ struct CelebrationView: View {
     /// The white flash and the shockwave of a heavy landing.
     @State private var flash = 0.0
     @State private var wave = 0.0
+    @State private var dentDepth = 0.0
+    /// Where the award sits on screen, for its chalk.
+    @State private var artCenter: CGPoint?
     @State private var shakeTrigger = 0
     @State private var shake = Impact.of(0)
     @State private var bursts: [Burst] = []
@@ -276,18 +348,23 @@ struct CelebrationView: View {
         VStack(spacing: 14) {
             Spacer(minLength: 40)
             if case let .award(award, tier) = a.kind {
+                let matHit = MatHit.of(a.weight)
+                let size: CGFloat = big ? 210 : a.heavy ? 180 : 160
                 ZStack {
-                    // The shockwave: a ring of chalk thrown out from where it lands.
-                    if big || a.heavy {
-                        Circle().strokeBorder(Palette.text, lineWidth: big ? 5 : 3)
-                            .frame(width: 220, height: 220)
-                            .scaleEffect(0.5 + wave * (big ? 1.9 : 1.3))
-                            .opacity(wave > 0 ? (1 - wave) * 0.8 : 0)
-                    }
-                    AwardArt(award, tier: tier, size: big ? 210 : a.heavy ? 180 : 160)
+                    AwardArt(award, tier: tier, size: size)
                         .drawingGroup()
-                        // Dropped from above the screen: the rarer, the bigger it starts.
-                        .scaleEffect(landed ? 1 : (reduceMotion ? 1 : (big ? 3.2 : a.heavy ? 2.0 : 0.6)))
+                        // The mat answers under it: a dent that springs back, rings through the
+                        // rubber. Behind it and outside the layout (the rings outgrow the screen).
+                        .background {
+                            ZStack {
+                                if matHit.dent > 0 { MatDent(depth: dentDepth, radius: size * 0.8) }
+                                if matHit.rings > 0 { MatRings(wave: wave, rings: matHit.rings, radius: size * 0.55) }
+                            }
+                            .frame(width: 0, height: 0)
+                        }
+                        .onGeometryChange(for: CGPoint.self) { CGPoint(x: $0.frame(in: .global).midX, y: $0.frame(in: .global).midY) } action: { artCenter = $0 }
+                        // Dropped from above the mat: the heavier, the higher (it starts bigger).
+                        .scaleEffect(landed ? 1 : (reduceMotion ? 1 : matHit.drop))
                         .opacity(landed ? 1 : 0)
                         .onTapGesture { if step == .award(i), landed { open = award } }
                 }
@@ -415,6 +492,9 @@ struct CelebrationView: View {
 
     // MARK: Chalk
 
+    /// Seen from above: each bit of chalk starts at the edge of what landed, skids out along
+    /// the mat (fast, then dragged to a stop), biggest mid-flight because it's off the floor, then
+    /// lies flat where it fell, stretched the way it flew, fading. A haze hangs over big ones.
     private var dust: some View {
         GeometryReader { geo in
           let o = geo.frame(in: .global).origin
@@ -422,19 +502,38 @@ struct CelebrationView: View {
             Canvas { ctx, _ in
                 ctx.translateBy(x: -o.x, y: -o.y)
                 let now = tl.date
+                let flight = 0.55
                 for b in bursts {
                     let t = now.timeIntervalSince(b.start)
                     guard t >= 0, t < b.life else { continue }
+                    let ph = min(1, t / flight)
+                    let fade = t < flight ? 1 : max(0, 1 - (t - flight) / (b.life - flight))
+                    if b.count >= 60, t > 0.12 {
+                        // The haze over the ring, fading.
+                        ctx.drawLayer { l in
+                            l.addFilter(.blur(radius: 14))
+                            let r = b.foot + b.speed * (t < flight ? 0.55 : 0.8)
+                            l.stroke(Path(ellipseIn: CGRect(x: b.origin.x - r, y: b.origin.y - r, width: 2 * r, height: 2 * r)),
+                                     with: .color(Palette.text.opacity(0.10 * fade)), lineWidth: b.speed * 0.6)
+                        }
+                    }
                     var rng = SeededRandom(seed: UInt64(bitPattern: Int64(b.id.hashValue)))
                     for _ in 0..<b.count {
-                        let ang = rng.next() * 2 * .pi
-                        let sp = b.speed * (0.35 + 0.65 * rng.next())
-                        let size = 1.4 + 2.6 * rng.next()
-                        let reach = sp * (1 - exp(-3.2 * t))
-                        let p = CGPoint(x: b.origin.x + reach * cos(ang), y: b.origin.y + reach * 0.75 * sin(ang) + 26 * t * t)
-                        let fade = max(0, 1 - t / b.life) * (0.25 + 0.5 * rng.next())
-                        ctx.fill(Path(ellipseIn: CGRect(x: p.x - size / 2, y: p.y - size / 2, width: size, height: size)),
-                                 with: .color(Palette.text.opacity(fade)))
+                        let ang = rng.next() * 2 * .pi, sp = 0.35 + 0.65 * rng.next(), start = b.foot * (0.85 + 0.2 * rng.next())
+                        let size = 1.4 + 2.4 * rng.next(), alpha = 0.35 + 0.5 * rng.next(), lie = 0.18 + 0.32 * rng.next()
+                        let d = start + b.speed * sp * (1 - exp(-4 * ph)) / (1 - exp(-4))
+                        let p = CGPoint(x: b.origin.x + d * cos(ang), y: b.origin.y + d * 0.96 * sin(ang))
+                        if t < flight {
+                            let lift = sin(.pi * min(1, ph / 0.9))
+                            let s = size * (1 + 1.3 * lift)
+                            ctx.fill(Path(ellipseIn: CGRect(x: p.x - s / 2, y: p.y - s / 2, width: s, height: s)),
+                                     with: .color(Palette.text.opacity(alpha * (0.75 + 0.25 * lift))))
+                        } else {
+                            let len = size * (1.6 + 1.8 * sp), h = size * 0.38
+                            let speck = Path(ellipseIn: CGRect(x: -len / 2, y: -h / 2, width: len, height: h))
+                                .applying(CGAffineTransform(rotationAngle: ang).concatenating(CGAffineTransform(translationX: p.x, y: p.y)))
+                            ctx.fill(speck, with: .color(Palette.text.opacity(lie * fade * 1.4)))
+                        }
                     }
                 }
             }
@@ -443,19 +542,22 @@ struct CelebrationView: View {
         .ignoresSafeArea()
     }
 
-    private func puff(count: Int, speed: CGFloat, life: Double = 1.4, dy: CGFloat = 0) {
+    private func puff(count: Int, speed: CGFloat, foot: CGFloat = 60, at point: CGPoint? = nil, life: Double = 2.6) {
         guard count > 0, !reduceMotion else { return }
         let bounds = UIScreen.main.bounds
         let now = Date()
         bursts.removeAll { now.timeIntervalSince($0.start) > $0.life }
-        bursts.append(Burst(origin: CGPoint(x: bounds.midX, y: bounds.midY + dy), start: now, count: count, speed: speed, life: life))
+        bursts.append(Burst(origin: point ?? CGPoint(x: bounds.midX, y: bounds.midY - 40), start: now, count: count, speed: speed, foot: foot, life: life))
     }
 
     private func hit(_ weight: Int, sound: ThudSound? = nil) {
         Haptics.land(weight)
         CuePlayer.shared.play(sound ?? (weight >= 4 ? .bigSlam : weight == 3 ? .slam : .clank))
         let h = Impact.of(weight)
-        puff(count: h.dust, speed: h.dustSpeed, dy: -40)
+        let onAward: Bool = if case .award = step { true } else { false }
+        // The chalk lies there for the award's moment, then is gone before the next lands.
+        let life = weight >= 4 ? 2.4 : weight == 3 ? 1.7 : 1.3
+        puff(count: h.dust, speed: h.dustSpeed, foot: onAward ? (weight >= 4 ? 80 : 62) : 70, at: onAward ? artCenter : nil, life: life)
         if weight >= 3, !reduceMotion { shake = h; shakeTrigger += 1 }
     }
 
@@ -529,18 +631,26 @@ struct CelebrationView: View {
         case let .award(i):
             let a = awards[i]
             let big = a.weight >= 4
-            landed = false; wave = 0
+            let matHit = MatHit.of(a.weight)
+            landed = false; wave = 0; dentDepth = 0
+            bursts.removeAll()
             withAnimation(.smooth(duration: 0.25)) { step = .award(i) }
             // The rare ones: an empty beat first, so the drop lands harder.
             try? await Task.sleep(for: .milliseconds(big ? 650 : 250))
             if Task.isCancelled { return }
-            withAnimation(big ? .easeIn(duration: 0.22) : a.heavy ? .easeIn(duration: 0.18) : .spring(response: 0.35, dampingFraction: 0.6)) { landed = true }
-            try? await Task.sleep(for: .milliseconds(big ? 220 : a.heavy ? 180 : 80))
+            // Everything drops: in, then down onto the mat.
+            withAnimation(.easeIn(duration: big ? 0.22 : a.heavy ? 0.18 : 0.15)) { landed = true }
+            try? await Task.sleep(for: .milliseconds(big ? 220 : a.heavy ? 180 : 150))
             hit(a.weight)
-            if (big || a.heavy), !reduceMotion {
-                withAnimation(.easeOut(duration: big ? 0.7 : 0.5)) { wave = 1 }
+            if !reduceMotion {
+                if matHit.dent > 0 {
+                    dentDepth = matHit.dent
+                    // The rubber springs back (a touch past flat, then settles).
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.5).delay(0.06)) { dentDepth = 0 }
+                }
+                if matHit.rings > 0 { withAnimation(.easeOut(duration: 0.9)) { wave = 1 } }
                 if big {
-                    flash = 0.55
+                    flash = 0.45
                     withAnimation(.easeOut(duration: 0.35)) { flash = 0 }
                 }
             }
@@ -549,7 +659,7 @@ struct CelebrationView: View {
                 try? await Task.sleep(for: .milliseconds(320))
                 shake = Impact(shake: 7, rotation: 0.4, shakeTime: 0.3, push: 0, dust: 0, dustSpeed: 0, hold: 0)
                 shakeTrigger += 1
-                puff(count: 90, speed: 180, life: 1.8, dy: -40)
+                puff(count: 60, speed: 150, foot: 90, at: artCenter)
             }
             try? await Task.sleep(for: .milliseconds(big ? 1900 : a.heavy ? 1300 : 1000))
         case .shelf:
