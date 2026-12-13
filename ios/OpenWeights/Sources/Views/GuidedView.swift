@@ -1408,10 +1408,6 @@ struct IntervalStepView: View {
                         }
                         .buttonStyle(PrimaryButtonStyle(height: 60))
                     }
-                } else {
-                    // Nothing to tap: the clock moves on. Ending early is in Skip… (never one tap).
-                    Text(many ? "Moves on by itself at 0:00. To end it early: Skip…" : "Ends by itself at 0:00. To end it early: Skip…")
-                        .font(.subheadline).foregroundStyle(Palette.secondary).frame(maxWidth: .infinity)
                 }
                 StepFooter(options: .intervals(many: many))
             }
