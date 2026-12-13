@@ -60,9 +60,10 @@ private struct Burst: Identifiable {
     var life: Double = 1.4
 }
 
-/// After Save: the score's change, then each new best and award landing on the screen, the
-/// easiest first and the rarest last. Gold and up take the centre with a slam that shakes the
-/// screen (harder for rarer); the others are pushed back and bounce in. Tap to skip to the end.
+/// After Save: the rank on the bar (the score counting up, the next rank's plate filling, a
+/// rank crossed slamming on), then the bests, then the awards one at a time (bronze and silver
+/// by themselves; platinum and obsidian held to reveal), then the shelf. History awards (from
+/// Apple Health, the assistant, a restore) skip straight to the awards.
 struct CelebrationView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -70,46 +71,82 @@ struct CelebrationView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     let c: Celebration
 
-    /// How many have landed.
-    @State private var landed = 0
-    /// The one in the middle, if any.
-    @State private var centre: Int?
-    /// Once anything takes the centre, the rest sit in a ring around it (before that, a row).
-    @State private var ring = false
-    /// Extra distance the ring is pushed out by a landing.
-    @State private var push: CGFloat = 0
-    /// The squash of the piece that just landed.
-    @State private var squash: CGFloat = 1
+    enum Step: Equatable { case rank, bests, award(Int), shelf }
+
+    @State private var step: Step = .shelf
+    @State private var scoreShown: Double?
+    /// The rank crossed this workout, once its plate has landed.
+    @State private var slammed = false
+    @State private var flood = 0.0
+    @State private var bestsShown = 0
+    @State private var landed = false
+    @State private var revealed = false
+    @State private var holding = false
+    @State private var gate: CheckedContinuation<Void, Never>?
     @State private var shakeTrigger = 0
     @State private var shake = Impact.of(0)
     @State private var bursts: [Burst] = []
-    @State private var scoreShown: Double?
-    @State private var settled = false
-    @State private var open: Award?
     @State private var run: Task<Void, Never>?
-    /// The rare Support OpenWeights reminder goes under the list (only once tips work).
+    @State private var open: Award?
     @State private var remind = false
     @State private var showReminder = false
-    /// Where the stage is on screen, for the chalk (drawn over everything).
-    @State private var stageFrame: CGRect = .zero
 
-    private var items: [Achievement] { c.achievements }
-    private let stageHeight: CGFloat = 330
+    // MARK: What's in it
+
+    /// The rank this workout reached for the first time (its plate slams on).
+    private var rankUp: Score.Rank? {
+        guard c.kind == .workout else { return nil }
+        return c.achievements.compactMap { a -> Score.Rank? in
+            if case let .award(award, tier) = a.kind, award.id == "rank" { tier.rank } else { nil }
+        }.max { $0.threshold < $1.threshold }
+    }
+
+    private var bests: [Best] {
+        c.achievements.compactMap { if case let .bests(l) = $0.kind { l } else { nil } }.first ?? []
+    }
+
+    /// Awards in landing order; a rank the bar already showed isn't repeated.
+    private var awards: [Achievement] {
+        c.achievements.filter { a in
+            guard let award = a.award else { return false }
+            return !(award.id == "rank" && rankUp != nil)
+        }
+    }
+
+    private var hasRank: Bool { c.kind == .workout && c.score != nil }
+    private var start: Double { (c.score ?? 0) - (c.change ?? 0) }
+
+    /// Ranks on the bar now: those held, less the one crossed this workout until it lands.
+    private var held: [Score.Rank] {
+        let top = c.rank ?? .bar
+        return Score.Rank.allCases.filter { $0 != .bar && $0.threshold <= top.threshold && ($0 != rankUp || slammed) }
+    }
+
+    private var nextRank: Score.Rank? { (held.last ?? .bar).next }
+
+    private var fill: Double {
+        guard let n = nextRank else { return 1 }
+        let from = (held.last ?? .bar).threshold
+        return ((scoreShown ?? start) - from) / (n.threshold - from)
+    }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                header
-                if !items.isEmpty {
-                    stage.frame(height: stageHeight).padding(.top, 8)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { stageFrame = $0 }
-                    if settled { list.transition(.opacity) }
-                }
-                // After the awards, never on top of them: fades in a moment after everything lands.
-                if showReminder { SupportReminderCard().padding(.top, items.isEmpty ? 28 : 8).padding(.bottom, 12).transition(.opacity) }
+        ZStack {
+            if flood > 0, let r = rankUp {
+                RadialGradient(colors: [RankPlate(rank: r).color.opacity(0.85), RankPlate(rank: r).color.opacity(0.25), .clear],
+                               center: .center, startRadius: 10, endRadius: 520)
+                    .opacity(flood).ignoresSafeArea().allowsHitTesting(false)
             }
-            .padding(.horizontal, 20)
-            .frame(maxWidth: .infinity)
+            Group {
+                switch step {
+                case .rank: rankStage
+                case .bests: bestsStage
+                case let .award(i): awardStage(i)
+                case .shelf: shelf
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .transition(.opacity)
             .keyframeAnimator(initialValue: 0.0, trigger: shakeTrigger) { content, t in
                 let env = (1 - t) * exp(-3 * t)
                 let wave = sin(t * shake.shakeTime * 18 * 2 * .pi)
@@ -121,215 +158,276 @@ struct CelebrationView: View {
                 LinearKeyframe(1.0, duration: max(0.01, shake.shakeTime))
             }
         }
-        .scrollDisabled(!settled)
         .overlay { dust.allowsHitTesting(false) }
         .contentShape(Rectangle())
-        .onTapGesture { if !settled { skip() } }
+        .onTapGesture { fastForward() }
         .screenBackground()
-        .safeAreaInset(edge: .bottom) { buttons }
+        .safeAreaInset(edge: .bottom) { bottom }
         .sheet(item: $open) { AwardSheet(award: $0) }
         .task {
-            remind = SupportStore.shared.shouldRemind(workoutCount: model.history.count)
+            remind = c.kind == .workout && SupportStore.shared.shouldRemind(workoutCount: model.history.count)
             await play()
         }
-        .task(id: settled) {
-            guard settled, remind else { return }
+        .task(id: step == .shelf) {
+            guard step == .shelf, remind else { return }
             try? await Task.sleep(for: .milliseconds(1500))
             withAnimation(.smooth(duration: 0.5)) { showReminder = true }
         }
-        .onDisappear { run?.cancel() }
+        .onDisappear { run?.cancel(); Haptics.stop(); gate?.resume(); gate = nil }
     }
 
-    // MARK: Score
+    // MARK: Stages
 
     private var header: some View {
-        VStack(spacing: 6) {
-            Text("\(c.workoutName) saved").font(.subheadline.weight(.bold)).foregroundStyle(Palette.secondary).padding(.top, 36)
-            if let score = c.score {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text((scoreShown ?? score).scoreText)
-                        .font(.stamped(56, weight: .black)).foregroundStyle(Palette.text)
-                        .contentTransition(.numericText(value: scoreShown ?? score))
-                    if let ch = c.change {
-                        Text("+\(ch.scoreText) strength").font(.headline.weight(.heavy)).foregroundStyle(Palette.onAccent)
-                            .padding(.horizontal, 10).padding(.vertical, 4).background(Palette.accent, in: Capsule())
+        VStack(spacing: 4) {
+            Text(c.kind == .history ? "From your history" : "\(c.workoutName) saved")
+                .font(.subheadline.weight(.bold)).foregroundStyle(Palette.secondary)
+            if let shown = scoreShown ?? c.score, c.kind == .workout {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(shown.scoreText).font(.stamped(step == .rank ? 64 : 44, weight: .black)).foregroundStyle(Palette.text)
+                        .contentTransition(.numericText(value: shown))
+                    if let ch = c.change, step != .rank || (scoreShown ?? 0) >= (c.score ?? 0) {
+                        Text("+\(ch.scoreText)").font(.headline.weight(.heavy)).foregroundStyle(Palette.onAccent)
+                            .padding(.horizontal, 10).padding(.vertical, 3).background(Palette.accent, in: Capsule())
                     }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Strength \(score.scoreText)" + (c.change.map { ", up \($0.scoreText)" } ?? ""))
-                if !c.movers.isEmpty {
-                    Text("\(c.movers.joined(separator: " and ")) moved it.").font(.subheadline).foregroundStyle(Palette.secondary)
-                }
+                .accessibilityLabel("Strength \((c.score ?? 0).scoreText)" + (c.change.map { ", up \($0.scoreText)" } ?? ""))
+            } else if c.kind == .history {
+                Text(awards.count == 1 ? "A new award" : "\(awards.count) new awards").font(.stamped(36, weight: .black)).foregroundStyle(Palette.text)
             }
         }
         .frame(maxWidth: .infinity)
+        .padding(.top, 28)
     }
 
-    // MARK: Stage
-
-    private var stage: some View {
-        GeometryReader { geo in
-            let size = geo.size
-            ZStack {
-                ForEach(Array(items.enumerated()), id: \.element.id) { i, a in
-                    piece(a, big: centre == i)
-                        .scaleEffect(scale(i))
-                        .opacity(i < landed && inRing(i) ? 1 : 0)
-                        .position(spot(i, in: size))
-                        .zIndex(centre == i ? 10 : Double(i))
-                        .onTapGesture { if !settled { skip() } else if let award = a.award { open = award } }
-                }
-            }
-        }
-        .accessibilityHidden(true)
+    private var nextLine: String {
+        guard let n = nextRank else { return "Top rank" }
+        return "\(max(1, Int((n.threshold - (c.score ?? start)).rounded(.up)))) to \(n.name)"
     }
 
-    private func scale(_ i: Int) -> CGFloat {
-        if i >= landed { return reduceMotion ? 1 : (items[i].heavy ? 1.8 : 0.5) }
-        return centre == i ? squash : 1
-    }
-
-    /// Where piece `i` sits now: the centre, a row (before anything took the centre) or the ring.
-    private func spot(_ i: Int, in size: CGSize) -> CGPoint {
-        let mid = CGPoint(x: size.width / 2, y: size.height / 2)
-        if centre == i || (i >= landed && (items[i].heavy || i == finalCentre)) { return mid }
-        let others = (0..<max(landed, i + 1)).filter { $0 != centre }
-        let k = others.firstIndex(of: i) ?? 0
-        if !ring {
-            let n = others.count, gap = min(76, (size.width - 40) / CGFloat(max(n, 1)))
-            return CGPoint(x: mid.x + (CGFloat(k) - CGFloat(n - 1) / 2) * gap, y: mid.y)
-        }
-        // Evenly round the centre, the rarest few: past the ring's room the earliest step out
-        // (the list below still names every one).
-        let shown = Array(others.suffix(Self.ringRoom))
-        let j = shown.firstIndex(of: i) ?? 0
-        let a = (180 - Double(j) * 360 / Double(max(shown.count, 1))) * .pi / 180
-        let r = 120 + push
-        let x = mid.x + r * cos(a), y = mid.y - r * 0.92 * sin(a)
-        return CGPoint(x: min(max(x, 36), size.width - 36), y: min(max(y, 40), size.height - 40))
-    }
-
-    /// How many fit round the centre without touching.
-    private static let ringRoom = 10
-
-    /// Still on the stage: the centre, the row, or one of the ring's rarest.
-    private func inRing(_ i: Int) -> Bool {
-        guard ring, centre != i else { return true }
-        let others = (0..<landed).filter { $0 != centre }
-        return others.suffix(Self.ringRoom).contains(i)
-    }
-
-    @ViewBuilder private func piece(_ a: Achievement, big: Bool) -> some View {
-        switch a.kind {
-        case let .award(award, tier):
-            AwardArt(award, tier: tier, size: big ? (a.heavy ? 150 : 124) : 58)
-        case let .bests(list):
-            Text(list.count == 1 ? "Best" : "\(list.count) bests")
-                .font(.stamped(big ? 30 : 15, weight: .black))
-                .foregroundStyle(Palette.onBest)
-                .padding(.horizontal, big ? 18 : 8).padding(.vertical, big ? 10 : 5)
-                .background(Palette.best, in: RoundedRectangle(cornerRadius: 3))
-                .rotationEffect(.degrees(-4))
-        }
-    }
-
-    // MARK: Settled list
-
-    private var list: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let i = centre ?? items.indices.last {
-                let a = items[i]
-                VStack(spacing: 4) {
-                    Text(title(a)).font(.stamped(24, weight: .black)).foregroundStyle(Palette.text).multilineTextAlignment(.center)
-                    Text(subtitle(a)).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary).multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .combine)
-                .padding(.bottom, 18)
-            }
-            let rest = items.indices.filter { $0 != (centre ?? items.indices.last) }
-            if !rest.isEmpty {
-                Text("Also new").font(.subheadline.weight(.bold)).foregroundStyle(Palette.tertiary).padding(.bottom, 4)
-                    .accessibilityAddTraits(.isHeader)
-                ForEach(rest.reversed(), id: \.self) { i in row(items[i]) }
-            }
-        }
-        .padding(.bottom, 12)
-    }
-
-    @ViewBuilder private func row(_ a: Achievement) -> some View {
-        switch a.kind {
-        case let .award(award, tier):
-            Button { open = award } label: {
-                HStack(spacing: 14) {
-                    AwardArt(award, tier: tier, size: 40)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(tier.title).font(.body.weight(.semibold)).foregroundStyle(Palette.text)
-                        Text("\(tier.metal.rawValue.capitalized) · \(award.name)").font(.subheadline).foregroundStyle(Palette.secondary)
+    private var rankStage: some View {
+        VStack(spacing: 0) {
+            header
+            Spacer(minLength: 30)
+            RankBarView(held: held, next: nextRank, fill: fill, landed: slammed ? rankUp : nil)
+                .padding(.trailing, 20)
+            Spacer(minLength: 30)
+            VStack(spacing: 8) {
+                if slammed, let r = rankUp, (scoreShown ?? 0) < (c.score ?? 0) || flood > 0.3 {
+                    Text(r.name).font(.stamped(46, weight: .black)).foregroundStyle(Palette.text)
+                    Text("Rank up").font(.headline).foregroundStyle(Palette.text)
+                } else {
+                    Text(nextLine).font(.title3.weight(.bold)).foregroundStyle(Palette.text)
+                    if !c.movers.isEmpty, (scoreShown ?? 0) >= (c.score ?? 0) {
+                        Text("\(c.movers.joined(separator: " and ")) moved it").font(.subheadline).foregroundStyle(Palette.secondary)
                     }
-                    Spacer(minLength: 0)
                 }
-                .frame(minHeight: 56).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityHint("Opens the award")
-        case let .bests(list):
-            // One row: the bests are listed in the workout, which it opens.
-            Button { if let id = c.sessionId { model.openWorkout(id) } } label: {
-                HStack(spacing: 14) {
-                    TapeTag(list.count == 1 ? "Best" : "\(list.count) bests", .best)
-                    Text(list.count == 1 ? "\(bestText.title(list[0])): \(bestText.line(list[0]))" : names(list))
-                        .font(.body.weight(.semibold)).foregroundStyle(Palette.text).multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
-                    if c.sessionId != nil { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary) }
+            .multilineTextAlignment(.center)
+            .frame(minHeight: 90, alignment: .top)
+            .transaction { $0.animation = nil } // the rank's name gives way at once, never on top of the next line
+            Spacer(minLength: 60)
+        }
+        .padding(.horizontal, 20)
+    }
+
+    private var bestsStage: some View {
+        VStack(spacing: 18) {
+            header
+            Text(bests.count == 1 ? "New best" : "\(bests.count) new bests").font(.stamped(32, weight: .black)).foregroundStyle(Palette.text)
+                .padding(.top, 20)
+            VStack(spacing: 10) {
+                ForEach(Array(bests.prefix(6).enumerated()), id: \.element.id) { i, b in
+                    if i < bestsShown { bestCard(b, fresh: i == bestsShown - 1).transition(.scale(scale: 1.15).combined(with: .opacity)) }
                 }
-                .frame(minHeight: 56).contentShape(Rectangle())
+                if bests.count > 6, bestsShown >= 6 {
+                    Text("and \(bests.count - 6) more").font(.subheadline).foregroundStyle(Palette.secondary)
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(list.count == 1 ? "New best, \(bestText.title(list[0]))" : "\(list.count) new bests: \(names(list))")
-            .accessibilityHint("Opens the workout")
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 20)
     }
 
-    private func title(_ a: Achievement) -> String {
-        switch a.kind {
-        case let .award(_, t): t.title
-        case let .bests(l): l.count == 1 ? "New best: \(bestText.title(l[0]))" : "\(l.count) new bests"
+    private func bestCard(_ b: Best, fresh: Bool) -> some View {
+        HStack(spacing: 12) {
+            TapeTag("Best", .best)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(bestText.title(b)).font(.body.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(2)
+                Text(bestText.line(b)).font(.subheadline).foregroundStyle(Palette.secondary).lineLimit(2)
+            }
+            Spacer(minLength: 0)
         }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay { if fresh { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.best, lineWidth: 2) } }
+        .accessibilityElement(children: .combine)
     }
 
-    private func subtitle(_ a: Achievement) -> String {
-        switch a.kind {
-        case let .award(award, t): "\(t.metal.rawValue.capitalized) · \(award.name)"
-        case let .bests(l): l.count == 1 ? bestText.line(l[0]) : names(l)
+    /// The rare ones wait behind a silhouette until held.
+    private func gated(_ a: Achievement) -> Bool { a.weight >= 4 && !voiceOver }
+
+    @ViewBuilder private func awardStage(_ i: Int) -> some View {
+        let a = awards[i]
+        VStack(spacing: 14) {
+            Spacer(minLength: 40)
+            if case let .award(award, tier) = a.kind {
+                let hidden = gated(a) && !revealed
+                Text(hidden ? tier.metal.rawValue.uppercased() : " ").font(.footnote.weight(.heavy)).tracking(1.4).foregroundStyle(Palette.secondary)
+                AwardArt(award, tier: tier, size: a.weight >= 4 ? 200 : 160)
+                    .brightness(hidden ? -1 : 0).opacity(hidden ? 0.55 : 1)
+                    .scaleEffect(landed || hidden ? 1 : (reduceMotion ? 1 : (a.heavy ? 1.8 : 0.6)))
+                    .opacity(landed || hidden ? 1 : 0)
+                    .onTapGesture { if step == .award(i), landed, !hidden { open = award } }
+                if hidden {
+                    Text("Something big").font(.title3.weight(.bold)).foregroundStyle(Palette.text).padding(.top, 12)
+                    holdButton
+                } else {
+                    VStack(spacing: 6) {
+                        Text(tier.title).font(.stamped(34, weight: .black)).foregroundStyle(Palette.text).multilineTextAlignment(.center)
+                            .lineLimit(2).minimumScaleFactor(0.7)
+                        Text("\(tier.metal.rawValue.capitalized) · \(award.name)").font(.headline).foregroundStyle(Palette.secondary)
+                    }
+                    .opacity(landed ? 1 : 0)
+                    .padding(.top, 14)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            Spacer(minLength: 20)
+            if awards.count > 1 {
+                HStack(spacing: 6) {
+                    ForEach(awards.indices, id: \.self) { k in
+                        Capsule().fill(k <= i ? Palette.text : Palette.well).frame(width: k == i ? 18 : 8, height: 8)
+                    }
+                }
+                .accessibilityHidden(true)
+            }
         }
+        .padding(.horizontal, 20)
     }
 
-    private var bestText: BestText { BestText(units: model.units) }
+    private var holdButton: some View {
+        ZStack {
+            Circle().strokeBorder(Palette.text, lineWidth: 3)
+            Circle().trim(from: 0, to: holding ? 1 : 0).stroke(Palette.text, style: StrokeStyle(lineWidth: 12, lineCap: .round))
+                .rotationEffect(.degrees(-90)).padding(14)
+            Text("Hold").font(.subheadline.weight(.heavy)).foregroundStyle(Palette.text)
+        }
+        .frame(width: 96, height: 96)
+        .contentShape(Circle())
+        .onLongPressGesture(minimumDuration: 0.9) {
+            reveal()
+        } onPressingChanged: { down in
+            withAnimation(down ? .linear(duration: 0.9) : .easeOut(duration: 0.2)) { holding = down }
+            if down { Haptics.build() } else { Haptics.stop() }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Hold to reveal")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { reveal() }
+        .padding(.top, 8)
+    }
 
-    /// "Back squat, Romanian deadlift, +2".
-    private func names(_ l: [Best]) -> String {
-        let n = l.map { bestText.title($0) }
-        return n.prefix(2).joined(separator: ", ") + (n.count > 2 ? ", +\(n.count - 2)" : "")
+    // MARK: Shelf
+
+    private var shelf: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                header
+                if hasRank {
+                    // Only the bar to show (a quiet day): it stays big.
+                    let alone = bests.isEmpty && awards.isEmpty
+                    VStack(spacing: alone ? 18 : 8) {
+                        RankBarView(held: held, next: nextRank, fill: fill, scale: alone ? 1 : 0.55).padding(.trailing, alone ? 20 : 60)
+                        Text(([held.last?.name].compactMap { $0 } + [nextLine]).joined(separator: " · "))
+                            .font(alone ? .title3.weight(.bold) : .subheadline.weight(.semibold)).foregroundStyle(Palette.text)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, alone ? 90 : 0)
+                }
+                if !bests.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(bests.count == 1 ? "New best" : "\(bests.count) new bests").font(.headline).foregroundStyle(Palette.text)
+                            .accessibilityAddTraits(.isHeader)
+                        Button { if let id = c.sessionId { model.openWorkout(id) } } label: {
+                            VStack(spacing: 0) {
+                                ForEach(Array(bests.prefix(5).enumerated()), id: \.element.id) { k, b in
+                                    if k > 0 { Divider().overlay(Palette.hairline) }
+                                    HStack {
+                                        Text(bestText.title(b)).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text).lineLimit(1)
+                                        Spacer(minLength: 8)
+                                        Text(bestText.line(b).components(separatedBy: ", was").first ?? "").font(.subheadline).monospacedDigit()
+                                            .foregroundStyle(Palette.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                                    }
+                                    .frame(minHeight: 44)
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Opens the workout")
+                    }
+                }
+                if !awards.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if c.kind == .workout {
+                            Text(awards.count == 1 ? "New award" : "\(awards.count) new awards").font(.headline).foregroundStyle(Palette.text)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                            ForEach(awards.reversed()) { a in
+                                if case let .award(award, tier) = a.kind {
+                                    Button { open = award } label: {
+                                        VStack(spacing: 6) {
+                                            AwardArt(award, tier: tier, size: 84).frame(height: 96)
+                                            Text(tier.title).font(.subheadline.weight(.bold)).foregroundStyle(Palette.text)
+                                                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+                                            Text(tier.metal.rawValue.capitalized).font(.caption).foregroundStyle(Palette.secondary)
+                                        }
+                                        .padding(12).frame(maxWidth: .infinity, minHeight: 168)
+                                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityHint("Opens the award")
+                                }
+                            }
+                        }
+                    }
+                }
+                if showReminder { SupportReminderCard().transition(.opacity) }
+            }
+            .padding(.horizontal, 20).padding(.bottom, 12)
+        }
     }
 
     // MARK: Buttons
 
-    private var buttons: some View {
+    private var bottom: some View {
         VStack(spacing: 4) {
-            Button("Done") { dismiss() }.buttonStyle(PrimaryButtonStyle())
-            if items.contains(where: { $0.award != nil }) {
-                Button("See all awards") {
-                    dismiss()
-                    model.tab = .progress
-                    model.progressView = .trends
-                    var path = NavigationPath(); path.append(AwardsRoute()); model.progressPath = path
+            if step == .shelf {
+                Button("Done") { dismiss() }.buttonStyle(PrimaryButtonStyle())
+                if !awards.isEmpty {
+                    Button("See all awards") {
+                        dismiss()
+                        model.tab = .progress
+                        model.progressView = .trends
+                        var path = NavigationPath(); path.append(AwardsRoute()); model.progressPath = path
+                    }
+                    .font(.body.weight(.semibold)).foregroundStyle(Palette.text).frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .font(.body.weight(.semibold)).foregroundStyle(Palette.text).frame(maxWidth: .infinity, minHeight: 44)
+            } else {
+                Button("Skip to shelf") { toShelf() }
+                    .font(.body.weight(.semibold)).foregroundStyle(Palette.secondary).frame(maxWidth: .infinity, minHeight: 52)
             }
         }
-        .padding(.horizontal, 20).padding(.bottom, 4).background { RubberFloor().ignoresSafeArea(edges: .bottom) }
+        .padding(.horizontal, 20).padding(.bottom, 4)
     }
+
+    private var bestText: BestText { BestText(units: model.units) }
 
     // MARK: Chalk
 
@@ -361,117 +459,161 @@ struct CelebrationView: View {
         .ignoresSafeArea()
     }
 
-    // MARK: Sequence
-
-    private func play() async {
-        let final = finalCentre
-        if voiceOver || items.isEmpty {
-            scoreShown = c.score
-            settle(final, animated: false)
-            if !items.isEmpty {
-                AccessibilityNotification.Announcement("\(items.count) new: " + items.reversed().map(title).joined(separator: ", ")).post()
-            }
-            return
-        }
-        let task = Task { @MainActor in
-            if let s = c.score, let ch = c.change {
-                scoreShown = s - ch
-                try? await Task.sleep(for: .milliseconds(150))
-                withAnimation(.smooth(duration: 0.6)) { scoreShown = s }
-                if !reduceMotion { puff(at: CGPoint(x: stageFrame.midX, y: stageFrame.minY - 60), count: 18, speed: 60) }
-                try? await Task.sleep(for: .milliseconds(650))
-            } else {
-                scoreShown = c.score
-                try? await Task.sleep(for: .milliseconds(300))
-            }
-            for i in items.indices {
-                if Task.isCancelled { return }
-                await land(i, toCentre: i == final || items[i].heavy)
-            }
-            if Task.isCancelled { return }
-            if !reduceMotion { finale() }
-            try? await Task.sleep(for: .milliseconds(250))
-            withAnimation(.smooth(duration: 0.3)) { settled = true }
-        }
-        run = task
-        await task.value
-    }
-
-    /// The piece that ends in the middle: the rarest (the last), heavy or not.
-    private var finalCentre: Int? { items.isEmpty ? nil : items.count - 1 }
-
-    private func land(_ i: Int, toCentre: Bool) async {
-        let a = items[i]
-        let hit = Impact.of(a.weight)
-        if reduceMotion {
-            withAnimation(.easeOut(duration: 0.25)) { if toCentre { centre = i; ring = true }; landed = i + 1 }
-            Haptics.land(a.weight)
-            try? await Task.sleep(for: .milliseconds(350))
-            return
-        }
-        if toCentre {
-            // The others make space: the old centre steps back into the ring, the ring opens a little.
-            withAnimation(.snappy(duration: 0.25)) { centre = nil; ring = true; push = a.heavy ? 8 : 0 }
-            try? await Task.sleep(for: .milliseconds(a.heavy ? 260 : 120))
-            withAnimation(a.heavy ? .easeIn(duration: 0.18) : .spring(response: 0.35, dampingFraction: 0.6)) {
-                centre = i; landed = i + 1
-            }
-            try? await Task.sleep(for: .milliseconds(a.heavy ? 180 : 60))
-        } else {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.62)) { landed = i + 1 }
-            try? await Task.sleep(for: .milliseconds(60))
-        }
-        // Impact.
-        Haptics.land(a.weight)
-        puff(at: CGPoint(x: stageFrame.midX, y: stageFrame.midY), count: hit.dust, speed: hit.dustSpeed)
-        if a.heavy {
-            shake = hit
-            shakeTrigger += 1
-            squash = 0.94
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { squash = 1 }
-            withAnimation(.spring(response: 0.16, dampingFraction: 0.9)) { push = hit.push + 8 }
-            try? await Task.sleep(for: .milliseconds(110))
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.45)) { push = 0 }
-            if a.weight >= 5 {
-                try? await Task.sleep(for: .milliseconds(300))
-                shake = Impact(shake: 4, rotation: 0.2, shakeTime: 0.25, push: 0, dust: 0, dustSpeed: 0, hold: 0)
-                shakeTrigger += 1
-            }
-        }
-        try? await Task.sleep(for: .milliseconds(Int(hit.hold * 1000)))
-    }
-
-    /// Bigger days get a bigger cloud: a cloud behind the score for 3+, a chalk clap for an obsidian.
-    private func finale() {
-        if items.contains(where: { $0.weight >= 5 }) {
-            puff(at: CGPoint(x: stageFrame.midX, y: stageFrame.midY), count: 200, speed: 340, life: 2.2)
-        } else if items.count >= 3 {
-            puff(at: CGPoint(x: stageFrame.midX, y: stageFrame.minY - 60), count: 70, speed: 150, life: 1.8)
-        }
-    }
-
-    private func puff(at p: CGPoint, count: Int, speed: CGFloat, life: Double = 1.4) {
-        guard count > 0 else { return }
+    private func puff(count: Int, speed: CGFloat, life: Double = 1.4, dy: CGFloat = 0) {
+        guard count > 0, !reduceMotion else { return }
+        let bounds = UIScreen.main.bounds
         let now = Date()
         bursts.removeAll { now.timeIntervalSince($0.start) > $0.life }
-        bursts.append(Burst(origin: p, start: now, count: count, speed: speed, life: life))
+        bursts.append(Burst(origin: CGPoint(x: bounds.midX, y: bounds.midY + dy), start: now, count: count, speed: speed, life: life))
     }
 
-    private func skip() {
+    private func hit(_ weight: Int) {
+        Haptics.land(weight)
+        let h = Impact.of(weight)
+        puff(count: h.dust, speed: h.dustSpeed, dy: -40)
+        if weight >= 3, !reduceMotion { shake = h; shakeTrigger += 1 }
+    }
+
+    // MARK: Sequence
+
+    /// The steps after `step`, in order.
+    private func steps(after s: Step?) -> [Step] {
+        var all: [Step] = []
+        if hasRank { all.append(.rank) }
+        if !bests.isEmpty, c.kind == .workout { all.append(.bests) }
+        all += awards.indices.map { .award($0) }
+        all.append(.shelf)
+        guard let s, let i = all.firstIndex(of: s) else { return all }
+        return Array(all.dropFirst(i + 1))
+    }
+
+    private func play() async {
+        if voiceOver || (!hasRank && bests.isEmpty && awards.isEmpty) {
+            scoreShown = c.score; slammed = true; bestsShown = bests.count
+            step = .shelf
+            let said = awards.reversed().map { a in title(a) }
+            if !said.isEmpty { AccessibilityNotification.Announcement("\(said.count) new: " + said.joined(separator: ", ")).post() }
+            return
+        }
+        start(steps(after: nil))
+    }
+
+    private func start(_ list: [Step]) {
+        run?.cancel()
+        run = Task { @MainActor in
+            for s in list {
+                if Task.isCancelled { return }
+                await perform(s)
+            }
+        }
+    }
+
+    private func perform(_ s: Step) async {
+        switch s {
+        case .rank:
+            step = .rank
+            scoreShown = start
+            try? await Task.sleep(for: .milliseconds(350))
+            let target = c.score ?? start
+            if let r = rankUp, r.threshold > start, r.threshold <= target + 0.5 {
+                withAnimation(.easeIn(duration: 0.7)) { scoreShown = r.threshold }
+                try? await Task.sleep(for: .milliseconds(750))
+                if Task.isCancelled { return }
+                withAnimation(reduceMotion ? .easeOut(duration: 0.25) : .spring(response: 0.3, dampingFraction: 0.55)) { slammed = true }
+                hit(4)
+                if !reduceMotion { withAnimation(.easeOut(duration: 0.25)) { flood = 1 } }
+                try? await Task.sleep(for: .milliseconds(1300))
+                withAnimation(.easeOut(duration: 0.6)) { flood = 0 }
+            }
+            withAnimation(.easeOut(duration: 0.6)) { scoreShown = target }
+            slammed = slammed || rankUp == nil
+            try? await Task.sleep(for: .milliseconds(c.change == nil ? 900 : 1500))
+        case .bests:
+            withAnimation(.smooth(duration: 0.25)) { step = .bests }
+            try? await Task.sleep(for: .milliseconds(250))
+            for i in bests.prefix(6).indices {
+                if Task.isCancelled { return }
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { bestsShown = i + 1 }
+                Haptics.land(0)
+                try? await Task.sleep(for: .milliseconds(420))
+            }
+            try? await Task.sleep(for: .milliseconds(700))
+        case let .award(i):
+            let a = awards[i]
+            landed = false; revealed = false; holding = false
+            withAnimation(.smooth(duration: 0.25)) { step = .award(i) }
+            try? await Task.sleep(for: .milliseconds(250))
+            if gated(a) {
+                await withCheckedContinuation { gate = $0 }
+                if Task.isCancelled { return }
+            }
+            withAnimation(a.heavy ? .easeIn(duration: 0.18) : .spring(response: 0.35, dampingFraction: 0.6)) { landed = true }
+            try? await Task.sleep(for: .milliseconds(a.heavy ? 180 : 80))
+            hit(a.weight)
+            try? await Task.sleep(for: .milliseconds(a.weight >= 4 ? 1800 : a.heavy ? 1300 : 1000))
+        case .shelf:
+            toShelf()
+        }
+    }
+
+    private func reveal() {
+        guard !revealed else { return }
+        Haptics.stop()
+        withAnimation(.easeOut(duration: 0.15)) { revealed = true }
+        gate?.resume(); gate = nil
+    }
+
+    /// A tap: finish what's moving and go on to the next step (the hold still needs holding).
+    private func fastForward() {
+        guard step != .shelf else { return }
+        if case let .award(i) = step, gated(awards[i]), !revealed { return }
+        Haptics.stop()
+        scoreShown = scoreShown.map { _ in c.score ?? start }
+        if step == .rank { slammed = true; flood = 0; scoreShown = c.score }
+        start(steps(after: step))
+    }
+
+    private func toShelf() {
         run?.cancel()
         Haptics.stop()
-        scoreShown = c.score
-        settle(finalCentre, animated: true)
+        gate?.resume(); gate = nil
+        scoreShown = c.score; slammed = true; flood = 0; bestsShown = bests.count
+        withAnimation(.smooth(duration: 0.3)) { step = .shelf }
     }
 
-    private func settle(_ final: Int?, animated: Bool) {
-        let apply = { landed = items.count; centre = final; ring = final != nil; push = 0; squash = 1 }
-        if animated {
-            withAnimation(.snappy(duration: 0.3)) { apply() }
-            Task { try? await Task.sleep(for: .milliseconds(300)); withAnimation { settled = true } }
-        } else {
-            apply(); settled = true
+    private func title(_ a: Achievement) -> String {
+        switch a.kind {
+        case let .award(_, t): t.title
+        case let .bests(l): l.count == 1 ? "New best: \(bestText.title(l[0]))" : "\(l.count) new bests"
         }
+    }
+}
+
+/// On Today: history awards that arrived while something else was on screen.
+struct HistoryAwardsCard: View {
+    @Environment(AppModel.self) private var model
+    let c: Celebration
+
+    var body: some View {
+        Button { model.openPendingHistory() } label: {
+            HStack(spacing: 14) {
+                HStack(spacing: 4) {
+                    ForEach(c.achievements.suffix(3).reversed()) { a in
+                        if case let .award(award, tier) = a.kind { AwardArt(award, tier: tier, size: 38) }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(c.achievements.count == 1 ? "A new award" : "\(c.achievements.count) new awards")
+                        .font(.headline).foregroundStyle(Palette.text)
+                    Text("From your history").font(.subheadline).foregroundStyle(Palette.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
+            }
+            .padding(16)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -497,6 +639,19 @@ private enum Haptics {
                     if Task.isCancelled { return }
                     g.impactOccurred(intensity: 0.85 - Double(k) * 0.08)
                 }
+            }
+        }
+    }
+
+    /// While the rarest is held: taps that grow into a rumble.
+    static func build() {
+        rumble?.cancel()
+        rumble = Task {
+            let g = UIImpactFeedbackGenerator(style: .rigid)
+            for k in 0..<14 {
+                try? await Task.sleep(for: .milliseconds(max(30, 90 - k * 5)))
+                if Task.isCancelled { return }
+                g.impactOccurred(intensity: min(1, 0.3 + Double(k) * 0.05))
             }
         }
     }

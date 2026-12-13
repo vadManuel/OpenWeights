@@ -23,6 +23,7 @@ struct TodayView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
+                    if let h = model.pendingHistory { HistoryAwardsCard(c: h) }
                     if let next = model.upNext {
                         // Planned for a later day: today is for recovering, and here's what's next.
                         if let day = next.entry?.date ?? next.session.date, day > model.today {

@@ -628,3 +628,60 @@ struct ClimbingWallView: View {
         .accessibilityHidden(true)
     }
 }
+
+/// The ranks on a bar: the bar comes in from the screen's edge, each rank held is a plate in
+/// its color with its score stamped on, and the next rank is a dashed plate that fills from the
+/// bottom as the score gets closer (after a workout, and anywhere the rank is shown).
+struct RankBarView: View {
+    /// Ranks held, lightest first (no .bar).
+    let held: [Score.Rank]
+    /// The next rank, if any, and how full it is (0–1).
+    var next: Score.Rank?
+    var fill: Double = 0
+    /// The plate that just landed: outlined in chalk.
+    var landed: Score.Rank? = nil
+    var scale: CGFloat = 1
+
+    var body: some View {
+        let pw = 26 * scale, ph = 150 * scale
+        HStack(spacing: 3 * scale) {
+            // The shaft from the edge, then the collar.
+            Capsule().fill(Palette.steel).overlay { Capsule().strokeBorder(Palette.edge, lineWidth: 1) }
+                .frame(height: 12 * scale).frame(maxWidth: .infinity)
+            RoundedRectangle(cornerRadius: 2).fill(Palette.steel).overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(Palette.edge, lineWidth: 1) }
+                .frame(width: 8 * scale, height: 28 * scale)
+            ForEach(held, id: \.self) { r in
+                RoundedRectangle(cornerRadius: 4 * scale).fill(RankPlate(rank: r).color)
+                    .overlay { RoundedRectangle(cornerRadius: 4 * scale).strokeBorder(r == landed ? Palette.text : Palette.edge, lineWidth: r == landed ? 3 : 1.5) }
+                    .overlay {
+                        if scale >= 0.6 {
+                            Text(Self.number(r.threshold)).font(.stamped(13 * scale, weight: .black))
+                                .foregroundStyle(r == .blue || r == .red ? Color.white : Color(hex: 0x17191C))
+                                .fixedSize().rotationEffect(.degrees(-90))
+                        }
+                    }
+                    .frame(width: pw, height: ph)
+                    .transition(.asymmetric(insertion: .scale(scale: 1.6).combined(with: .opacity), removal: .opacity))
+            }
+            if let next {
+                let color = RankPlate(rank: next).color
+                ZStack(alignment: .bottom) {
+                    RoundedRectangle(cornerRadius: 4 * scale).fill(Palette.text.opacity(0.03))
+                    RoundedRectangle(cornerRadius: 3 * scale).fill(color.opacity(0.85))
+                        .frame(height: max(0, (ph - 4) * min(1, max(0, fill)))).padding(2)
+                    RoundedRectangle(cornerRadius: 4 * scale).strokeBorder(color, style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
+                }
+                .frame(width: pw, height: ph)
+            }
+            RoundedRectangle(cornerRadius: 3).fill(Palette.steel).overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(Palette.edge, lineWidth: 1) }
+                .frame(width: 22 * scale, height: 16 * scale)
+            Spacer(minLength: 0).frame(maxWidth: 40 * scale)
+        }
+        .frame(height: ph)
+        .accessibilityElement()
+        .accessibilityLabel(held.last.map { "\($0.name)" } ?? "No rank yet")
+        .accessibilityValue(next.map { "\(Int((fill * 100).rounded())) percent of the way to \($0.name)" } ?? "Top rank")
+    }
+
+    static func number(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(0))) }
+}

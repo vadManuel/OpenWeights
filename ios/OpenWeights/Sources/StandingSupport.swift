@@ -36,13 +36,18 @@ struct Standing: Sendable {
     }
 }
 
-/// Shown once after Save: the score's change and any new award.
+/// Shown once after Save (the bar, bests, this workout's awards), or once after workouts reach
+/// the history some other way (Apple Health, the assistant, a restore): the awards they earned.
 struct Celebration: Identifiable, Equatable {
+    enum Kind { case workout, history }
     let id = UUID()
+    var kind: Kind = .workout
     var workoutName: String
     var score: Double?
     var change: Double?
     var movers: [String]
+    /// The highest rank reached (it's kept once reached, even if the score dips).
+    var rank: Score.Rank? = nil
     /// The saved workout, which the bests row opens.
     var sessionId: String? = nil
     /// New bests and award tiers, easiest first and rarest last (the order they land).
@@ -98,31 +103,58 @@ extension AppModel {
         standingCache?.value.showIntro = false
     }
 
-    /// After a workout is saved: the score's change, the lifts that beat their best, and awards
-    /// not shown before.
+    /// After a workout is saved: the score on the bar, the lifts that beat their best, and the
+    /// awards this workout earned. Awards earned some other way wait for `celebrateHistory`.
     func celebrate(workout w: WorkoutDraft, sessionId: String?) {
-        let before = try? db.setting(.awards, as: AwardsSeen.self)
         let s = standing()
         let bests = sessionId.flatMap { s.bests[$0] }?.filter(\.headline) ?? []
-        var list: [(award: Award, tier: Award.Tier)] = []
-        if var seen = before {
-            let old = Set(seen.keys)
-            var fresh: [(Award, Award.Tier)] = []
-            for a in s.awards {
-                for (i, key) in a.keys.enumerated() where !old.contains(key) { fresh.append((a, a.tiers[i])) }
-            }
-            seen.keys = Array(old.union(s.awards.flatMap(\.keys))).sorted()
-            try? db.setSetting(.awards, seen)
-            // Only the top new tier of each family.
-            var best: [String: (Award, Award.Tier)] = [:]
-            for f in fresh { best[f.0.id] = f }
-            list = best.values.map { (award: $0.0, tier: $0.1) }
-        }
+        let list = takeUnseen(s) { award, i in sessionId != nil && award.earnedIn[safe: i] == sessionId }
         let last = s.score?.lastWorkout
         let rose = (last?.change ?? 0) >= 0.5 && s.score?.points.last?.day == today
         let items = Achievement.ordered(bests: bests, awards: list)
-        guard rose || !items.isEmpty else { return }
+        // Every save with a score shows the bar (a quiet day: just the bar filling).
+        guard s.score != nil || !items.isEmpty else { return }
         celebration = Celebration(workoutName: w.name, score: s.score?.current, change: rose ? last?.change : nil,
-                                  movers: rose ? last?.movers ?? [] : [], sessionId: sessionId, achievements: items)
+                                  movers: rose ? last?.movers ?? [] : [], rank: s.score?.rank, sessionId: sessionId, achievements: items)
+    }
+
+    /// Workouts reached the history another way (Apple Health, the assistant, a restore): the
+    /// awards they earned, celebrated now if nothing's in the way, else kept for Today's card.
+    func celebrateHistory() async {
+        guard onboarded else { return }
+        let s = await loadStanding()
+        let list = takeUnseen(s) { _, _ in true }
+        guard !list.isEmpty else { return }
+        let c = Celebration(kind: .history, workoutName: "", score: nil, change: nil, movers: [],
+                            achievements: Achievement.ordered(bests: [], awards: list))
+        if activeWorkout == nil, celebration == nil, health.firstRead == nil {
+            celebration = c
+        } else {
+            pendingHistory = c
+        }
+    }
+
+    /// Shows the history awards kept for later (Today's card).
+    func openPendingHistory() {
+        guard let c = pendingHistory else { return }
+        pendingHistory = nil
+        celebration = c
+    }
+
+    /// Award tiers not shown before that `include` picks, the top new tier of each family; those
+    /// are marked as shown. (Before the first look everything counts as shown: no parade.)
+    private func takeUnseen(_ s: Standing, include: (Award, Int) -> Bool) -> [(award: Award, tier: Award.Tier)] {
+        guard var seen = try? db.setting(.awards, as: AwardsSeen.self) else { return [] }
+        let old = Set(seen.keys)
+        var fresh: [(Award, Award.Tier, String)] = []
+        for a in s.awards {
+            for (i, key) in a.keys.enumerated() where !old.contains(key) && include(a, i) { fresh.append((a, a.tiers[i], key)) }
+        }
+        guard !fresh.isEmpty else { return [] }
+        seen.keys = Array(old.union(fresh.map(\.2))).sorted()
+        try? db.setSetting(.awards, seen)
+        var best: [String: (Award, Award.Tier)] = [:]
+        for f in fresh { best[f.0.id] = (f.0, f.1) }
+        return best.values.map { (award: $0.0, tier: $0.1) }
     }
 }

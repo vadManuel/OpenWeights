@@ -1124,39 +1124,55 @@ struct CardioStepView: View {
 struct GuideDoneView: View {
     @Environment(AppModel.self) private var model
     let finish: () -> Void
-    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 34
-    @ScaledMetric(relativeTo: .largeTitle) private var minutesSize: CGFloat = 64
+    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 30
+    @State private var rpe: Int?
+    @State private var confirmDiscard = false
 
     var body: some View {
         if let w = model.activeWorkout {
-            let stats = cells(w)
-            StepLayout(spacing: 14) {
-                Image(systemName: "checkmark").font(.system(size: 34, weight: .heavy)).foregroundStyle(Palette.onDone)
-                    .frame(width: 72, height: 72).background(Palette.done, in: Circle())
-                    .padding(.top, 20)
-                    .accessibilityHidden(true)
-                Text("Workout done").font(.stamped(titleSize)).foregroundStyle(Palette.text)
-                    .lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+            let stats = [(value: "\(minutes(w))", label: "min")] + cells(w)
+            StepLayout(spacing: 12) {
+                HStack(spacing: 12) {
+                    Image(systemName: "checkmark").font(.system(size: 22, weight: .heavy)).foregroundStyle(Palette.onDone)
+                        .frame(width: 44, height: 44).background(Palette.done, in: Circle())
+                        .accessibilityHidden(true)
+                    Text("Workout done").font(.stamped(titleSize)).foregroundStyle(Palette.text)
+                        .lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+                }
+                .padding(.top, 12)
                 Text([ExerciseName.plain(w.name), model.gyms.first { $0.id == w.gymId }?.name].compactMap { $0 }.joined(separator: ", "))
                     .font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
-                // Minutes, the one number every session has, then only what applies.
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(minutes(w))").font(.stamped(min(minutesSize, 96))).foregroundStyle(Palette.text)
-                    Text("min").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
-                }
-                .accessibilityElement(children: .combine)
-                .padding(.top, 10)
-                if !stats.isEmpty {
-                    LazyVGrid(columns: [GridItem(.flexible(), alignment: .topLeading), GridItem(.flexible(), alignment: .topLeading)],
-                              alignment: .leading, spacing: 18) {
-                        ForEach(stats, id: \.label) { HistoryStat(value: $0.value, label: $0.label) }
+                // Minutes, the one number every session has, then only what applies: one row.
+                HStack(alignment: .top, spacing: 22) {
+                    ForEach(stats.prefix(3), id: \.label) { st in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(st.value).font(.stamped(30)).foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.6)
+                            Text(st.label).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary).lineLimit(1)
+                        }
+                        .accessibilityElement(children: .combine)
                     }
-                    .padding(.top, 6)
                 }
+                .padding(.top, 6)
+                EffortPicker(rpe: $rpe).padding(.top, 18)
             } bottom: {
-                Button("Rate and save", action: finish).buttonStyle(PrimaryButtonStyle(height: 68))
-                Button("Add more") { model.showingList = true }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text).frame(maxWidth: .infinity, minHeight: 44)
+                HStack(spacing: 10) {
+                    Button("Save") { if let rpe { model.finishWorkout(rpe: Double(rpe)) } }
+                        .buttonStyle(PrimaryButtonStyle(height: 68))
+                        .disabled(rpe == nil)
+                    Menu {
+                        Button { model.showingList = true } label: { Label("Add more", systemImage: "plus") }
+                        Button(role: .destructive) { confirmDiscard = true } label: { Label("Discard workout", systemImage: "trash") }
+                    } label: {
+                        Image(systemName: "ellipsis").font(.title3.weight(.bold)).foregroundStyle(Palette.text)
+                            .frame(width: 68, height: 68).contentShape(Circle())
+                    }
+                    .menuOrder(.fixed)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .accessibilityLabel("Options")
+                }
+                .confirmationDialog("Discard this workout?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                    Button("Discard workout", role: .destructive) { model.discardWorkout() }
+                } message: { Text("Nothing from it is saved.") }
             }
         }
     }

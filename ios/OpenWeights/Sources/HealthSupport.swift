@@ -339,6 +339,7 @@ extension AppModel {
             health.firstRead = .init(timed: total.timed, saved: saved, available: total.available)
         }
         reload()
+        if total.added > 0 { await celebrateHistory() }
         if total.timed + total.added + total.removed > 0 || sawData { await syncNow() }
         if let again = health.rerun {
             health.rerun = nil

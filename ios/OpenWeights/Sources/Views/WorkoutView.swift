@@ -733,7 +733,7 @@ struct FinishSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let workout: WorkoutDraft
-    @State private var rpe: Double = 7
+    @State private var rpe: Int?
     @State private var confirmDiscard = false
 
     /// One label per value: no two share a word.
@@ -743,84 +743,77 @@ struct FinishSheet: View {
     var body: some View {
         let nothingDone = workout.doneCount == 0
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(workout.name).font(.title.weight(.heavy)).foregroundStyle(Palette.text)
-                        Text([model.gyms.first { $0.id == workout.gymId }?.name,
-                              workout.startedAt.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())]
-                            .compactMap { $0 }.joined(separator: " · "))
-                            .font(.subheadline).foregroundStyle(Palette.secondary)
-                    }
-                    HStack(spacing: 8) {
-                        StatTile(value: "\(max(1, Int(Date.now.timeIntervalSince(workout.startedAt) / 60)))", label: "Minutes")
-                        StatTile(value: "\(workout.doneSetCount)/\(workout.plannedSetCount)", label: "Sets done")
-                        StatTile(value: "\(workout.items.filter { $0.sets.contains(where: \.done) }.count + workout.cardio.filter(\.done).count)",
-                                 label: "Exercises")
-                    }
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("How hard was it overall?").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text(TrainingMath.number(rpe)).font(.system(size: 48, weight: .heavy)).monospacedDigit().foregroundStyle(Palette.text)
-                            Text(Self.feel[Int(rpe)] ?? "").font(.headline).foregroundStyle(Palette.text)
-                        }
-                        .accessibilityElement(children: .combine)
-                        Grid(horizontalSpacing: 8, verticalSpacing: 8) {
-                            ForEach([1, 6], id: \.self) { start in
-                                GridRow {
-                                    ForEach(start..<(start + 5), id: \.self) { v in
-                                        Toggle("\(v)", isOn: Binding(get: { Int(rpe) == v }, set: { if $0 { rpe = Double(v) } }))
-                                            .toggleStyle(RPEChipStyle())
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .card(padding: 18, radius: 20)
-                    if nothingDone {
-                        Text("Tick at least one set to save this workout, or discard it.")
-                            .font(.footnote).foregroundStyle(Palette.warning)
-                    }
+            // Not a scroll view: a tap on a number is never taken for a scroll.
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(workout.name).font(.title2.weight(.heavy)).foregroundStyle(Palette.text).lineLimit(2)
+                    Text("\(max(1, Int(Date.now.timeIntervalSince(workout.startedAt) / 60))) min · \(workout.doneSetCount) of \(workout.plannedSetCount) sets")
+                        .font(.subheadline).foregroundStyle(Palette.secondary)
                 }
-                .padding(20)
+                EffortPicker(rpe: $rpe)
+                if nothingDone {
+                    Text("Tick at least one set to save this workout, or discard it.")
+                        .font(.footnote).foregroundStyle(Palette.warning)
+                }
+                Spacer(minLength: 0)
+                Button("Save") { if let rpe { dismiss(); model.finishWorkout(rpe: Double(rpe)) } }
+                    .buttonStyle(PrimaryButtonStyle(height: 68))
+                    .disabled(nothingDone || rpe == nil)
             }
+            .padding(20)
             .screenBackground()
-            .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 6) {
-                    Button("Save workout") { dismiss(); model.finishWorkout(rpe: rpe) }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .disabled(nothingDone)
-                    Button("Discard workout", role: .destructive) { confirmDiscard = true }
-                        .font(.body.weight(.semibold)).foregroundStyle(Palette.danger)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .padding(.horizontal, 20).padding(.bottom, 4).background { RubberFloor().ignoresSafeArea(edges: .bottom) }
-            }
             .navigationTitle("Finish workout")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Back") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Back") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Button(role: .destructive) { confirmDiscard = true } label: { Label("Discard workout", systemImage: "trash") }
+                    } label: { Image(systemName: "ellipsis") }
+                    .accessibilityLabel("Options")
+                }
+            }
             .confirmationDialog("Discard this workout?", isPresented: $confirmDiscard, titleVisibility: .visible) {
                 Button("Discard workout", role: .destructive) { dismiss(); model.discardWorkout() }
             } message: { Text("Nothing from it is saved.") }
         }
         .presentationDetents([.large])
+        .interactiveDismissDisabled(false)
     }
 }
 
-/// A square RPE choice: big enough to hit with a wet thumb.
-struct RPEChipStyle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Button { configuration.isOn = true } label: {
-            configuration.label
-                .font(.title3.weight(.bold)).monospacedDigit()
-                .foregroundStyle(configuration.isOn ? Palette.onAccent : Palette.text)
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .background(configuration.isOn ? Palette.accent : Palette.well, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .contentShape(Rectangle())
+/// How hard the whole workout was, 1–10: nothing chosen until a number is tapped (Save waits),
+/// then the number big with its word. Plain buttons in a fixed grid, nothing that scrolls.
+struct EffortPicker: View {
+    @Binding var rpe: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("How hard was it?").font(.title3.weight(.bold)).foregroundStyle(Palette.text)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(rpe.map(String.init) ?? "–").font(.stamped(44)).monospacedDigit()
+                    .foregroundStyle(rpe == nil ? Palette.tertiary : Palette.text)
+                if let rpe { Text(FinishSheet.feel[rpe] ?? "").font(.headline).foregroundStyle(Palette.text) }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(rpe.map { "Effort \($0), \(FinishSheet.feel[$0] ?? "")" } ?? "Effort not chosen")
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
+                ForEach(1...10, id: \.self) { v in
+                    let on = rpe == v
+                    Button { rpe = v } label: {
+                        Text("\(v)").font(.title3.weight(.bold)).monospacedDigit()
+                            .foregroundStyle(on ? Palette.onAccent : Palette.text)
+                            .frame(maxWidth: .infinity, minHeight: 58)
+                            .background(on ? Palette.accent : Palette.well, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(v), \(FinishSheet.feel[v] ?? "")")
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                    .sensoryFeedback(.selection, trigger: on)
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("RPE \(String(describing: configuration.label))")
-        .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
     }
 }
 

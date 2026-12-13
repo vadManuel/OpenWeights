@@ -31,7 +31,7 @@ import GRDB
 ///   -OpenWeightsOpenMuscle YES      Progress opens on Legs
 ///   -OpenWeightsOpenGym YES         on Gyms, open the first gym
 ///   -OpenWeightsLeaveOut YES        on a lift's detail, leave its second-latest workout out
-///   -OpenWeightsCelebrate big       the after-Save celebration (big, light, single, bests, many)
+///   -OpenWeightsCelebrate big       the after-Save celebration (big, light, single, bests, many, rankup, quiet, history)
 ///   -OpenWeightsLongHistory YES     Apple Health runs every 3 days back to Sep 2012 (long History, chart axes)
 extension AppModel {
     func seedHealthDemo(first: Bool) {
@@ -177,11 +177,24 @@ extension AppModel {
         case "single": [.gold]
         case "bests": []
         case "many": [.bronze, .bronze, .silver, .bronze, .silver, .silver, .gold, .bronze, .silver, .gold, .platinum, .obsidian]
+        case "rankup": [.bronze, .obsidian]
+        case "history": [.bronze, .silver, .gold]
         default: [.bronze, .silver, .gold, .platinum, .obsidian]
         }
         for m in metals { if let x = tier(m, skip: used) { list.append(x); used.insert(x.award.id) } }
-        let items = Achievement.ordered(bests: kind == "single" ? [] : (kind == "bests" ? [bests[0]] : bests), awards: list)
-        celebration = Celebration(workoutName: "Lower B", score: 1452, change: 16, movers: ["Back squat"], sessionId: withBests, achievements: items)
+        if kind == "rankup", let r = awards.first(where: { $0.id == "rank" }), let t = r.tiers.first(where: { $0.rank == .blue }) {
+            list.append((r, t))
+        }
+        if kind == "quiet" { list = [] }
+        let items = Achievement.ordered(bests: ["single", "quiet", "history"].contains(kind) ? [] : (kind == "bests" ? [bests[0]] : bests), awards: list)
+        if kind == "history" {
+            celebration = Celebration(kind: .history, workoutName: "", score: nil, change: nil, movers: [], achievements: items)
+            return
+        }
+        let score: Double = kind == "rankup" ? 1606 : kind == "quiet" ? 1609 : 1452
+        let change: Double? = kind == "rankup" ? 14 : kind == "quiet" ? nil : 16
+        celebration = Celebration(workoutName: "Lower B", score: score, change: change, movers: ["Back squat"],
+                                  rank: Score.Rank.at(score), sessionId: withBests, achievements: items)
     }
 
     private func seedDemoProgram() {

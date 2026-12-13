@@ -53,6 +53,8 @@ final class AppModel {
     var intro: Intro?
     /// The score's change and new awards, shown once after Save.
     var celebration: Celebration?
+    /// History awards that arrived during a workout (or under another sheet): Today's card opens them.
+    var pendingHistory: Celebration?
     /// The score and awards, worked out once per change to the data (dropped on reload).
     @ObservationIgnored var standingCache: (key: String, value: Standing)?
     /// The Progress tab's data, worked out in the background (ProgressViews.swift).
@@ -238,6 +240,7 @@ final class AppModel {
             }
             // A gym change says what changed, with Undo: it changes what the next workout suggests.
             if let change = (try? db.gymChanges(since: started))?.last { announce(change) }
+            if report.applied > 0 { await celebrateHistory() }
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
         } catch {
@@ -546,6 +549,7 @@ final class AppModel {
             let s = try await backup.restore(entry, into: db)
             reload()
             message = "Restored \(s.workouts) workout\(s.workouts == 1 ? "" : "s")"
+            await celebrateHistory()
             Task { await syncNow() }
             return true
         } catch {
