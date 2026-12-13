@@ -268,3 +268,43 @@ struct ScoreComebackTests {
         #expect(score.byArea(since: nil).allSatisfy { $0.points <= 0.5 })
     }
 }
+
+// MARK: The plate tree
+
+private func pts(_ list: [(String, Double)]) -> [Score.Point] { list.map { Score.Point(day: $0.0, value: $0.1, workout: true) } }
+
+@Test func aPlateGoesOnWhenItsNumberIsReached() {
+    let cal = LocalCalendar(timeZone: TimeZone(identifier: "UTC")!)
+    let plates = Score.plates(points: pts([("2026-01-05", 1000), ("2026-02-02", 1120), ("2026-03-02", 1260)]), today: "2026-03-10", calendar: cal)
+    #expect(plates.first { $0.rank == .white }?.reached == "2026-02-02")
+    #expect(plates.first { $0.rank == .green }?.reached == "2026-03-02")
+    #expect(plates.first { $0.rank == .yellow }?.isOn == false)
+}
+
+@Test func aShortDipKeepsThePlateAndTwelveWeeksUnderTakesItOff() {
+    let cal = LocalCalendar(timeZone: TimeZone(identifier: "UTC")!)
+    let history = pts([("2026-01-05", 1000), ("2026-02-02", 1260), ("2026-03-02", 1230)])
+    // 5 weeks under Green: still on, slipping, no warning yet.
+    var green = Score.plates(points: history, today: "2026-04-06", calendar: cal).first { $0.rank == .green }!
+    #expect(green.isOn && green.underSince == "2026-03-02")
+    #expect(!green.warning(today: "2026-04-06", calendar: cal))
+    // 9 weeks under: the warning, and the day it comes off.
+    green = Score.plates(points: history, today: "2026-05-04", calendar: cal).first { $0.rank == .green }!
+    #expect(green.isOn && green.warning(today: "2026-05-04", calendar: cal))
+    #expect(green.comesOff(cal) == "2026-05-25")
+    // 12 weeks under: off. White stays.
+    let later = Score.plates(points: history, today: "2026-05-25", calendar: cal)
+    #expect(later.first { $0.rank == .green }?.isOn == false)
+    #expect(later.first { $0.rank == .green }?.lostOn == "2026-05-25")
+    #expect(later.first { $0.rank == .white }?.isOn == true)
+}
+
+@Test func backOverItBeforeTwelveWeeksKeepsItAndEarnedAgainItsRestamped() {
+    let cal = LocalCalendar(timeZone: TimeZone(identifier: "UTC")!)
+    let kept = Score.plates(points: pts([("2026-01-05", 1260), ("2026-02-02", 1200), ("2026-04-06", 1255)]), today: "2026-06-01", calendar: cal)
+    #expect(kept.first { $0.rank == .green }?.reached == "2026-01-05")
+    #expect(kept.first { $0.rank == .green }?.underSince == nil)
+    let again = Score.plates(points: pts([("2026-01-05", 1260), ("2026-02-02", 1200), ("2026-06-01", 1200), ("2026-07-06", 1270)]), today: "2026-07-10", calendar: cal)
+    let g = again.first { $0.rank == .green }!
+    #expect(g.isOn && g.reached == "2026-07-06" && g.lostOn == "2026-06-01")
+}

@@ -108,8 +108,8 @@ struct ScoreCard: View {
                 HStack(alignment: .center, spacing: 12) {
                     Text(score.current.scoreText).font(.stamped(big, weight: .black)).foregroundStyle(Palette.text)
                         .lineLimit(1).minimumScaleFactor(0.6)
-                    RankDisc(rank: score.rank).frame(width: 34, height: 34)
-                    Text(score.rank.name).font(.subheadline.weight(.bold)).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
+                    RankDisc(rank: score.held).frame(width: 34, height: 34)
+                    Text(score.held.name).font(.subheadline.weight(.bold)).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
                 }
                 if let c = trend.strengthChangeText {
                     (Text(c.number).fontWeight(.heavy) + Text(c.rest).foregroundStyle(Palette.secondary))
@@ -133,7 +133,7 @@ struct ScoreCard: View {
     var cardLabel: String {
         var parts: [String] = []
         if let score = trend.score {
-            parts.append("Strength \(score.current.scoreText), \(score.rank.name)" + (trend.strengthChangeText.map { ", \($0.number)\($0.rest)" } ?? ""))
+            parts.append("Strength \(score.current.scoreText), \(score.held.name)" + (trend.strengthChangeText.map { ", \($0.number)\($0.rest)" } ?? ""))
         }
         if let cardio = trend.cardio {
             parts.append("Cardio \(Int(cardio.current.rounded())) minutes a week" + (trend.cardioSentence.map { ". \($0.dropLast())" } ?? ""))
@@ -277,15 +277,16 @@ struct ScoreView: View {
     func content(_ t: TrainingTrend) -> some View {
         let since = t.since.map { cal.adding(days: -1, to: $0) }
         return VStack(alignment: .leading, spacing: Metrics.groupSpacing) {
+            if DebugFlags.bool("OpenWeightsTreeFirst"), let score = t.score { PlateTreeCard(score: score, today: model.today) } // simulator screenshots
             VStack(alignment: .leading, spacing: 12) {
                 HeroTitle("Strength and cardio", size: 34)
                 if let score = t.score {
-                    StateLine(lead: "Strength", rest: score.rank.name)
+                    StateLine(lead: "Strength", rest: score.held.name)
                     HStack(spacing: 14) {
                         Text(score.current.scoreText).font(.stamped(big, weight: .black)).foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.5)
-                        RankDisc(rank: score.rank).frame(width: 48, height: 48)
+                        RankDisc(rank: score.held).frame(width: 48, height: 48)
                     }
-                    .accessibilityElement(children: .ignore).accessibilityLabel("Strength \(score.current.scoreText), \(score.rank.name)")
+                    .accessibilityElement(children: .ignore).accessibilityLabel("Strength \(score.current.scoreText), \(score.held.name)")
                     if let line = t.strengthSentence { Text(line).font(.body.weight(.medium)).foregroundStyle(Palette.secondary) }
                 }
                 StatsRow {
@@ -301,7 +302,7 @@ struct ScoreView: View {
             TrainingChart(trend: t).card(padding: Metrics.rowInset)
 
             if let score = t.score {
-                RankRows(score: score)
+                PlateTreeCard(score: score, today: model.today)
                 let moved = score.byArea(since: since)
                 if !moved.isEmpty { MovedRows(rows: moved, heading: "What moved strength", trailing: range.label) }
             }
@@ -315,6 +316,7 @@ struct ScoreView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     bullet("Strength follows your estimated 1-rep max on every lift, weighted by what you train most. Everyone starts at 1,000; 1,100 means 10% stronger.")
                     bullet("A lift you haven’t done in 12 weeks stops counting. Time off holds for 3 weeks, then slips at most 1% a week.")
+                    bullet("A plate goes on the tree when you reach its number, and comes off after 12 weeks in a row under it. Earn it back and it’s stamped again.")
                     bullet("Cardio is your minutes a week over the last 4 weeks: runs, rides, rows, elliptical, and walks if you bring them in.")
                     bullet("Runs and rides never change your strength score. Workouts you leave out of a trend don’t count.")
                 }
@@ -540,32 +542,37 @@ struct ScoreDescriptor: AXChartDescriptorRepresentable {
     }
 }
 
-/// Every rank as a row: reached (when), the next one (how far), the rest (at what score).
-/// Ranks stay once reached.
-struct RankRows: View {
+/// The plate tree on a card: the plates you hold now, and one line about the next one (or the
+/// plate that's slipping and when it comes off).
+struct PlateTreeCard: View {
     let score: Score
+    let today: String
     private let cal = LocalCalendar(timeZone: .current)
 
     var body: some View {
-        let reached = Dictionary(score.milestones.map { ($0.rank, $0.day) }, uniquingKeysWith: { a, _ in a })
-        CardGroup(heading: "Ranks", footer: "Ranks stay once you reach them.") {
-            ForEach(Score.Rank.allCases.filter { $0 != .bar }) { r in
-                let day = reached[r]
-                CardRow(title: r.name, subtitle: line(r, day: day), chevron: false) {
-                    RankDisc(rank: r).frame(width: 30, height: 30).opacity(day == nil ? 0.45 : 1)
-                } trailing: {
-                    if day != nil { DoneMark(size: 24) }
-                }
-                .accessibilityElement(children: .combine)
-            }
+        let on = score.plates.filter(\.isOn).count
+        CardGroup(heading: "Your plate tree", trailing: "\(on) of \(score.plates.count)") {
+            PlateTree(score: score) { month($0) }
+                .padding(.horizontal, Metrics.rowInset).padding(.vertical, 12)
+            let l = line
+            CardRow(title: l.lead, value: l.rest.isEmpty ? nil : l.rest, chevron: false)
         }
     }
 
-    func line(_ r: Score.Rank, day: String?) -> String {
-        if let day { return "Reached " + (cal.date(day)?.formatted(.dateTime.month(.abbreviated).year()) ?? day) }
-        if r == score.rank.next { return "At \(r.threshold.scoreText): \(max(0, r.threshold - score.current).scoreText) to go" }
-        return "At \(r.threshold.scoreText)"
+    var line: (lead: String, rest: String) {
+        let n = { (v: Double) in v.formatted(.number.precision(.fractionLength(0))) }
+        if let p = score.plates.last(where: { $0.isOn && $0.warning(today: today, calendar: cal) }),
+           let off = p.comesOff(cal), let since = p.underSince {
+            let weeks = cal.days(from: since, to: today) / 7
+            return ("\(p.rank.short) comes off \(shortDay(off))", "under \(n(p.rank.threshold)) for \(weeks) weeks")
+        }
+        guard let next = score.held.next else { return ("Every plate on the tree", "") }
+        if let best = score.best, best.value > score.current + 0.5 { return ("\(next.name) at \(n(next.threshold))", "best \(n(best.value))") }
+        return ("\(next.name) at \(n(next.threshold))", "")
     }
+
+    func month(_ day: String) -> String { cal.date(day)?.formatted(.dateTime.month(.abbreviated).year()) ?? day }
+    func shortDay(_ day: String) -> String { cal.date(day)?.formatted(.dateTime.month(.abbreviated).day()) ?? day }
 }
 
 struct MovedRows: View {

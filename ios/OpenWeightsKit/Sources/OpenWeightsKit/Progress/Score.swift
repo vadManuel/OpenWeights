@@ -62,8 +62,65 @@ public struct Score: Sendable, Equatable {
     public var current: Double { points.last?.value ?? Self.start }
     public var first: Point? { points.first }
     public var best: Point? { points.max { $0.value < $1.value } }
-    /// The highest rank reached, ever.
+    /// The highest rank ever reached (the Rank award's record). Where you stand now is `held`.
     public var rank: Rank { Rank.at(best?.value ?? Self.start) }
+
+    /// The plate tree: each rank's plate, on (since when, slipping since when) or off.
+    public var plates: [Plate] = []
+    /// The highest plate on the tree now.
+    public var held: Rank { plates.last { $0.isOn }?.rank ?? .bar }
+
+    /// A rank's plate on the tree. It goes on when the score reaches its number and comes off
+    /// after `holdDays` in a row under it (a bad week never costs a plate; a season does).
+    /// Earned again, it's stamped with the new day.
+    public struct Plate: Sendable, Equatable, Identifiable {
+        public var rank: Rank
+        /// The day it last went on the tree; nil while it's off.
+        public var reached: String?
+        /// On, but under its number since this day.
+        public var underSince: String?
+        /// The day it last came off, if it ever did.
+        public var lostOn: String?
+        public var id: String { rank.rawValue }
+        public var isOn: Bool { reached != nil }
+
+        /// The day it comes off if the score stays under (nil when it isn't slipping).
+        public func comesOff(_ calendar: LocalCalendar) -> String? {
+            underSince.map { calendar.adding(days: Score.holdDays, to: $0) }
+        }
+        /// Slipping long enough to say when it comes off.
+        public func warning(today: String, calendar: LocalCalendar) -> Bool {
+            underSince.map { calendar.days(from: $0, to: today) >= Score.warnDays } ?? false
+        }
+    }
+
+    /// 12 weeks in a row under a plate's number takes it off; the warning shows from 8.
+    public static let holdDays = 84
+    public static let warnDays = 56
+
+    /// Replays the score's history day by day: plates go on as numbers are reached and come
+    /// off after `holdDays` under. Checked once more on `today` with the last value.
+    static func plates(points: [Point], today: String, calendar: LocalCalendar) -> [Plate] {
+        var plates = Rank.allCases.filter { $0 != .bar }.map { Plate(rank: $0) }
+        func step(_ day: String, _ v: Double) {
+            for i in plates.indices {
+                let r = plates[i].rank
+                if v >= r.threshold - 0.5 {
+                    if plates[i].reached == nil { plates[i].reached = day }
+                    plates[i].underSince = nil
+                } else if plates[i].reached != nil {
+                    let since = plates[i].underSince ?? day
+                    plates[i].underSince = since
+                    if calendar.days(from: since, to: day) >= holdDays {
+                        plates[i].reached = nil; plates[i].underSince = nil; plates[i].lostOn = day
+                    }
+                }
+            }
+        }
+        for p in points { step(p.day, p.value) }
+        if let last = points.last, today > last.day { step(today, last.value) }
+        return plates
+    }
     /// The day each rank was first reached.
     public var milestones: [(rank: Rank, day: String)] {
         Rank.allCases.compactMap { r in points.first { $0.value >= r.threshold - 0.5 }.map { (r, $0.day) } }
@@ -214,7 +271,9 @@ public struct Score: Sendable, Equatable {
             }
             points.append(Point(day: day, value: score, workout: !trained.isEmpty))
         }
-        return Score(points: points, moves: moves.mapValues { $0.map { (item: $0.0, points: $0.1) } }, names: names, areas: areas)
+        var out = Score(points: points, moves: moves.mapValues { $0.map { (item: $0.0, points: $0.1) } }, names: names, areas: areas)
+        out.plates = plates(points: points, today: today, calendar: calendar)
+        return out
     }
 
     /// One set's strength: estimated 1-rep max for loaded lifts; for bodyweight moves with no

@@ -117,7 +117,7 @@ extension AppModel {
         // Every save with a score shows the bar (a quiet day: just the bar filling).
         guard s.score != nil || !items.isEmpty else { return }
         celebration = Celebration(workoutName: w.name, score: s.score?.current, change: rose ? last?.change : nil,
-                                  movers: rose ? last?.movers ?? [] : [], rank: s.score?.rank, sessionId: sessionId, achievements: items)
+                                  movers: rose ? last?.movers ?? [] : [], rank: s.score?.held, sessionId: sessionId, achievements: items)
     }
 
     /// Workouts reached the history another way (Apple Health, the assistant, a restore): the

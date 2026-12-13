@@ -1052,7 +1052,7 @@ struct RankCard: View {
 
     @ViewBuilder var card: some View {
         if let score, score.points.count > 1 {
-            let rank = score.rank
+            let rank = score.held
             Button {
                 model.tab = .progress
                 model.progressPath = NavigationPath()
@@ -1080,7 +1080,7 @@ struct RankCard: View {
     /// "Strength 1,554. Red at 1,800."
     func line(_ s: Score) -> String {
         let now = "Strength \(Int(s.current.rounded()).formatted())."
-        guard let next = s.rank.next else { return now }
+        guard let next = s.held.next else { return now }
         return now + " \(next.short) at \(Int(next.threshold).formatted())."
     }
 }

@@ -686,23 +686,157 @@ struct RankBarView: View {
     static func number(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(0))) }
 }
 
-/// A rank plate seen face-on, for You: its plate color, a light rim so it reads on a dark
-/// card, the hub.
+/// A rank plate seen face-on, small (You, the Trends card): the bumper, no lettering.
 struct RankDisc: View {
     let rank: Score.Rank
     var body: some View {
         GeometryReader { g in
-            let d = min(g.size.width, g.size.height)
-            ZStack {
-                Circle().fill(RankPlate(rank: rank).color)
-                Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 1.5).padding(d * 0.1)
-                Circle().fill(Palette.steel).frame(width: d * 0.3, height: d * 0.3)
-                Circle().fill(Palette.ground).frame(width: d * 0.14, height: d * 0.14)
-                Circle().strokeBorder(Palette.tertiary, lineWidth: 2)
-            }
-            .frame(width: d, height: d)
+            RankBumper(rank: rank, diameter: min(g.size.width, g.size.height))
         }
         .aspectRatio(1, contentMode: .fit)
         .accessibilityHidden(true)
+    }
+}
+
+/// Text along a circle, like the lettering on a bumper plate: over the top (reads left to
+/// right) or under the bottom (upright). Each character is placed and turned on the arc.
+struct CurvedText: View {
+    let text: String
+    /// Where the middle of the letters runs.
+    let radius: CGFloat
+    let size: CGFloat
+    var weight: UIFont.Weight = .black
+    var expanded = true
+    var top = true
+    var color: Color
+
+    var body: some View {
+        let ui = UIFont.systemFont(ofSize: size, weight: weight, width: expanded ? .expanded : .standard)
+        let chars = text.map(String.init)
+        let tracking = size * 0.06
+        let widths = chars.map { ($0 as NSString).size(withAttributes: [.font: ui]).width + tracking }
+        let span = widths.reduce(0, +) / radius
+        ZStack {
+            ForEach(Array(chars.enumerated()), id: \.offset) { i, ch in
+                let along = widths[..<i].reduce(0, +) + widths[i] / 2
+                let a = along / radius - span / 2
+                Text(ch).font(Font(ui)).foregroundStyle(color).fixedSize()
+                    .offset(y: top ? -radius : radius)
+                    .rotationEffect(.radians(top ? a : -a))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A rank's bumper plate, face-on: its color, a groove, the steel hub, the score stamped over
+/// the top and a line under the bottom. Not on the tree: a dashed outline (the next one in its
+/// color, filling around the rim as you close in).
+struct RankBumper: View {
+    enum Look: Equatable { case on, next(Double), later }
+    let rank: Score.Rank
+    var look: Look = .on
+    var top: String? = nil
+    var bottom: String? = nil
+    let diameter: CGFloat
+
+    var body: some View {
+        let r = diameter / 2
+        let color = RankPlate(rank: rank).color
+        let ink = rank == .blue || rank == .red ? Color.white : Color(hex: 0x17191C)
+        ZStack {
+            switch look {
+            case .on:
+                Circle().fill(color)
+                Circle().strokeBorder(Color.black.opacity(0.28), lineWidth: 1.5)
+                Circle().stroke(Color.black.opacity(0.16), lineWidth: 1.2).frame(width: r * 1.2, height: r * 1.2)
+                Circle().fill(Color(hex: 0xB9BEC3)).overlay(Circle().strokeBorder(Palette.edge, lineWidth: 1)).frame(width: r * 0.5, height: r * 0.5)
+                Circle().fill(Palette.ground).frame(width: r * 0.22, height: r * 0.22)
+                if let top { CurvedText(text: top, radius: r * 0.77, size: r * 0.27, color: ink) }
+                if let bottom { CurvedText(text: bottom, radius: r * 0.8, size: r * 0.2, weight: .bold, expanded: false, top: false, color: ink.opacity(0.85)) }
+            case .next(let fill):
+                Circle().inset(by: 2).stroke(color.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [3, 5]))
+                if fill > 0 {
+                    Circle().inset(by: 2).trim(from: 0, to: min(1, fill)).stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                if let top { CurvedText(text: top, radius: r * 0.77, size: r * 0.27, color: color) }
+                if let bottom { CurvedText(text: bottom, radius: r * 0.8, size: r * 0.2, weight: .semibold, expanded: false, top: false, color: Palette.secondary) }
+            case .later:
+                Circle().inset(by: 2).stroke(Palette.stroke.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [3, 5]))
+                if let top { CurvedText(text: top, radius: r * 0.77, size: r * 0.27, color: Palette.stroke) }
+            }
+        }
+        .frame(width: diameter, height: diameter)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The plate tree: a post on an A-frame base, three pairs of horns, a rank plate on each horn
+/// that's on the tree, lightest at the bottom like a real tree is loaded.
+struct PlateTree: View {
+    let score: Score
+    /// "Jul 2026" for a plate's day.
+    let month: (String) -> String
+
+    static let size = CGSize(width: 326, height: 384)
+
+    var body: some View {
+        let w = Self.size.width, h = Self.size.height, r: CGFloat = 52, cx = w / 2
+        let tiers: [CGFloat] = [310, 196, 82]
+        let slots = tiers.flatMap { ty in [(-1.0, ty), (1.0, ty)] }
+        let next = score.held.next
+        GeometryReader { g in
+            let s = min(1, g.size.width / w)
+            ZStack(alignment: .topLeading) {
+                Canvas { ctx, _ in
+                    let steel = GraphicsContext.Shading.color(Palette.steel)
+                    var base = Path()
+                    base.move(to: CGPoint(x: cx - 96, y: h - 6)); base.addLine(to: CGPoint(x: cx - 10, y: h - 30))
+                    base.move(to: CGPoint(x: cx + 96, y: h - 6)); base.addLine(to: CGPoint(x: cx + 10, y: h - 30))
+                    ctx.stroke(base, with: steel, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                    let post = Path(roundedRect: CGRect(x: cx - 7, y: 18, width: 14, height: h - 42), cornerRadius: 3)
+                    ctx.fill(post, with: steel); ctx.stroke(post, with: .color(Palette.edge), lineWidth: 1)
+                    ctx.fill(Path(roundedRect: CGRect(x: cx - 9, y: 12, width: 18, height: 10), cornerRadius: 3), with: steel)
+                    for (side, ty) in slots {
+                        var horn = Path()
+                        horn.move(to: CGPoint(x: cx + side * 7, y: ty))
+                        horn.addLine(to: CGPoint(x: cx + side * (r + 20), y: ty - 8))
+                        ctx.stroke(horn, with: steel, style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                    }
+                }
+                ForEach(Array(score.plates.prefix(slots.count).enumerated()), id: \.element.id) { i, p in
+                    let (side, ty) = slots[i]
+                    let px = cx + side * (r + 20), py = ty - 8
+                    plate(p, next: next).position(x: px, y: py + r * 0.11)
+                    Circle().fill(Palette.steel).overlay(Circle().strokeBorder(Palette.edge, lineWidth: 1))
+                        .frame(width: 11, height: 11).position(x: px, y: py)
+                }
+            }
+            .frame(width: w, height: h)
+            .scaleEffect(s, anchor: .topLeading)
+            .frame(width: w * s, height: h * s)
+            .frame(maxWidth: .infinity)
+        }
+        .aspectRatio(Self.size.width / Self.size.height, contentMode: .fit)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Plate tree")
+        .accessibilityValue(score.plates.map { p in
+            p.isOn ? "\(p.rank.name), since \(p.reached.map(month) ?? "")" : "\(p.rank.name), not on the tree"
+        }.joined(separator: "; "))
+    }
+
+    func plate(_ p: Score.Plate, next: Score.Rank?) -> some View {
+        let number = p.rank.threshold.formatted(.number.precision(.fractionLength(0)))
+        if let day = p.reached {
+            return RankBumper(rank: p.rank, look: .on, top: number, bottom: month(day), diameter: 104)
+        }
+        if p.rank == next {
+            let from = score.held == .bar ? Score.start : score.held.threshold
+            let fill = max(0, min(1, (score.current - from) / (p.rank.threshold - from)))
+            let gap = max(0, p.rank.threshold - score.current).formatted(.number.precision(.fractionLength(0)))
+            return RankBumper(rank: p.rank, look: .next(fill), top: number, bottom: "\(gap) to go", diameter: 104)
+        }
+        return RankBumper(rank: p.rank, look: .later, top: number, diameter: 104)
     }
 }
