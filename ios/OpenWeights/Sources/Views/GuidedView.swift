@@ -853,7 +853,7 @@ struct RestStepView: View {
     }
 
     @ViewBuilder func panelContent(_ w: WorkoutDraft, _ g: GuideState) -> some View {
-            if g.endsAt == nil, g.pausedLeft == nil { BetweenExercises(since: g.since) }
+            if g.endsAt == nil, g.pausedLeft == nil { BetweenExercises(since: g.since, target: g.restTarget, pausedAt: g.pausedAt) }
             else { RestClock(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft) }
             if case let .set(i, j)? = w.lastLoggedStep {
                 HStack(spacing: 10) {
@@ -1004,14 +1004,56 @@ struct RatingView: View {
     }
 }
 
-/// The rest clock: stamped minutes and seconds, and a bar that empties.
-/// Before another exercise: no countdown, just how long since the last set, counting up.
+/// Before another exercise: the plan's rest counts down like any rest, but nothing moves on
+/// by itself. Once it's up the screen says so and keeps counting how long you've rested.
+/// With no planned rest, just the time since the last set, counting up.
 struct BetweenExercises: View {
     let since: Date
+    var target: Double? = nil
+    var pausedAt: Date? = nil
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
-            let elapsed = Int(max(0, ctx.date.timeIntervalSince(since)))
+            let elapsed = Int(max(0, (pausedAt ?? ctx.date).timeIntervalSince(since)))
+            if let target, target > 0 { planned(elapsed: elapsed, target: Int(target)) } else { open(elapsed: elapsed) }
+        }
+    }
+
+    @ViewBuilder func planned(elapsed: Int, target: Int) -> some View {
+        let left = target - elapsed
+        let mmss = { (s: Int) in Duration.seconds(s).formatted(.time(pattern: .minuteSecond)) }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                if left > 0 {
+                    Text("Rest").font(.headline).foregroundStyle(Palette.text)
+                } else {
+                    Label("Rested enough", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Palette.done)
+                }
+                Spacer()
+                Text("of \(mmss(target))").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.text)
+            }
+            Text(mmss(left > 0 ? left : elapsed))
+                .font(.stamped(84)).monospacedDigit().foregroundStyle(left > 0 ? Palette.text : Palette.secondary)
+                .lineLimit(1).minimumScaleFactor(0.5)
+                .contentTransition(.numericText(countsDown: left > 0))
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Palette.well)
+                    Capsule().fill(left > 0 ? Palette.text : Palette.done)
+                        .frame(width: geo.size.width * (left > 0 ? Double(left) / Double(target) : 1))
+                }
+            }
+            .frame(height: 8)
+            Text(left > 0 ? "Then continue when you're ready." : "Continue when you're ready.")
+                .font(.subheadline).foregroundStyle(Palette.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(left > 0
+            ? "Rest, \(Duration.seconds(left).formatted(.units(allowed: [.minutes, .seconds], width: .wide))) left of \(Duration.seconds(target).formatted(.units(allowed: [.minutes, .seconds], width: .wide)))."
+            : "Rested enough, \(Duration.seconds(elapsed).formatted(.units(allowed: [.minutes, .seconds], width: .wide))). Continue when you're ready.")
+    }
+
+    func open(elapsed: Int) -> some View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Rest, then continue when you're ready").font(.headline).foregroundStyle(Palette.text)
                 Text(Duration.seconds(elapsed).formatted(.time(pattern: .minuteSecond)))
@@ -1021,7 +1063,6 @@ struct BetweenExercises: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Resting, \(Duration.seconds(elapsed).formatted(.units(allowed: [.minutes, .seconds], width: .wide))). Continue when you're ready.")
-        }
     }
 }
 

@@ -50,8 +50,17 @@ public struct GuideState: Codable, Sendable, Equatable {
     public var cued: Int?
     /// Which cardio interval is running.
     public var interval: Int?
+    /// Before another exercise: the planned rest, counted down on screen. It has no `endsAt`,
+    /// so nothing moves on by itself: when it's up the screen says so and keeps counting.
+    public var restTarget: Double?
 
     public var isPaused: Bool { pausedAt != nil }
+
+    /// When the planned rest before another exercise is up (nil for timed rests and no plan).
+    public var restUpAt: Date? {
+        guard phase == .rest, endsAt == nil, pausedLeft == nil, let restTarget else { return nil }
+        return since.addingTimeInterval(restTarget)
+    }
 
     public init(phase: Phase, current: UUID?, since: Date) {
         self.phase = phase; self.current = current; self.since = since; pausedSeconds = 0
@@ -64,6 +73,8 @@ public enum GuideEvent: Equatable, Sendable {
     /// Rest begins. `roundDone`: the end of a superset or circuit round. `seconds` 0: moving
     /// on to another exercise, which waits for the user (no clock).
     case rest(seconds: Int, roundDone: Bool)
+    /// The planned rest before another exercise is up. Nothing moves on: it waits for Continue.
+    case rested
     /// The 10-second get-ready before a timed set.
     case getReady
     case tenLeft
@@ -252,7 +263,7 @@ extension WorkoutDraft {
         guide?.current = currentId
         let phase: GuideState.Phase = { if case .cardio = prev { return .cardio } else { return .set } }()
         guide?.phase = phase
-        guide?.endsAt = nil; guide?.total = nil; guide?.heldFrom = nil; guide?.rate = nil; guide?.cued = nil
+        guide?.endsAt = nil; guide?.total = nil; guide?.heldFrom = nil; guide?.rate = nil; guide?.cued = nil; guide?.restTarget = nil
         guide?.since = now
         return []
     }
@@ -326,7 +337,7 @@ extension WorkoutDraft {
         guide?.endsAt = g.pausedLeft.map { now.addingTimeInterval(max(1, $0)) }
         if let held = g.heldFrom { guide?.heldFrom = held.addingTimeInterval(now.timeIntervalSince(at)) }
         // A cardio block's clock counts up from `since`: the pause doesn't count.
-        if g.phase == .cardio { guide?.since = g.since.addingTimeInterval(now.timeIntervalSince(at)) }
+        if g.phase == .cardio || (g.phase == .rest && g.pausedLeft == nil) { guide?.since = g.since.addingTimeInterval(now.timeIntervalSince(at)) }
         guide?.pausedAt = nil
         guide?.pausedLeft = nil
         guide?.cued = nil
@@ -369,6 +380,15 @@ extension WorkoutDraft {
             guardCount += 1
             let happened = expire(at: end)
             if now.timeIntervalSince(end) <= 2 { events += happened }
+        }
+        if let g = guide, !g.isPaused, let up = g.restUpAt {
+            let left = max(0, Int(up.timeIntervalSince(now).rounded(.up)))
+            guard left != g.cued else { return events }
+            guide?.cued = left
+            if left == 0 { if now.timeIntervalSince(up) <= 2 { events.append(.rested) } }
+            else if (1...3).contains(left) { events.append(.pip(left)) }
+            else if left == 10 { events.append(.tenLeft) }
+            return events
         }
         guard let g = guide, !g.isPaused, let end = g.endsAt else { return events }
         let left = Int(end.timeIntervalSince(now).rounded(.up))
@@ -484,7 +504,7 @@ extension WorkoutDraft {
     /// waits until the user taps Continue (owner: only circuits and intervals run on timers).
     mutating func advance(from step: GuideStep, at t: Date) -> [GuideEvent] {
         guard let next = nextPending(after: guideSteps.firstIndex(of: step)) else { return finishGuide(at: t) }
-        guard case let .set(i, j) = step else { return waitForNext(next, at: t, rate: nil) }
+        guard case let .set(i, j) = step else { return waitForNext(next, at: t, rate: nil, target: 0) }
         let rest = restAfter(item: i, set: j) ?? 0
         let run = displayGroups.first { $0.contains(i) } ?? [i]
         let nextItem: Int? = { if case let .set(k, _) = next { return k } else { return nil } }()
@@ -495,7 +515,8 @@ extension WorkoutDraft {
         // Effort is asked after rep sets only: a hold has no "reps left".
         let asked = run.filter { k in items[k].sets.contains(where: \.done) && !items[k].measure.isTimed }.map { items[$0].id }
         let rate = exerciseDone && !items[i].measure(of: items[i].sets[j]).isTimed && items[i].phase == nil && !asked.isEmpty ? asked : nil
-        guard flows else { return waitForNext(next, at: t, rate: rate) }
+        // Before another exercise: the plan's rest shows as a countdown, but it waits for Continue.
+        guard flows else { return waitForNext(next, at: t, rate: rate, target: rest) }
         guard rest > 0 else {
             guide?.rate = rate
             return goTo(next, at: t, from: step)
@@ -509,11 +530,13 @@ extension WorkoutDraft {
         guide?.heldFrom = nil
         guide?.rate = rate
         guide?.cued = nil
+        guide?.restTarget = nil
         return [.rest(seconds: rest, roundDone: roundDone)]
     }
 
-    /// Rest with no clock before another exercise: it starts when the user taps Continue.
-    mutating func waitForNext(_ next: GuideStep, at t: Date, rate: [UUID]?) -> [GuideEvent] {
+    /// Rest before another exercise: the planned rest counts down, then keeps counting; the
+    /// next exercise starts only when the user taps Continue.
+    mutating func waitForNext(_ next: GuideStep, at t: Date, rate: [UUID]?, target: Int) -> [GuideEvent] {
         let nextId = id(of: next)
         guide?.current = nextId
         guide?.phase = .rest
@@ -523,6 +546,7 @@ extension WorkoutDraft {
         guide?.heldFrom = nil
         guide?.rate = rate
         guide?.cued = nil
+        guide?.restTarget = target > 0 ? Double(target) : nil
         return [.rest(seconds: 0, roundDone: false)]
     }
 
@@ -540,6 +564,7 @@ extension WorkoutDraft {
         guide?.since = t
         guide?.heldFrom = nil
         guide?.cued = nil
+        guide?.restTarget = nil
         switch step {
         case let .set(i, j):
             let s = items[i].sets[j]
@@ -568,6 +593,7 @@ extension WorkoutDraft {
 
     mutating func finishGuide(at t: Date) -> [GuideEvent] {
         guide?.current = nil
+        guide?.restTarget = nil
         guide?.phase = .done
         guide?.endsAt = nil
         guide?.total = nil

@@ -402,9 +402,9 @@ struct SetRow: View {
     }
 }
 
-/// A big number field with its unit inside.
-/// A number field. It edits its own text while focused, so "1." survives on the way to "1.23",
-/// and the value follows the text on every keystroke (#1).
+/// A number field. Tapping it starts a fresh entry: the old value shows faintly until you
+/// type, and comes back if you leave without typing. It edits its own text while focused, so
+/// "1." survives on the way to "1.23", and the value follows on every keystroke (#1, #25).
 struct NumberWell: View {
     let unit: String
     @Binding var value: Double?
@@ -414,31 +414,28 @@ struct NumberWell: View {
     /// A small label in the top corner, for a field whose unit alone doesn't say what it is ("Incline").
     var caption: String? = nil
     @State private var text = ""
-    @State private var selection: TextSelection?
     @FocusState private var focused: Bool
 
     var entry: NumberEntry { NumberEntry(decimals: decimals) }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
-            TextField("–", text: $text, selection: $selection)
+            TextField("", text: $text, prompt: Text(focused ? (entry.format(value).isEmpty ? "–" : entry.format(value)) : "–")
+                .foregroundStyle(Palette.tertiary))
                 .focused($focused)
                 .keyboardType(decimals ? .decimalPad : .numberPad)
                 .onAppear { text = entry.format(value) }
                 .onChange(of: text) { _, typed in
                     let clean = entry.sanitize(typed)
                     if clean != typed { text = clean; return }
-                    if focused, entry.parse(clean) != value { value = entry.parse(clean) }
+                    // Emptied while typing: keep the old value (leaving puts it back on screen).
+                    if focused, !clean.isEmpty, entry.parse(clean) != value { value = entry.parse(clean) }
                 }
                 // Changes from elsewhere (a swap, a suggested load) show when not typing.
                 .onChange(of: value) { _, new in if !focused { text = entry.format(new) } }
                 .onChange(of: focused) { _, isFocused in
-                    if isFocused {
-                        // Select it all, so typing replaces a pre-filled value (#18).
-                        Task { @MainActor in if focused, !text.isEmpty { selection = TextSelection(range: text.startIndex..<text.endIndex) } }
-                    } else {
-                        text = entry.format(value)
-                    }
+                    // Typing replaces the whole entry, never adds to it (#25).
+                    text = isFocused ? "" : entry.format(value)
                 }
                 .multilineTextAlignment(.trailing)
                 .font(.title3.weight(.bold)).monospacedDigit()

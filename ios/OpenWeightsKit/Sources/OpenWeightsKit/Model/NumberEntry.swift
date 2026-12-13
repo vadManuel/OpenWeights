@@ -19,7 +19,8 @@ public struct NumberEntry: Sendable {
             if ch.isASCII && ch.isNumber { out.append(ch) }
             else if decimals && (ch == "." || ch == ",") && !seenSeparator {
                 seenSeparator = true
-                out += out.isEmpty ? "0" + separator : separator
+                // No "0" put in front while typing: rewriting the text moves the cursor.
+                out += separator
             }
         }
         return out
@@ -28,8 +29,9 @@ public struct NumberEntry: Sendable {
     /// The value the text stands for; nil when it's empty.
     public func parse(_ text: String) -> Double? {
         let plain = sanitize(text).replacingOccurrences(of: separator, with: ".")
-        guard !plain.isEmpty else { return nil }
-        return Double(plain.hasSuffix(".") ? String(plain.dropLast()) : plain)
+        guard !plain.isEmpty, plain != "." else { return nil }
+        let whole = plain.hasPrefix(".") ? "0" + plain : plain
+        return Double(whole.hasSuffix(".") ? String(whole.dropLast()) : whole)
     }
 
     /// How a stored value reads when the field isn't being edited: no trailing zeros, up to 2 places.

@@ -16,7 +16,9 @@ struct NumberEntryTests {
         #expect(text == "1.23")
         #expect(value == 1.23)
         #expect(us.parse("1.") == 1)
-        #expect(us.sanitize(".") == "0.")
+        #expect(us.sanitize(".") == ".") // no 0 put in front while typing: it moves the cursor
+        #expect(us.parse(".") == nil)
+        #expect(us.parse(".36") == 0.36)
         #expect(us.parse("0.08") == 0.08)
         #expect(us.sanitize("2.5.") == "2.5")
         #expect(us.parse("") == nil)

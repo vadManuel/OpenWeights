@@ -153,6 +153,10 @@ extension AppModel {
                 text = "\(w.items[i].name), \(Self.spoken(seconds: secs)). Get ready."
             }
             player.play(.rest, say: text)
+        case .rested:
+            // The planned rest before another exercise is up; it still waits for Continue.
+            player.play(.go, say: "Rested. Continue when you're ready.")
+            flashCue(Palette.accent)
         case .tenLeft: player.play(.tenLeft)
         case .pip: player.play(.pip)
         case .halfway(let sides): player.play(.switchSides, say: sides ? "Switch sides." : "Halfway.")
@@ -196,7 +200,7 @@ extension AppModel {
     func scheduleGuideNotification(_ w: WorkoutDraft) {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: ["guide"])
-        guard let g = w.guide, !g.isPaused, let end = g.endsAt, end.timeIntervalSinceNow > 1 else { return }
+        guard let g = w.guide, !g.isPaused, let end = g.endsAt ?? g.restUpAt, end.timeIntervalSinceNow > 1 else { return }
         let content = UNMutableNotificationContent()
         // With audio held open in the background the app plays its own cue; don't double it.
         content.sound = CuePlayer.shared.keepingAlive ? nil : .default

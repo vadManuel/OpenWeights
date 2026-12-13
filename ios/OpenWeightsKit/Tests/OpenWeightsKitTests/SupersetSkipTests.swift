@@ -57,6 +57,21 @@ struct SupersetSkipTests {
         #expect(w.currentRating == .oneOrTwo)
     }
 
+    @Test func restBeforeAnotherExerciseCountsDownThenWaitsForContinue() {
+        var w = superset(rounds: 1)
+        _ = w.startGuide(now: at(0))
+        _ = w.completeStep(now: at(10))
+        #expect(w.completeStep(now: at(20)) == [.rest(seconds: 0, roundDone: false)]) // on to the curls
+        #expect(w.guide?.restTarget == 90 && w.guide?.endsAt == nil)
+        #expect(w.tick(now: at(100)) == [.tenLeft])
+        #expect(w.tick(now: at(107.5)) == [.pip(3)])
+        #expect(w.tick(now: at(110)) == [.rested])
+        #expect(w.tick(now: at(111)) == []) // said once
+        #expect(w.tick(now: at(400)) == [] && w.guide?.phase == .rest) // never moves on by itself
+        #expect(w.skipClock(now: at(401)) == [.go(newExercise: true)]) // Continue
+        #expect(w.guide?.restTarget == nil && w.guideStep == .set(item: 2, set: 0))
+    }
+
     @Test func anEditCarriesDownToOpenSetsThatMatchedButNotUpOrToLoggedOnes() {
         var it = item("press", group: 0, sets: 5)
         it.sets = it.sets.map { s in var s = s; s.load = 100; s.reps = 8; return s }
