@@ -52,6 +52,15 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
     private let synth = AVSpeechSynthesizer()
     private var releaseTask: Task<Void, Never>?
     private(set) var speaking = false
+    /// The audio session is on (ducking the music): switching it on or off takes a moment
+    /// and dips or restores the music, so it stays on through a run of cues.
+    private var sessionOn = false
+    private var engineReady = false
+    /// Session changes block for a moment: they happen here, never on the main thread.
+    private let sessionQueue = DispatchQueue(label: "app.openweights.cues.session", qos: .userInitiated)
+
+    /// The player if guided mode has made one: scene changes outside a workout don't create it.
+    private(set) static var existing: CuePlayer?
 
     private var defaults: UserDefaults { .standard }
     var soundsOn: Bool { defaults.bool(forKey: CueSettings.sounds) }
@@ -61,11 +70,11 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
     override init() {
         super.init()
         CueSettings.register()
+        // Mixable before anything touches audio output: iOS's default category stops the
+        // user's music the moment an engine is wired up (opening the app paused it).
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
         synth.delegate = self
-        engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: format)
-        engine.attach(silence)
-        engine.connect(silence, to: engine.mainMixerNode, format: format)
+        Self.existing = self
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { _ in
             // A route change stops the engine; start it again if the background needs it.
             Task { @MainActor in
@@ -76,6 +85,38 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
             }
         }
         for tone in Tone.allCases { buffers[tone] = render(tone) }
+        setUpNotifications()
+    }
+
+    /// Wires up the engine the first time a cue needs it.
+    private func prepareEngine() {
+        guard !engineReady else { return }
+        engineReady = true
+        engine.attach(player)
+        engine.connect(player, to: engine.mainMixerNode, format: format)
+        engine.attach(silence)
+        engine.connect(silence, to: engine.mainMixerNode, format: format)
+    }
+
+    /// A countdown is about to start: switch the session on now, off the main thread, so
+    /// "3, 2, 1" play on the beat instead of waiting for the music to dip.
+    func warmUp() {
+        guard soundsOn, canPlayAudio, !keepingAlive else { return }
+        prepareEngine()
+        releaseTask?.cancel()
+        if !sessionOn {
+            sessionOn = true
+            sessionQueue.async {
+                let session = AVAudioSession.sharedInstance()
+                try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers, .duckOthers])
+                try? session.setActive(true)
+                Task { @MainActor in if !self.engine.isRunning { try? self.engine.start() } }
+            }
+        }
+        release(after: 6) // nothing came: let the music back up
+    }
+
+    private func setUpNotifications() {
         NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { note in
             // Headphones pulled out mid-sentence: stop talking rather than switch to the speaker.
             guard let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
@@ -101,7 +142,8 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
             if !engine.isRunning { try? engine.start() }
             player.scheduleBuffer(buffer, at: nil, options: .interrupts)
             player.play()
-            release(after: tone.duration + 0.4)
+            // Through a countdown the next pip is a second away: stay on until it's over.
+            release(after: tone.duration + (tone == .pip || tone == .tenLeft ? 1.6 : 0.4))
         }
         if let text, voiceOn {
             if UIAccessibility.isVoiceOverRunning {
@@ -120,9 +162,11 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
         guard on != keepingAlive else { return }
         keepingAlive = on
         if on {
+            prepareEngine()
             let session = AVAudioSession.sharedInstance()
             try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
             try? session.setActive(true)
+            sessionOn = true
             if !engine.isRunning { try? engine.start() }
             if let quiet = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100) {
                 quiet.frameLength = 44_100 // zeros
@@ -185,13 +229,16 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
     /// stays open, it plays over the music instead (dipping needs the session to close).
     private func activate() {
         releaseTask?.cancel()
-        if keepingAlive {
+        prepareEngine()
+        if keepingAlive || sessionOn {
             if !engine.isRunning { try? engine.start() }
             return
         }
+        // Not warmed up (a cue with no countdown before it): switch on here, once.
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers, .duckOthers])
         try? session.setActive(true)
+        sessionOn = true
     }
 
     /// Lets the music come back up once nothing is playing.
@@ -199,8 +246,12 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
         releaseTask?.cancel()
         releaseTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(seconds))
-            guard !Task.isCancelled, !self.speaking, !self.keepingAlive else { return }
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            guard !Task.isCancelled, !self.speaking, !self.keepingAlive, self.sessionOn else { return }
+            self.sessionOn = false
+            self.engine.stop()
+            self.sessionQueue.async {
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            }
         }
     }
 

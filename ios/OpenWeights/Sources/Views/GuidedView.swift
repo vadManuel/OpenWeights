@@ -1063,7 +1063,7 @@ struct RestClock: View {
     let pausedLeft: Double?
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+        TimelineView(.countdown(to: endsAt, total: total)) { ctx in
             let left = pausedLeft ?? endsAt.map { max(0, $0.timeIntervalSince(ctx.date)) } ?? 0
             let whole = Int(left.rounded(.up))
             let fraction = total.map { $0 > 0 ? min(1, left / $0) : 0 } ?? 0
@@ -1168,6 +1168,14 @@ struct ClockStepView: View {
     func isPair(_ it: WorkoutDraft.Item) -> Bool { if case .dumbbells? = it.implement { true } else { false } }
 }
 
+extension TimelineSchedule where Self == PeriodicTimelineSchedule {
+    /// Quarter seconds counted back from the clock's end: the number turns over on the
+    /// same beat as its pip (the guide ticks on the same quarters).
+    static func countdown(to end: Date?, total: Double?) -> PeriodicTimelineSchedule {
+        .periodic(from: (end ?? .now).addingTimeInterval(-((total ?? 600).rounded(.up) + 1)), by: 0.25)
+    }
+}
+
 /// A countdown stamped big, a line under it, and a bar that empties.
 struct CountdownHero: View {
     let endsAt: Date?
@@ -1178,7 +1186,7 @@ struct CountdownHero: View {
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 104
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+        TimelineView(.countdown(to: endsAt, total: total)) { ctx in
             let left = pausedLeft ?? endsAt.map { max(0, $0.timeIntervalSince(ctx.date)) } ?? 0
             let whole = Int(left.rounded(.up))
             let fraction = total.map { $0 > 0 ? min(1, left / $0) : 0 } ?? 0
@@ -1247,7 +1255,7 @@ struct ClockRing: View {
     var under: String? = nil
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+        TimelineView(.countdown(to: endsAt, total: total)) { ctx in
             let left = pausedLeft ?? endsAt.map { max(0, $0.timeIntervalSince(ctx.date)) } ?? 0
             let whole = Int(left.rounded(.up))
             let fraction = total.map { $0 > 0 ? min(1, left / $0) : 0 } ?? 0

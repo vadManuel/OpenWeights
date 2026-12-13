@@ -92,16 +92,28 @@ extension AppModel {
         guideTicker = Task { @MainActor [weak self] in
             while !Task.isCancelled, let self, self.activeWorkout?.guide != nil {
                 self.guideTick()
-                try? await Task.sleep(for: .milliseconds(250))
+                try? await Task.sleep(for: .seconds(self.nextTickIn()))
             }
             self?.guideTicker = nil
         }
     }
 
+    /// Ticks land on the clock's quarter seconds (counted back from its end), so "2" and
+    /// its pip come exactly when the number changes. Near a countdown the cue player
+    /// warms up first, so the first pip doesn't wait for the music to dip.
+    func nextTickIn() -> Double {
+        guard let g = activeWorkout?.guide, !g.isPaused, let end = g.restUpAt ?? g.endsAt else { return 0.25 }
+        let left = end.timeIntervalSinceNow
+        if left > 3, left < 4.5 { CuePlayer.shared.warmUp() }
+        guard left > 0 else { return 0.25 }
+        let toQuarter = left.truncatingRemainder(dividingBy: 0.25)
+        return toQuarter < 0.02 ? toQuarter + 0.25 + 0.005 : toQuarter + 0.005
+    }
+
     /// Locked or in the background: keep cues playing if there's anyone to hear them.
     func sceneChanged(_ phase: ScenePhase) {
         guard let w = activeWorkout, let g = w.guide, g.phase != .done else {
-            CuePlayer.shared.keepAlive(false)
+            CuePlayer.existing?.keepAlive(false) // no workout: don't make a player (it would touch audio)
             return
         }
         let player = CuePlayer.shared
