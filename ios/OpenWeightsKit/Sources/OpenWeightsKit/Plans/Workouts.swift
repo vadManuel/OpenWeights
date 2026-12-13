@@ -216,6 +216,16 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
     /// Sets and cardio blocks, for plan completion.
     public var plannedCount: Int { plannedSetCount + cardio.count }
     public var doneCount: Int { doneSetCount + cardio.filter(\.done).count }
+    /// Weight moved, in the user's units: load × reps over the logged sets with a load (the
+    /// same sum as the "Most weight moved" best; help on an assisted set doesn't count).
+    public var weightMoved: Double {
+        items.reduce(0) { sum, it in
+            sum + it.sets.reduce(0) { s, set in
+                guard set.done, let l = set.load, l > 0, let r = set.reps, r > 0 else { return s }
+                return s + l * Double(r)
+            }
+        }
+    }
 }
 
 /// How cardio distance is entered and shown: km/mi for most, meters for rowing and ski

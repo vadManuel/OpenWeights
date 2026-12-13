@@ -21,6 +21,16 @@ struct GuidedTests {
         WorkoutDraft(planId: nil, name: "Test", gymId: nil, startedAt: t0, intent: nil, items: items)
     }
 
+    @Test func weightMovedCountsLoggedLoadedSetsOnly() {
+        var w = draft([item("squat", group: 0, sets: 3), item("pullup", group: 1, sets: 2)])
+        w.items[0].sets[0].done = true // 100 × 5
+        w.items[0].sets[1].done = true
+        w.items[0].sets[1].reps = 3 // 100 × 3
+        w.items[1].sets[0].done = true
+        w.items[1].sets[0].load = -40 // assisted: help doesn't count
+        #expect(w.weightMoved == 800)
+    }
+
     @Test func straightSetsRestCountdownAndRating() {
         var w = draft([item("squat", group: 0, sets: 2), item("row", group: 1, sets: 1)])
         #expect(w.startGuide(now: at(0)) == [.go(newExercise: true)])

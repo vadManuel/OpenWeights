@@ -108,6 +108,8 @@ struct GuidedView: View {
                 .glassEffect(.regular.interactive(), in: .capsule)
                 .accessibilityLabel(finished ? "All done" : "Exercise \(n) of \(total)")
                 .accessibilityHint("Shows all exercises")
+                // Once it's done nothing is timed: no sound or pause to offer.
+                if !finished {
                 HStack(spacing: 0) {
                     Menu {
                         Toggle(isOn: $sounds) { Label("Sounds", systemImage: "speaker.wave.2") }
@@ -123,10 +125,10 @@ struct GuidedView: View {
                         Image(systemName: "pause.fill").foregroundStyle(Palette.text).frame(width: 44, height: 46)
                     }
                     .accessibilityLabel("Pause")
-                    .disabled(finished)
                 }
                 .padding(.horizontal, 2)
                 .glassEffect(.regular.interactive(), in: .capsule)
+                }
             }
         }
         .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 14)
@@ -1119,10 +1121,11 @@ struct GuideDoneView: View {
     @Environment(AppModel.self) private var model
     let finish: () -> Void
     @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 34
+    @ScaledMetric(relativeTo: .largeTitle) private var minutesSize: CGFloat = 64
 
     var body: some View {
         if let w = model.activeWorkout {
-            let skipped = w.items.reduce(0) { $0 + $1.sets.filter { $0.skipped == true }.count }
+            let stats = cells(w)
             StepLayout(spacing: 14) {
                 Image(systemName: "checkmark").font(.system(size: 34, weight: .heavy)).foregroundStyle(Palette.onDone)
                     .frame(width: 72, height: 72).background(Palette.done, in: Circle())
@@ -1132,14 +1135,19 @@ struct GuideDoneView: View {
                     .lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
                 Text([ExerciseName.plain(w.name), model.gyms.first { $0.id == w.gymId }?.name].compactMap { $0 }.joined(separator: ", "))
                     .font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
-                StatsRow {
-                    HistoryStat(value: "\(max(1, Int(Date.now.timeIntervalSince(w.startedAt) / 60)))", label: "min")
-                    HistoryStat(value: "\(w.doneSetCount) of \(w.plannedSetCount)", label: "sets")
-                    HistoryStat(value: "\(w.items.filter { $0.sets.contains(where: \.done) }.count)", label: "exercises")
+                // Minutes, the one number every session has, then only what applies.
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(minutes(w))").font(.stamped(min(minutesSize, 96))).foregroundStyle(Palette.text)
+                    Text("min").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
                 }
-                .padding(.top, 6)
-                if skipped > 0 {
-                    Text("\(skipped) \(skipped == 1 ? "set" : "sets") skipped").font(.subheadline).foregroundStyle(Palette.secondary)
+                .accessibilityElement(children: .combine)
+                .padding(.top, 10)
+                if !stats.isEmpty {
+                    LazyVGrid(columns: [GridItem(.flexible(), alignment: .topLeading), GridItem(.flexible(), alignment: .topLeading)],
+                              alignment: .leading, spacing: 18) {
+                        ForEach(stats, id: \.label) { HistoryStat(value: $0.value, label: $0.label) }
+                    }
+                    .padding(.top, 6)
                 }
             } bottom: {
                 Button("Rate and save", action: finish).buttonStyle(PrimaryButtonStyle(height: 68))
@@ -1147,6 +1155,34 @@ struct GuideDoneView: View {
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text).frame(maxWidth: .infinity, minHeight: 44)
             }
         }
+    }
+
+    /// Minutes until the last step ended (not until Save), less any pause.
+    func minutes(_ w: WorkoutDraft) -> Int {
+        let end = w.guide?.phase == .done ? (w.guide?.since ?? .now) : .now
+        return max(1, Int((end.timeIntervalSince(w.startedAt) - (w.pausedSeconds(at: end) ?? 0)) / 60))
+    }
+
+    /// Sets and weight moved for strength; distance for cardio (per unit, if they differ).
+    func cells(_ w: WorkoutDraft) -> [(value: String, label: String)] {
+        var out: [(value: String, label: String)] = []
+        if w.plannedSetCount > 0 {
+            out.append(("\(w.doneSetCount) of \(w.plannedSetCount)", "sets"))
+            let moved = w.weightMoved
+            if moved > 0 { out.append((moved.rounded().formatted(.number.precision(.fractionLength(0))), "\(model.units.load.rawValue) moved")) }
+        }
+        var distances: [(label: String, value: Double)] = []
+        for c in w.cardio where c.done {
+            guard let d = c.distance, d > 0, let unit = CardioUnits.unit(c.modality, model.units) else { continue }
+            if let k = distances.firstIndex(where: { $0.label == unit.label }) { distances[k].value += d } else { distances.append((unit.label, d)) }
+        }
+        for d in distances {
+            let rowed = d.label == "m" && w.cardio.filter { $0.done && ($0.distance ?? 0) > 0 && CardioUnits.unit($0.modality, model.units)?.label == "m" }
+                .allSatisfy { $0.modality == "row" }
+            out.append(((d.label == "m" || d.label == "yd" ? d.value.rounded().formatted(.number.precision(.fractionLength(0))) : d.value.formatted(.number.precision(.fractionLength(0...1)))),
+                        rowed ? "m rowed" : d.label))
+        }
+        return out
     }
 }
 

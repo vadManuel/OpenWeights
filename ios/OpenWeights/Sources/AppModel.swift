@@ -410,7 +410,9 @@ final class AppModel {
     func finishWorkout(rpe: Double?) {
         guard let w = activeWorkout else { return }
         do {
-            let saved = w.doneCount > 0 ? try workouts.finish(w, sessionRpe: rpe) : nil
+            // Guided to the end: the workout ended with its last step, not when Save was tapped.
+            let ended = w.guide?.phase == .done ? (w.guide?.since ?? .now) : .now
+            let saved = w.doneCount > 0 ? try workouts.finish(w, sessionRpe: rpe, endedAt: ended) : nil
             endRest()
             endGuide()
             activeWorkout = nil
