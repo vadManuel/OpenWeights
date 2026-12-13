@@ -147,9 +147,10 @@ struct CelebrationView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     let c: Celebration
 
-    enum Step: Equatable { case rank, bests, award(Int), shelf }
+    /// `intro`: the bare mat while the screen comes up, so nothing shows before the first beat.
+    enum Step: Equatable { case intro, rank, bests, award(Int), shelf }
 
-    @State private var step: Step = .shelf
+    @State private var step: Step = .intro
     @State private var scoreShown: Double?
     /// The rank crossed this workout, once its plate has landed.
     @State private var slammed = false
@@ -218,6 +219,7 @@ struct CelebrationView: View {
             }
             Group {
                 switch step {
+                case .intro: Color.clear
                 case .rank: rankStage
                 case .bests: bestsStage
                 case let .award(i): awardStage(i)
@@ -606,6 +608,8 @@ struct CelebrationView: View {
 
     private func perform(_ s: Step) async {
         switch s {
+        case .intro:
+            break
         case .rank:
             step = .rank
             scoreShown = start
