@@ -190,7 +190,7 @@ extension AppModel {
     /// came from Apple Health were marked shown by the old after-Save celebration (which showed
     /// them as that workout's). Unmark them, so they're celebrated as history once.
     func replayHealthAwardsOnce() async {
-        let flag = "OpenWeightsReplayedHealthAwards3" // 3: once more, with the launch screen
+        let flag = "OpenWeightsReplayedHealthAwards4" // 4: once more, to check the landings run smooth
         guard onboarded, !UserDefaults.standard.bool(forKey: flag) else { return }
         UserDefaults.standard.set(true, forKey: flag)
         let ids = (try? await db.writer.read { try String.fetchSet($0, sql: "SELECT id FROM session WHERE source = 'healthkit'") }) ?? []
