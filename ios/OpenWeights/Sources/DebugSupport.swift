@@ -48,6 +48,11 @@ extension AppModel {
         loadHealthSettings()
         reload()
         if first { health.firstRead = .init(timed: 144, saved: 9, available: ["run": 3, "bike": 1, "walk": 19]) }
+        // -OpenWeightsHealthDemo reading: a long first read under way.
+        if UserDefaults.standard.string(forKey: "OpenWeightsHealthDemo") == "reading" {
+            health.reading = true
+            health.readBackTo = calendar.date("2024-03-01")
+        }
     }
 
     func applyDebugLaunchArguments() {

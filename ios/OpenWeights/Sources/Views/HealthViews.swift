@@ -55,7 +55,9 @@ struct HealthView: View {
         .screenBackground()
         .navigationTitle("Apple Health")
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { if model.health.settings.connected { await model.readHealth(force: true) } }
+        // Starts a read and lets go at once: a long read shows in the status row, not as a
+        // list held pulled down for minutes.
+        .refreshable { if model.health.settings.connected { Task { await model.readHealth(force: true) } } }
         .safeAreaInset(edge: .bottom) {
             if !model.health.settings.connected {
                 Button("Connect Apple Health") { Task { await model.connectHealth() } }
@@ -95,15 +97,17 @@ struct HealthView: View {
     @ViewBuilder var status: some View {
         let h = model.health
         if h.reading && (h.lastRead == nil || h.readBackTo != nil) {
-            HStack(spacing: 12) {
-                ProgressView()
-                Text("Reading Health…").font(.headline)
-                Spacer()
-                if let back = h.readBackTo {
-                    Text("back to \(back.formatted(.dateTime.month(.abbreviated).year()))").font(.subheadline).foregroundStyle(Palette.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                ProgressView().fixedSize()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Reading Health…").font(.headline).foregroundStyle(Palette.text)
+                    if let back = h.readBackTo {
+                        Text("Back to \(back.formatted(.dateTime.month(.abbreviated).year()))").font(.subheadline).foregroundStyle(Palette.secondary)
+                    }
                 }
+                Spacer(minLength: 0)
             }
-            .frame(minHeight: 44)
+            .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
         } else if h.failed {
             notice("Couldn't read Health", "Pull down to try again.", warning: true)
@@ -114,7 +118,7 @@ struct HealthView: View {
                 Circle().fill(Palette.done).frame(width: 10, height: 10)
                 Text(h.lastRead.map { "Read \($0.formatted(.relative(presentation: .named)))" } ?? "Connected").font(.headline)
                 Spacer()
-                if h.reading { ProgressView() }
+                if h.reading { ProgressView().fixedSize() }
             }
             .frame(minHeight: 44)
             .accessibilityElement(children: .combine)
