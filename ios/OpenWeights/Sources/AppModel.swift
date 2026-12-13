@@ -55,6 +55,8 @@ final class AppModel {
     var celebration: Celebration?
     /// The score and awards, worked out once per change to the data (dropped on reload).
     @ObservationIgnored var standingCache: (key: String, value: Standing)?
+    /// The Progress tab's data, worked out in the background (ProgressViews.swift).
+    @ObservationIgnored var progressCache: (key: String, value: ProgressTab.Loaded)?
     let backup = CloudBackup()
     /// Length of the current rest period, for the timer ring. Not saved: after a relaunch
     /// the ring starts full from what's left.
@@ -178,6 +180,7 @@ final class AppModel {
             message = "Couldn't load data: \(error.localizedDescription)"
         }
         publishWidgets()
+        if onboarded { warmProgress() } // the Progress tab opens on its data, not a spinner
     }
 
     // MARK: Onboarding

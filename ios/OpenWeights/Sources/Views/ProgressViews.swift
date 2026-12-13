@@ -58,6 +58,9 @@ struct ProgressTab: View {
     var trends: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
+                    if data == nil {
+                        ProgressView().controlSize(.large).frame(maxWidth: .infinity).padding(.top, 120)
+                    }
                     if let data {
                         if data.workouts < 3 {
                             ContentUnavailableView("Log 3 workouts to see trends", systemImage: "chart.line.uptrend.xyaxis",
@@ -78,14 +81,45 @@ struct ProgressTab: View {
                         }
                     }
                 }
+                // Full width even while empty: a scroll view sizes to its content, and an empty one
+                // left only a sliver of floor behind it.
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
             }
             .defaultScrollAnchor(DebugFlags.bool("OpenWeightsScrollEnd") ? .bottom : .top)
-            .task(id: "\(range.rawValue)-\(model.history.first?.id ?? "")-\(model.history.count)") { await load() }
+            .task(id: model.progressKey(range)) { await load() }
     }
 
     func load() async {
-        let (db, today, range) = (model.db, model.today, range)
+        let key = model.progressKey(range)
+        // Worked out earlier (at launch, or on a visit before): on screen at once.
+        if let hit = model.progressCache, hit.key == key { data = hit.value; openDebugRoutes(); return }
+        #if DEBUG
+        if DebugFlags.bool("OpenWeightsSlowProgress") { try? await Task.sleep(for: .seconds(30)) } // the loading state
+        #endif
+        guard let loaded = await model.computeProgress(range) else { return }
+        data = loaded
+        openDebugRoutes()
+    }
+
+    func openDebugRoutes() {
+            if DebugFlags.bool("OpenWeightsOpenLift"), model.progressPath.isEmpty, let first = data?.lifts.first { model.progressPath.append(LiftRoute(exerciseId: first.exerciseId)) }
+            if DebugFlags.bool("OpenWeightsOpenMuscle"), model.progressPath.isEmpty { model.progressPath.append(MuscleRoute(name: "Legs")) }
+            if DebugFlags.bool("OpenWeightsOpenScore"), model.progressPath.isEmpty { model.progressPath.append(ScoreRoute()) }
+            if DebugFlags.bool("OpenWeightsOpenAwards"), model.progressPath.isEmpty { model.progressPath.append(AwardsRoute()) }
+    }
+}
+
+extension AppModel {
+    /// What the Progress data depends on: its range, the day, the units and the history.
+    func progressKey(_ range: ProgressRange) -> String {
+        "\(range.rawValue)-\(today)-\(units.load.rawValue)-\(history.first?.id ?? "")-\(history.first?.endedAt?.timeIntervalSince1970 ?? 0)-\(history.count)-\(trash.count)"
+    }
+
+    /// Works out the Progress tab off the main thread and keeps it, so the tab opens on it.
+    func computeProgress(_ range: ProgressRange) async -> ProgressTab.Loaded? {
+        let key = progressKey(range)
+        let (db, today) = (db, today)
         let result = await Task.detached(priority: .userInitiated) {
             Result { () throws -> (ProgressStats.Consistency, [ProgressStats.Lift], [ProgressStats.MuscleSets], Int) in
                 let stats = ProgressStats(db: db)
@@ -93,28 +127,33 @@ struct ProgressTab: View {
                         try stats.muscleSets(today: today), try DatabaseBackup.summary(db).workouts)
             }
         }.value
-        let standing = await model.loadStanding()
-        defer {
-            if DebugFlags.bool("OpenWeightsOpenLift"), model.progressPath.isEmpty, let first = data?.lifts.first { model.progressPath.append(LiftRoute(exerciseId: first.exerciseId)) }
-            if DebugFlags.bool("OpenWeightsOpenMuscle"), model.progressPath.isEmpty { model.progressPath.append(MuscleRoute(name: "Legs")) }
-            if DebugFlags.bool("OpenWeightsOpenScore"), model.progressPath.isEmpty { model.progressPath.append(ScoreRoute()) }
-            if DebugFlags.bool("OpenWeightsOpenAwards"), model.progressPath.isEmpty { model.progressPath.append(AwardsRoute()) }
-        }
+        let standing = await loadStanding()
         switch result {
         case .success(let (consistency, lifts, muscles, workouts)):
             var pictures: [String: LoadPicture] = [:]
-            if let resolver = try? model.workouts.resolver(model.units, gym: model.todaysGym) {
+            if let resolver = try? self.workouts.resolver(units, gym: todaysGym) {
                 for lift in lifts.prefix(5) {
                     guard let ex = Catalog.shared.exercise(lift.exerciseId), let top = lift.points.last else { continue }
-                    pictures[lift.exerciseId] = LoadPicture(implement: resolver.implement(for: ex, gym: model.todaysGym),
-                                                            load: model.units.load(fromKg: top.loadKg), unit: model.units.load.rawValue,
-                                                            barKind: resolver.barKind(for: ex, gym: model.todaysGym))
+                    pictures[lift.exerciseId] = LoadPicture(implement: resolver.implement(for: ex, gym: todaysGym),
+                                                            load: units.load(fromKg: top.loadKg), unit: units.load.rawValue,
+                                                            barKind: resolver.barKind(for: ex, gym: todaysGym))
                 }
             }
-            data = Loaded(consistency: consistency, lifts: lifts, muscles: muscles, workouts: workouts, pictures: pictures, standing: standing)
+            let loaded = ProgressTab.Loaded(consistency: consistency, lifts: lifts, muscles: muscles, workouts: workouts,
+                                            pictures: pictures, standing: standing)
+            progressCache = (key, loaded)
+            return loaded
         case .failure(let error):
-            model.message = "Couldn't load progress: \(error.localizedDescription)"
+            message = "Couldn't load progress: \(error.localizedDescription)"
+            return nil
         }
+    }
+
+    /// After launch and after changes: ready before the tab is opened.
+    func warmProgress() {
+        let range = ProgressRange(rawValue: UserDefaults.standard.string(forKey: "progress.range") ?? "") ?? .year
+        guard progressCache?.key != progressKey(range) else { return }
+        Task { _ = await computeProgress(range) }
     }
 }
 
