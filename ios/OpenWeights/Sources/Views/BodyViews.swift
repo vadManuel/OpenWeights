@@ -174,7 +174,7 @@ enum CaliperGuide {
         default: (type, "")
         }
     }
-    static let footer = "Right side. Pinch twice per site; if they differ by more than 2 mm, pinch a third time. Needs sex and birth year."
+    static let footer = "Right side. Pinch each site twice."
 }
 
 /// The three caliper fields for a sex, or a note when sex isn't set.
@@ -309,7 +309,7 @@ struct BodyView: View {
         }
     }
 
-    static let privacy = "Stays on your phone. Your assistant sees your age (not birth year) and height, and, with body data shared, your weight, body fat and measurements. It can update them too."
+    static let privacy = "Stays on your phone. Weight and measurements reach your assistant only if you share body data."
 
     var measuredLine: String {
         let base = "Optional, with a tape. Body fat uses the US Navy method and needs sex and height."
@@ -329,10 +329,8 @@ struct CaloriesExplainer: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Active calories: what the workout burned above resting. An estimate, usually within about ±25 %.")
-                    Text("Your resting rate comes from your weight and body fat (Katch-McArdle), or from weight, height, age and sex when there's no body fat (Mifflin-St Jeor).")
-                    Text("Walks, runs and hikes with a distance use your speed and treadmill incline (ACSM equations). Other cardio and lifting use standard values by effort, scaled by your resting rate.")
-                    Text("Measure your neck and waist in You › Body for a closer number.")
+                    Text("An estimate, usually within about ±25%.")
+                    Text("Add neck and waist in You, Body for a closer number.")
                 }
                 .font(.body).foregroundStyle(Palette.text)
                 .padding(20)

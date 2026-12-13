@@ -241,7 +241,7 @@ struct OnboardingView: View {
 
     @ViewBuilder var alerts: some View {
         Text("Know when rest is done").font(.stamped(titleSize)).foregroundStyle(Palette.text)
-        Text("With the phone locked or in your pocket, OpenWeights tells you when it\u{2019}s time for the next set. Nothing else.")
+        Text("Alerts when rest is up. Nothing else.")
             .font(.body.weight(.medium)).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
         VStack(spacing: 18) {
             Text("6:42").font(.system(size: 64, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(Palette.text)

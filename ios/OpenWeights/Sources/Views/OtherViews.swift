@@ -1321,7 +1321,7 @@ struct GuidedSettingsSection: View {
             Toggle("Flash the screen with cues", isOn: $flash)
         } footer: {
             if voice && !CuePlayer.hasNaturalVoice {
-                Text("For a more natural voice, download an Enhanced or Premium one in Settings, Accessibility, Read & Speak, Voices.")
+                Text("Better voices: Settings, Accessibility, Read & Speak, Voices.")
             } else {
                 Text("Music keeps playing and dips under each cue.")
             }
@@ -1380,7 +1380,7 @@ struct YourDataSection: View {
             Button { export(json: true) } label: { exportRow("Everything", "One JSON file: workouts, gyms, plans, settings, notes, body") }
             Button { export(json: false) } label: { exportRow("Workouts for a spreadsheet", "CSV, one row per set") }
         } footer: {
-            Text("Coming from Fitbod, Strong or Hevy? Give your assistant the export file and ask it to import it. An OpenWeights export imports the same way on a new phone.")
+            Text("To move from another app, give your assistant its export file.")
         }
         .solidRows()
         .sheet(item: $shared) { ShareSheet(items: [$0.url]).ignoresSafeArea() }

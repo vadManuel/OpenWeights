@@ -178,7 +178,7 @@ struct MachinesChoiceCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Which machines are here?").font(.headline).foregroundStyle(Palette.text)
-            Text("“Gym machines” is now a list: each machine its own tick. Until you choose, plans can still pick any of them.")
+            Text("Tick the machines you have.")
                 .font(.subheadline).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
             Button(action: choose) {
                 Text("Choose machines").font(.headline).frame(maxWidth: .infinity, minHeight: 50)

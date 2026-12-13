@@ -28,7 +28,7 @@ struct SupportSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Support OpenWeights").font(.stamped(30, weight: .black)).foregroundStyle(Palette.text)
                     .accessibilityAddTraits(.isHeader)
-                Text("OpenWeights is free, with no ads and no subscription. It's built by one person and runs on a small server. If it's helping you train, you can leave a tip.")
+                Text("Free, no ads, no subscription. Tips keep the server running.")
                     .font(.body).foregroundStyle(Palette.secondary).padding(.top, 12)
                 HStack(spacing: 10) {
                     ForEach(TipJar.tiers) { tier in tile(tier) }
