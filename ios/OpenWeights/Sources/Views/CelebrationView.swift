@@ -88,18 +88,21 @@ private struct MatDent: View, Animatable {
     nonisolated var animatableData: Double { get { depth } set { depth = newValue } }
 
     var body: some View {
-        let d = max(0, depth)
+        // Below zero the rubber is bouncing back up past flat: a bump, lit in the middle.
+        let bump = depth < 0
+        let d = min(1, abs(depth))
+        let core: Color = bump ? .white : .black
         ZStack {
             Circle().fill(RadialGradient(gradient: Gradient(stops: [
-                .init(color: .black.opacity(0.78 * d), location: 0), .init(color: .black.opacity(0.55 * d), location: 0.55),
-                .init(color: .black.opacity(0.2 * d), location: 0.9), .init(color: .clear, location: 1)]),
+                .init(color: core.opacity((bump ? 0.22 : 0.78) * d), location: 0), .init(color: core.opacity((bump ? 0.12 : 0.55) * d), location: 0.55),
+                .init(color: core.opacity((bump ? 0.04 : 0.2) * d), location: 0.9), .init(color: .clear, location: 1)]),
                 center: .center, startRadius: 0, endRadius: radius))
-            Circle().stroke(LinearGradient(stops: [.init(color: .black.opacity(0.85 * d), location: 0), .init(color: .clear, location: 0.5),
-                                                   .init(color: .white.opacity(0.3 * d), location: 1)],
+            Circle().stroke(LinearGradient(stops: [.init(color: (bump ? Color.white : .black).opacity((bump ? 0.3 : 0.85) * d), location: 0), .init(color: .clear, location: 0.5),
+                                                   .init(color: (bump ? Color.black : .white).opacity((bump ? 0.6 : 0.3) * d), location: 1)],
                                            startPoint: UnitPoint(x: 0.15, y: 0.15), endPoint: UnitPoint(x: 0.85, y: 0.85)), lineWidth: 26 * d)
                 .frame(width: radius * 1.8, height: radius * 1.8).blur(radius: 3.5)
-            Circle().stroke(LinearGradient(stops: [.init(color: .white.opacity(0.3 * d), location: 0), .init(color: .clear, location: 0.5),
-                                                   .init(color: .black.opacity(0.6 * d), location: 1)],
+            Circle().stroke(LinearGradient(stops: [.init(color: (bump ? Color.black : .white).opacity((bump ? 0.45 : 0.3) * d), location: 0), .init(color: .clear, location: 0.5),
+                                                   .init(color: (bump ? Color.white : .black).opacity((bump ? 0.2 : 0.6) * d), location: 1)],
                                            startPoint: UnitPoint(x: 0.15, y: 0.15), endPoint: UnitPoint(x: 0.85, y: 0.85)), lineWidth: 16 * d)
                 .frame(width: radius * 2.12, height: radius * 2.12).blur(radius: 3.5)
         }
@@ -108,7 +111,8 @@ private struct MatDent: View, Animatable {
     }
 }
 
-/// Rings running out through the rubber from a landing, one after another.
+/// Rings running out through the rubber from a landing, one after another, and bouncing like
+/// rubber does: out, back in past where they started, out a little less, then still.
 private struct MatRings: View, Animatable {
     var wave: Double
     let rings: Int
@@ -118,10 +122,13 @@ private struct MatRings: View, Animatable {
     var body: some View {
         ZStack {
             ForEach(0..<rings, id: \.self) { j in
-                let lag = Double(j) * 0.15
+                let lag = Double(j) * 0.08
                 let p = min(1, max(0, (wave - lag) / (1 - lag)))
-                Circle().stroke(Color.white.opacity(p > 0 ? (1 - p) * 0.35 * (1 - 0.25 * Double(j)) : 0), lineWidth: 6 - CGFloat(j) * 1.5)
-                    .frame(width: radius * 2 * (1.1 + 1.6 * p), height: radius * 2 * (1.1 + 1.6 * p))
+                // A damped wobble: two swings, each smaller.
+                let swing = exp(-2.6 * p) * sin(2 * .pi * 1.6 * p)
+                let size = radius * 2 * (1.25 + 0.9 * (1 + 0.35 * Double(j)) * swing)
+                Circle().stroke(Color.white.opacity(p > 0 ? (1 - p) * 0.38 * (1 - 0.25 * Double(j)) : 0), lineWidth: 6 - CGFloat(j) * 1.5)
+                    .frame(width: max(0, size), height: max(0, size))
                     .blur(radius: 4)
             }
         }
@@ -646,9 +653,9 @@ struct CelebrationView: View {
                 if matHit.dent > 0 {
                     dentDepth = matHit.dent
                     // The rubber springs back (a touch past flat, then settles).
-                    withAnimation(.spring(response: 0.42, dampingFraction: 0.5).delay(0.06)) { dentDepth = 0 }
+                    withAnimation(.spring(response: 0.5, dampingFraction: 0.32).delay(0.06)) { dentDepth = 0 }
                 }
-                if matHit.rings > 0 { withAnimation(.easeOut(duration: 0.9)) { wave = 1 } }
+                if matHit.rings > 0 { withAnimation(.linear(duration: 1.5)) { wave = 1 } }
                 if big {
                     flash = 0.45
                     withAnimation(.easeOut(duration: 0.35)) { flash = 0 }
