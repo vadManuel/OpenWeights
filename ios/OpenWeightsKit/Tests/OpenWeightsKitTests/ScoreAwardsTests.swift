@@ -104,6 +104,18 @@ struct ScoreTests {
         #expect(score.lastWorkout?.movers == ["Lat Pulldown"])
     }
 
+    @Test func whatMovedItCreditsEachLiftItsOwnChange() throws {
+        // Bench up 10%, row flat: half the basket moved, so the score is up about 4.9% and all of
+        // it is credited to Push.
+        let sessions = [w("2026-01-05", [("barbell_bench_press", 100, 5), ("barbell_bent_over_row", 100, 5)]),
+                        w("2026-01-12", [("barbell_bench_press", 110, 5), ("barbell_bent_over_row", 100, 5)])]
+        let score = try #require(Score.compute(TrainingLog(sessions: sessions), today: "2026-01-13", calendar: cal))
+        let moved = Dictionary(uniqueKeysWithValues: score.byArea(since: nil).map { ($0.name, $0.points) })
+        #expect(abs(score.current - 1000 * exp(log(1.1) / 2)) < 0.5)
+        #expect(abs((moved["Push"] ?? 0) - (score.current - 1000)) < 0.5)
+        #expect(moved["Pull"] == nil)
+    }
+
     @Test func leftOutWorkoutsDontCount() throws {
         var sessions = weekly(from: "2026-01-05", 2) { _ in [("lat_pulldown", 60, 8)] }
         var odd = w("2026-01-19", [("lat_pulldown", 90, 8)])
@@ -233,5 +245,26 @@ struct AwardTests {
         let awards = try #require(snap.long_term?.awards)
         #expect(awards.recent.contains { $0.award == "First workout" })
         #expect(awards.earned > 0 && awards.total > awards.earned)
+    }
+}
+
+struct ScoreComebackTests {
+    private let cal = LocalCalendar(timeZone: TimeZone(identifier: "UTC")!)
+    private func day(_ d: String, _ sets: [(String, Double, Int)]) -> TrainingLog.Session {
+        .init(id: d, day: d, startedAt: cal.date(d)!, gymId: nil, planId: nil,
+              sets: sets.map { .init(exerciseId: $0.0, loadKg: $0.1, reps: $0.2, timeS: nil, rpe: 9, counts: true) }, cardio: [])
+    }
+
+    @Test func aFlatLiftComingBackAfterABreakEarnsNothing() throws {
+        // Weekly rows and bench for 20 weeks with push-ups once at the start; a 4-month break;
+        // then rows, bench and the same push-ups, all flat. The score can't end up higher.
+        var sessions = (0..<20).map { i in
+            day(cal.adding(days: 7 * i, to: "2025-01-06"), [("one_arm_dumbbell_row", 30, 8), ("dumbbell_bench_press", 25, 8)]
+                + (i == 0 ? [("push_up", 0, 10)] : []))
+        }
+        sessions.append(day("2025-10-20", [("one_arm_dumbbell_row", 30, 8), ("dumbbell_bench_press", 25, 8), ("push_up", 0, 10)]))
+        let score = try #require(Score.compute(TrainingLog(sessions: sessions), today: "2025-10-21", calendar: cal))
+        #expect(score.current <= 1000.5)
+        #expect(score.byArea(since: nil).allSatisfy { $0.points <= 0.5 })
     }
 }

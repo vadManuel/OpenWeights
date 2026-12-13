@@ -110,7 +110,7 @@ public struct Score: Sendable, Equatable {
     static let floor = 0.7
     static let maxStep = log(1.2)
     static let window = 20
-    /// Workouts older than this don't weigh in: something you stopped doing stops moving the score.
+    /// A lift not done for this long is on hold: something you stopped doing stops moving the score.
     static let recentDays = 84
 
     /// The score's history up to `today`. Nil until there's something to measure.
@@ -149,7 +149,7 @@ public struct Score: Sendable, Equatable {
         }
         if let last = ticks.last, last < todayN, todayN - dayNumbers.last! > graceDays { ticks.append(todayN) }
 
-        struct Item { var recent: [(day: Int, v: Double)] = []; var anchor = 0.0; var anchorDay = 0; var level = 0.0 }
+        struct Item { var recent: [(day: Int, v: Double)] = []; var anchor = 0.0; var anchorDay = 0; var level = 0.0; var lastDay = 0 }
         var items: [String: Item] = [:]
         var score = start
         var points: [Point] = []
@@ -162,17 +162,20 @@ public struct Score: Sendable, Equatable {
             let trained = byNumber[tick] ?? [:]
             while sessionCursor < sessionNumbers.count, sessionNumbers[sessionCursor].day <= tick { sessionCursor += 1 }
             var weight: [String: Double] = [:]
-            for s in sessionNumbers[max(0, sessionCursor - window)..<sessionCursor] where tick - s.day < recentDays {
-                for i in s.items { weight[i, default: 0] += 1 }
-            }
+            for s in sessionNumbers[max(0, sessionCursor - window)..<sessionCursor] { for i in s.items { weight[i, default: 0] += 1 } }
 
             // (item, weight, log change) for every item that had a level before today.
             var deltas: [(id: String, w: Double, d: Double)] = []
             for (id, var item) in items {
-                // Not in recent workouts: it's on hold. Its slip clock stops too, so a comeback
-                // doesn't win back points the score never took away.
-                if weight[id] == nil {
+                // Not in the last 20 workouts, or not done for 12 weeks: it's on hold and doesn't
+                // move the score. Its slip clock stops too, so a comeback doesn't win back points
+                // the score never took away. A held lift still counts in the weights, so when it
+                // comes back its recovery is weighed like its slip was (a 12-week break left only
+                // that day's lifts weighed, and a flat bodyweight squat added +45).
+                let stale = trained[id] == nil && tick - item.lastDay >= recentDays
+                if weight[id] == nil || stale {
                     item.anchorDay += tick - previousTick
+                    if let w = weight[id] { deltas.append((id, w, 0)) }
                     items[id] = item
                     continue
                 }
@@ -180,6 +183,7 @@ public struct Score: Sendable, Equatable {
                 let slipped = item.anchor * max(floor, pow(slipPerWeek, slipWeeks))
                 var level = slipped
                 if var v = trained[id] {
+                    item.lastDay = tick
                     // One workout raises the bar at most as far as it can move the score, so a
                     // typo fades instead of setting a lift never done.
                     v = min(v, item.level * exp(maxStep))
@@ -195,7 +199,7 @@ public struct Score: Sendable, Equatable {
                 items[id] = item
             }
             for (id, v) in trained where items[id] == nil {
-                items[id] = Item(recent: [(tick, v)], anchor: v, anchorDay: tick, level: v)
+                items[id] = Item(recent: [(tick, v)], anchor: v, anchorDay: tick, level: v, lastDay: tick)
             }
             let day = CivilDay.string(tick)
             let denom = deltas.reduce(0) { $0 + $1.w }
@@ -203,8 +207,10 @@ public struct Score: Sendable, Equatable {
             if denom > 0, total != 0 {
                 let before = score
                 score *= exp(total / denom)
-                let change = score - before
-                moves[day] = deltas.filter { $0.d != 0 }.map { ($0.id, change * $0.w * $0.d / total) }
+                // Each lift's own share of the move. (Splitting the day's change in proportion to
+                // total blew up when lifts going up and down nearly cancelled out: a lift done
+                // twice, flat, showed +38.)
+                moves[day] = deltas.filter { $0.d != 0 }.map { ($0.id, before * (exp($0.w * $0.d / denom) - 1)) }
             }
             points.append(Point(day: day, value: score, workout: !trained.isEmpty))
         }
