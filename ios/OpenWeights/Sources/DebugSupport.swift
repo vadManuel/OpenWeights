@@ -29,6 +29,27 @@ import GRDB
 ///   -OpenWeightsLeaveOut YES        on a lift's detail, leave its second-latest workout out
 ///   -OpenWeightsCelebrate big       the after-Save celebration (big, light, single, bests)
 extension AppModel {
+    func seedHealthDemo(first: Bool) {
+        var settings = health.settings
+        settings.connected = true
+        setHealthSettings(settings)
+        let now = Date.now
+        let day = { (n: Int) in self.calendar.adding(days: -n, to: self.today) }
+        try? db.writer.write { db in
+            let run = HealthWorkout(id: "demo-run", start: now.addingTimeInterval(-2 * 86_400 - 3600), end: now.addingTimeInterval(-2 * 86_400 - 3600 + 1920),
+                                    modality: "run", name: "Run", sourceName: "Apple Watch", indoor: false, distanceM: 5150, avgHr: 152, maxHr: 171,
+                                    elevationGainM: 38)
+            try HealthSync.apply([run], window: nil, settings: settings, db, timeZone: self.calendar.timeZone)
+            try HealthSync.apply([HealthSample(type: "weight_kg", date: day(3), value: 82.6), HealthSample(type: "body_fat_pct", date: day(10), value: 16),
+                                  HealthSample(type: "resting_hr", date: day(0), value: 54), HealthSample(type: "hrv_ms", date: day(0), value: 61),
+                                  HealthSample(type: "sleep_hours", date: day(0), value: 7.17), HealthSample(type: "vo2max", date: day(7), value: 44.1)], db)
+        }
+        try? db.setSetting(.healthRead, HealthReadState(workoutsReadAt: now.addingTimeInterval(-120), metricsReadAt: now.addingTimeInterval(-120)))
+        loadHealthSettings()
+        reload()
+        if first { health.firstRead = .init(timed: 144, saved: 9, available: ["run": 3, "bike": 1, "walk": 19]) }
+    }
+
     func applyDebugLaunchArguments() {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "OpenWeightsDemo"), !onboarded { seedDemo() }
@@ -53,6 +74,9 @@ extension AppModel {
             }
         }
         if defaults.bool(forKey: "OpenWeightsSwap"), activeWorkout != nil { showingList = true }
+        // -OpenWeightsHealthDemo connected|first: Apple Health connected, with a run and body values
+        // read (the simulator can't tap iOS's permission sheet). "first" also shows the first-read sheet.
+        if let mode = defaults.string(forKey: "OpenWeightsHealthDemo"), onboarded { seedHealthDemo(first: mode == "first") }
         // -OpenWeightsDemoManage YES: something in Recently deleted, and an injury (screenshots).
         if defaults.bool(forKey: "OpenWeightsDemoManage"), trash.isEmpty, let s = history.first {
             try? db.writer.write { db in

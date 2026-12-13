@@ -5,6 +5,10 @@ public enum SettingKey: String, Sendable {
     case account, units, profile, goals, schedule, gymSettings = "gym_settings", sharing, program
     case activeWorkout = "active_workout"
     case awards
+    /// Apple Health: connected, what comes in, whether workouts are saved (HealthSettings).
+    case health
+    /// When Health was last read (HealthReadState). Left out of backups, so a restore reads again.
+    case healthRead = "health_read"
 }
 
 /// Which awards the user has already been shown, so a new one is celebrated once.

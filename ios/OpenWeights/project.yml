@@ -52,6 +52,9 @@ targets:
         # Shared with the widgets: the summary they show (#14). Needs the App Group registered for
         # both App IDs (registered 2026-12-11, Xcode › Signing & Capabilities › App Groups). Links.entitlements has it too.
         com.apple.security.application-groups: [group.app.openweights.ios]
+        # Apple Health (#13): reads workouts, weight, heart rate, sleep; saves workouts.
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
     info:
       path: Sources/Info.plist
       properties:
@@ -64,6 +67,8 @@ targets:
           NSAllowsLocalNetworking: true
         # Guided mode on the lock screen and in the Dynamic Island.
         NSSupportsLiveActivities: true
+        NSHealthShareUsageDescription: "OpenWeights reads your workouts, weight, body fat, resting heart rate, HRV, sleep and VO2 max to plan your training and fill in workout lengths."
+        NSHealthUpdateUsageDescription: "OpenWeights saves the workouts you do in it to Apple Health, with an estimate of the calories."
         # Guided cues keep playing with the phone locked (only while guided mode runs with sound on).
         UIBackgroundModes: [audio]
   OpenWeightsWidgets:

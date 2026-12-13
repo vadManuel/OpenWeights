@@ -22,6 +22,7 @@ extension AppModel {
         case "history": tab = .progress; progressView = .history
         case "gyms": tab = .you; youPath = [.gyms]
         case "body": tab = .you; youPath = [.body]
+        case "health": tab = .you; youPath = [.health]
         case "you", "settings": tab = .you
         case "start":
             // The Next up widget's Start: the running workout if there is one, else the next session.

@@ -106,7 +106,10 @@ struct HistoryView: View {
             }
             .frame(minWidth: 44)
             VStack(alignment: .leading, spacing: 2) {
-                Text(ExerciseName.plain(s.displayName)).font(.body.weight(.bold)).foregroundStyle(Palette.text)
+                HStack(spacing: 8) {
+                    Text(ExerciseName.plain(s.displayName)).font(.body.weight(.bold)).foregroundStyle(Palette.text)
+                    if s.source == "healthkit" { TapeTag("Health", .outline).accessibilityLabel("from Apple Health") }
+                }
                 Text(meta(s)).font(.footnote).foregroundStyle(Palette.secondary).lineLimit(2)
             }
             Spacer(minLength: 4)
@@ -260,6 +263,10 @@ struct SessionDetail: View {
                     Rectangle().fill(Palette.hairline).frame(height: 1)
                 }
                 if let notes = session.notes, !notes.isEmpty { Text(notes).font(.callout).foregroundStyle(Palette.secondary) }
+                if session.source == "healthkit" {
+                    Text("From Apple Health" + (session.healthSource.map { ", recorded by \($0)" } ?? ""))
+                        .font(.subheadline).foregroundStyle(Palette.secondary)
+                }
                 if !preview {
                     Button(role: .destructive) { model.deleteWorkout(session); dismiss() } label: {
                         Label("Delete workout", systemImage: "trash").frame(maxWidth: .infinity)
@@ -267,6 +274,9 @@ struct SessionDetail: View {
                     .buttonStyle(SecondaryButtonStyle(height: 50, fill: true))
                     .foregroundStyle(Palette.danger)
                     .padding(.top, 8)
+                    if session.source == "healthkit" {
+                        Text("Stays in Apple Health.").font(.footnote).foregroundStyle(Palette.secondary).frame(maxWidth: .infinity)
+                    }
                 }
             }
             .padding(.horizontal, 20).padding(.bottom, 24)
@@ -831,6 +841,7 @@ struct YouView: View {
                     row(.body, "Body", "figure", model.caloriesMissing.isEmpty ? "Calories on" : "Add for calories")
                     row(.gyms, "Gyms", "house", model.gyms.count == 1 ? model.gyms[0].name : "\(model.gyms.count)")
                     row(.limits, "Injuries and limits", "shield", model.constraints.isEmpty ? "None" : "\(model.constraints.count)")
+                    if model.healthAvailable { row(.health, "Apple Health", "heart", healthLine) }
                 }
                 Section("Workout") {
                     row(.guided, "Guided mode", "speaker.wave.2", cueLine)
@@ -884,6 +895,12 @@ struct YouView: View {
     var cueLine: String {
         let on = [sounds ? "Sound" : nil, voice ? "voice" : nil, haptics ? "haptics" : nil].compactMap { $0 }
         return on.isEmpty ? "Silent" : on.joined(separator: ", ").capitalizedFirst
+    }
+
+    var healthLine: String {
+        let h = model.health
+        guard h.settings.connected else { return "Off" }
+        return h.failed || h.nothingCameIn || (h.saveDenied && h.settings.saveWorkouts) ? "Check" : "On"
     }
 
     var sharingLine: String {
@@ -1019,7 +1036,7 @@ struct RestAlertsRow: View {
 }
 
 enum YouRoute: Hashable {
-    case profile, body, gyms, limits, guided, assistant, deleted, backup, export, sharing
+    case profile, body, gyms, limits, guided, assistant, deleted, backup, export, sharing, health
 }
 
 struct YouScreen: View {
@@ -1032,6 +1049,7 @@ struct YouScreen: View {
         case .gyms: GymsView()
         case .deleted: RecentlyDeletedView()
         case .body: BodyView()
+        case .health: HealthView()
         default:
             Form { content }
                 .tint(Palette.text)
@@ -1054,6 +1072,7 @@ struct YouScreen: View {
         case .sharing: "Shared with your assistant"
         case .gyms: "Gyms"
         case .deleted: "Recently deleted"
+        case .health: "Apple Health"
         }
     }
 
@@ -1099,7 +1118,7 @@ struct YouScreen: View {
             } footer: {
                 Text("Paste the connector link into Claude: Settings → Connectors → Add custom connector. It's private to you. The server holds an encrypted summary for your assistant and deletes it after 90 days without a sync.")
             }
-        case .gyms, .deleted: EmptyView()
+        case .gyms, .deleted, .health: EmptyView()
         }
     }
 

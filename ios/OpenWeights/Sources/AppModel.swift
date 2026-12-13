@@ -42,6 +42,8 @@ final class AppModel {
     var today: String { calendar.day(.now) }
     var activeWorkout: WorkoutDraft? { didSet { persistWorkout() } }
     var syncing = false
+    /// Apple Health: settings and what its screens show (HealthSupport.swift).
+    var health = HealthUI()
     var message: String? { didSet { if message != oldValue { undo = nil } } }
     /// Shown as "Undo" on the toast with the current message.
     var undo: (() -> Void)?
@@ -121,6 +123,7 @@ final class AppModel {
         // Plans received before the app kept their custom exercises: name them now.
         try? InboxApplier.backfillCustomExercises(db.writer)
         reload()
+        loadHealthSettings()
         activeWorkout = try? db.setting(.activeWorkout, as: WorkoutDraft.self)
         workoutOpen = activeWorkout != nil
         // Lock-screen buttons run here, in the app's process.
@@ -220,7 +223,11 @@ final class AppModel {
         do {
             let report = try await sync.sync()
             message = report.applied > 0 ? "Received \(report.applied) update\(report.applied == 1 ? "" : "s") from your assistant" : nil
-            if report.applied > 0 { reload(); Task { await backup.backUp(db) } }
+            if report.applied > 0 {
+                reload()
+                Task { await backup.backUp(db) }
+                Task { await saveWorkoutsToHealth() } // the assistant's edits and deletes reach Health
+            }
             // A gym change says what changed, with Undo: it changes what the next workout suggests.
             if let change = (try? db.gymChanges(since: started))?.last { announce(change) }
         } catch is CancellationError {
@@ -402,6 +409,7 @@ final class AppModel {
             reload()
             if w.doneCount > 0 { celebrate(workout: w) }
             Task { await syncNow() }
+            Task { await saveWorkoutsToHealth() }
             Task { await backup.backUp(db) }
         } catch {
             message = "Couldn't save the workout: \(error.localizedDescription)"
@@ -441,6 +449,7 @@ final class AppModel {
             message = "Deleted \u{201C}\(session.displayName)\u{201D} · in Recently deleted"
             undo = { [weak self] in self?.restoreWorkout(session.id) }
             Task { await syncNow() } // the assistant's copy of the history follows
+            Task { await saveWorkoutsToHealth() } // its copy in Apple Health goes too
         } catch {
             message = "Couldn't delete: \(error.localizedDescription)"
         }
@@ -452,6 +461,7 @@ final class AppModel {
             reload()
             message = "Restored"
             Task { await syncNow() }
+            Task { await saveWorkoutsToHealth() }
         } catch {
             message = "Couldn't restore: \(error.localizedDescription)"
         }

@@ -39,10 +39,10 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                ForEach(1...5, id: \.self) { n in Capsule().fill(n <= step ? Palette.accent : Palette.stroke).frame(height: 5) }
+                ForEach(1...lastStep, id: \.self) { n in Capsule().fill(n <= step ? Palette.accent : Palette.stroke).frame(height: 5) }
             }
             .padding(.horizontal, 20).padding(.top, 12)
-            .accessibilityElement().accessibilityLabel("Step \(step) of 5")
+            .accessibilityElement().accessibilityLabel("Step \(step) of \(lastStep)")
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
@@ -51,6 +51,7 @@ struct OnboardingView: View {
                     case 2: yourBody
                     case 3: yourWeek
                     case 4: alerts
+                    case 5 where model.healthAvailable: healthStep
                     default: connect
                     }
                 }
@@ -66,7 +67,17 @@ struct OnboardingView: View {
                 if step == 2 {
                     Button("Leave blank") { clearBody(); withAnimation { step += 1 } }.buttonStyle(SecondaryButtonStyle(height: 56)).frame(width: 110)
                 }
-                if step == 4 {
+                if step == 5 && model.healthAvailable {
+                    Button("Not now") { withAnimation { step += 1 } }
+                        .buttonStyle(SecondaryButtonStyle(height: 56)).frame(width: 110)
+                    Button("Connect") {
+                        Task {
+                            await model.connectHealth(read: false)
+                            withAnimation { step += 1 }
+                        }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                } else if step == 4 {
                     Button("Not now") {
                         UserDefaults.standard.set(true, forKey: AppModel.alertsNotNowKey)
                         withAnimation { step += 1 }
@@ -81,11 +92,11 @@ struct OnboardingView: View {
                     }
                     .buttonStyle(PrimaryButtonStyle())
                 } else {
-                    Button(step == 5 ? "Get started" : "Continue") {
-                        if step < 5 { withAnimation { step += 1 } } else { finish() }
+                    Button(step == lastStep ? "Get started" : "Continue") {
+                        if step < lastStep { withAnimation { step += 1 } } else { finish() }
                     }
                     .buttonStyle(PrimaryButtonStyle())
-                    .disabled(step == 5 && serverURL == nil)
+                    .disabled(step == lastStep && serverURL == nil)
                 }
             }
             .padding(.horizontal, 20).padding(.bottom, 12)
@@ -224,6 +235,23 @@ struct OnboardingView: View {
     }
 
     /// The one notification the app sends, shown before asking for it.
+    /// Apple Health is a step of its own where the device has it (not on iPad).
+    var lastStep: Int { model.healthAvailable ? 6 : 5 }
+
+    @ViewBuilder var healthStep: some View {
+        Text("Apple Health").font(.stamped(titleSize)).foregroundStyle(Palette.text)
+        VStack(alignment: .leading, spacing: 0) {
+            Text("FROM HEALTH").font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary).padding(.bottom, 8)
+            ForEach(HealthItemsList.reads, id: \.1) { item in
+                Label(item.1, systemImage: item.0).font(.body.weight(.semibold)).foregroundStyle(Palette.text).frame(minHeight: 44)
+            }
+            Text("TO HEALTH").font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary).padding(.top, 18).padding(.bottom, 8)
+            Label("Workouts you do here", systemImage: "dumbbell").font(.body.weight(.semibold)).foregroundStyle(Palette.text).frame(minHeight: 44)
+            Text(HealthView.privacy).font(.footnote).foregroundStyle(Palette.secondary).padding(.top, 12)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     @ViewBuilder var alerts: some View {
         Text("Know when rest is done").font(.stamped(titleSize)).foregroundStyle(Palette.text)
         Text("With the phone locked or in your pocket, OpenWeights tells you when it\u{2019}s time for the next set. Nothing else.")
@@ -305,6 +333,7 @@ struct OnboardingView: View {
         if let weight { model.logWeight(weight) }
         if neck != nil || waist != nil || hips != nil { model.saveMeasurements(neck: neck, waist: waist, hips: hips) }
         if !skinfolds.isEmpty { model.saveSkinfolds(skinfolds) }
+        Task { await model.readHealth(force: true, full: true) } // connected a step earlier
         model.message = nil
     }
 }

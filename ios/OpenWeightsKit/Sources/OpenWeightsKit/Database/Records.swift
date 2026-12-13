@@ -80,15 +80,23 @@ public struct WorkoutSession: AppRecord, Equatable {
     public var notes: String?
     /// Seconds the workout was paused (guided mode); not part of its duration.
     public var pausedS: Int?
-    public var source: String // app | healthkit
-    public var externalId: String? // HealthKit workout UUID, for de-duplication
+    public var source: String // app | import | healthkit
+    /// import: the other app's id (import_history); healthkit: "healthkit:<UUID>".
+    public var externalId: String?
+    /// The Apple Health workout paired with this one: read from Health (healthkit), matched to
+    /// an import to give it its times, or the copy OpenWeights saved to Health (app).
+    public var healthId: String?
+    /// The app or device that recorded the Health workout ("Apple Watch", "Fitbod").
+    public var healthSource: String?
 
     public init(id: String = ULID.make(), startedAt: Date, endedAt: Date? = nil, localDate: String,
                 name: String? = nil, gymId: String? = nil, planId: String? = nil, sessionRpe: Double? = nil,
-                notes: String? = nil, pausedS: Int? = nil, source: String = "app", externalId: String? = nil) {
+                notes: String? = nil, pausedS: Int? = nil, source: String = "app", externalId: String? = nil,
+                healthId: String? = nil, healthSource: String? = nil) {
         self.id = id; self.startedAt = startedAt; self.endedAt = endedAt; self.localDate = localDate
         self.name = name; self.gymId = gymId; self.planId = planId; self.sessionRpe = sessionRpe
         self.notes = notes; self.pausedS = pausedS; self.source = source; self.externalId = externalId
+        self.healthId = healthId; self.healthSource = healthSource
     }
 
     /// How long it took, without paused time.

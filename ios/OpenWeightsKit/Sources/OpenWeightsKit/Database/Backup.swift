@@ -49,10 +49,23 @@ public enum DatabaseBackup {
         let copy = try DatabaseQueue(path: url.path)
         try app.writer.backup(to: copy)
         // The workout in progress belongs to this phone, not to the backup.
-        try copy.write { db in try db.execute(sql: "DELETE FROM setting WHERE key = ?", arguments: [SettingKey.activeWorkout.rawValue]) }
+        try copy.write { db in
+            try db.execute(sql: "DELETE FROM setting WHERE key = ?", arguments: [SettingKey.activeWorkout.rawValue])
+            try Self.dropHealthData(db)
+        }
         let s = try copy.read { try summary($0) }
         try copy.close()
         return s
+    }
+
+    /// Values read from Apple Health may not be stored in iCloud (App Store Review 5.1.3).
+    /// They're read again after a restore. An import's times from Health are kept.
+    static func dropHealthData(_ db: Database) throws {
+        guard try db.tableExists("health_hidden") else { return }
+        try db.execute(sql: "DELETE FROM session WHERE source = 'healthkit'")
+        try db.execute(sql: "DELETE FROM body_metric WHERE source = 'healthkit'")
+        try db.execute(sql: "DELETE FROM session_trash WHERE payload LIKE '%\"source\":\"healthkit\"%'")
+        try db.execute(sql: "DELETE FROM setting WHERE key = ?", arguments: [SettingKey.healthRead.rawValue])
     }
 
     /// What a backup file holds, without changing anything.

@@ -29,11 +29,12 @@ struct OpenWeightsApp: App {
                     .task { // a cold launch may not report a phase change
                         await model.syncNow()
                         model.backupIfDue()
+                        await model.readHealth()
                     }
                     #endif
                     .onChange(of: phase) { _, p in
                         model.sceneChanged(p)
-                        if p == .active { Task { await model.syncNow() } }
+                        if p == .active { Task { await model.syncNow(); await model.readHealth() } }
                         if p == .background { model.backupIfDue() }
                     }
             } else {
@@ -81,6 +82,7 @@ struct RootView: View {
                     WorkoutView()
                 }
                 .fullScreenCover(item: $model.celebration) { CelebrationView(c: $0) }
+                .sheet(item: $model.health.firstRead, onDismiss: { model.closeFirstRead() }) { HealthFirstReadSheet(first: $0) }
             }
         }
         .toast()

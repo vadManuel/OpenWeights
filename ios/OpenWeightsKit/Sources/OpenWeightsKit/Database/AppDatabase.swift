@@ -205,6 +205,20 @@ public final class AppDatabase: Sendable {
                 t.column("undone_at", .datetime)
             }
         }
+        m.registerMigration("v8: apple health") { db in
+            try db.alter(table: "session") { t in
+                t.add(column: "health_id", .text)
+                t.add(column: "health_source", .text)
+            }
+            try db.create(index: "session_on_health_id", on: "session", columns: ["health_id"])
+            // Health workouts not to read again: deleted here (read from Health), or the copy
+            // OpenWeights saved, removed from Health after its workout was deleted or changed.
+            try db.create(table: "health_hidden") { t in
+                t.primaryKey("id", .text)
+                t.column("reason", .text).notNull()   // deleted | removed
+                t.column("at", .datetime).notNull()
+            }
+        }
         return m
     }
 }

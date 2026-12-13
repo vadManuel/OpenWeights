@@ -110,8 +110,6 @@ Where things stand and what's next. Update this as items land.
 
 ## Later
 
-- Apple Health: body weight, sleep, HRV, resting HR, VO₂max, Apple Watch workouts
-  (snapshot fields already exist)
 - Layered app icon in Icon Composer (layers in docs/brand) so the home screen icon gets glass
 - Guided intervals for distance-only segments (needs live distance, e.g. from a watch)
 - Measurement reminders: once tape measurements and the body details are in, a reminder
