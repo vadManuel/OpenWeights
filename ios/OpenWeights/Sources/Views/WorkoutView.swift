@@ -783,7 +783,7 @@ struct FinishSheet: View {
                         .font(.body.weight(.semibold)).foregroundStyle(Palette.danger)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .padding(.horizontal, 20).padding(.bottom, 4).background(Palette.ground)
+                .padding(.horizontal, 20).padding(.bottom, 4).background { RubberFloor().ignoresSafeArea(edges: .bottom) }
             }
             .navigationTitle("Finish workout")
             .navigationBarTitleDisplayMode(.inline)

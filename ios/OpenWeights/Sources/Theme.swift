@@ -7,8 +7,8 @@ import UIKit
 /// yellow = a personal best, red = errors and deleting, and real competition colours only on
 /// drawn plates. Every colour adapts to light and dark mode.
 enum Palette {
-    /// Screen background: whiteboard / rubber.
-    static let ground = dynamic(light: 0xF3F4F1, dark: 0x1A1B1D)
+    /// Screen background: light and dark rubber floor (the flecks are drawn by `RubberFloor`).
+    static let ground = dynamic(light: 0xE9EAE7, dark: 0x1A1B1D)
     /// Cards and panels: white / cast iron.
     static let surface = dynamic(light: 0xFFFFFF, dark: 0x2A2D31)
     /// Rows and tiles inside a card; the current set.
@@ -83,9 +83,9 @@ extension View {
             .background(Palette.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 
-    /// Screen background for scrolling screens.
+    /// Screen background for scrolling screens: the rubber floor.
     func screenBackground() -> some View {
-        self.background(Palette.ground.ignoresSafeArea())
+        self.background { RubberFloor().ignoresSafeArea() }
     }
 }
 
@@ -280,4 +280,86 @@ struct TapeTag: View {
     }
     var fg: Color { switch kind { case .accent: Palette.onAccent; case .ink: Palette.ground; case .best: Palette.onBest; case .done: Palette.onDone; case .outline: Palette.text } }
     var bg: Color { switch kind { case .accent: Palette.accent; case .ink: Palette.text; case .best: Palette.best; case .done: Palette.done; case .outline: .clear } }
+}
+
+
+// MARK: Rubber floor
+
+/// The gym's rubber floor behind every screen (owner, Dec 12): flecked rubber with a seam
+/// between tiles, dark or light with the system. It's drawn pinned to the screen, so a band
+/// behind bottom buttons lines up with the floor around it. Increase Contrast shows it plain.
+struct RubberFloor: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        if contrast == .increased {
+            Palette.ground
+        } else {
+            GeometryReader { geo in
+                let tile = RubberFloorTile.size
+                let origin = geo.frame(in: .global).origin
+                let dx = origin.x.truncatingRemainder(dividingBy: tile.width)
+                let dy = origin.y.truncatingRemainder(dividingBy: tile.height)
+                Image(uiImage: RubberFloorTile.image(dark: scheme == .dark))
+                    .resizable(resizingMode: .tile)
+                    .frame(width: geo.size.width + tile.width, height: geo.size.height + tile.height)
+                    .offset(x: -dx, y: -dy)
+            }
+            .background(Palette.ground)
+            .clipped()
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// One tile of floor, drawn once per appearance and kept.
+@MainActor
+enum RubberFloorTile {
+    static let size = CGSize(width: 390, height: 460)
+    private static var cache: [Bool: UIImage] = [:]
+
+    static func image(dark: Bool) -> UIImage {
+        if let hit = cache[dark] { return hit }
+        let base = UIColor(hex: dark ? 0x1A1B1D : 0xE9EAE7)
+        // Flecks: colour, opacity. A few blue ones, like real gym rubber.
+        let flecks: [(UInt32, CGFloat)] = dark
+            ? [(0x34383D, 0.9), (0x42464C, 0.6), (0x0F1011, 0.9), (0x50555B, 0.35), (0x2B4FB0, 0.3)]
+            : [(0xBFC3C6, 0.9), (0xA9AEB2, 0.7), (0xFFFFFF, 0.9), (0x8E949A, 0.45), (0x7D93C9, 0.35)]
+        let radii: [CGFloat] = [0.7, 0.9, 1.1, 1.4, 1.8]
+        var rng = SeededRandom(seed: 7)
+        let image = UIGraphicsImageRenderer(size: size).image { ctx in
+            base.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            let count = Int(size.width * size.height * 0.0046)
+            for _ in 0..<count {
+                let x = rng.next() * size.width, y = rng.next() * size.height
+                let (hex, alpha) = flecks[Int(rng.next() * CGFloat(flecks.count)) % flecks.count]
+                let r = radii[Int(rng.next() * CGFloat(radii.count)) % radii.count]
+                UIColor(hex: hex).withAlphaComponent(alpha).setFill()
+                ctx.cgContext.fillEllipse(in: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r))
+            }
+            // The seam between two rubber tiles.
+            UIColor(hex: dark ? 0x0F1011 : 0xC9CDD0).withAlphaComponent(dark ? 0.8 : 1).setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: size.width, height: 2))
+            UIColor(hex: dark ? 0x3A3E44 : 0xFFFFFF).withAlphaComponent(dark ? 0.5 : 0.8).setFill()
+            ctx.fill(CGRect(x: 0, y: 2, width: size.width, height: 1))
+        }
+        cache[dark] = image
+        return image
+    }
+}
+
+/// Small seeded random numbers, so the floor is the same on every launch.
+struct SeededRandom {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> CGFloat {
+        state &+= 0x9E3779B97F4A7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+        z ^= z >> 31
+        return CGFloat(z >> 11) / CGFloat(1 << 53)
+    }
 }

@@ -33,7 +33,7 @@ struct GuidedView: View {
                     .task(id: model.intro == nil) { if model.intro == nil { model.enterGuide() } }
             }
         }
-        .background(Palette.ground.ignoresSafeArea())
+        .background { RubberFloor().ignoresSafeArea() }
         .overlay {
             if let c = model.flash { c.opacity(0.25).ignoresSafeArea().allowsHitTesting(false).transition(.opacity) }
         }
@@ -269,7 +269,7 @@ struct StepLayout<Content: View, Bottom: View>: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 10) { bottom }
                     .padding(.top, 10)
-                    .background(Palette.ground)
+                    .background { RubberFloor() }
             }
         } else {
             VStack(alignment: .leading, spacing: spacing) {

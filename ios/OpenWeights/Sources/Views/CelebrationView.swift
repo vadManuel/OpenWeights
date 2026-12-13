@@ -310,7 +310,7 @@ struct CelebrationView: View {
                 .font(.body.weight(.semibold)).foregroundStyle(Palette.text).frame(maxWidth: .infinity, minHeight: 44)
             }
         }
-        .padding(.horizontal, 20).padding(.bottom, 4).background(Palette.ground)
+        .padding(.horizontal, 20).padding(.bottom, 4).background { RubberFloor().ignoresSafeArea(edges: .bottom) }
     }
 
     // MARK: Chalk
@@ -325,7 +325,7 @@ struct CelebrationView: View {
                 for b in bursts {
                     let t = now.timeIntervalSince(b.start)
                     guard t >= 0, t < b.life else { continue }
-                    var rng = SplitMix(seed: UInt64(bitPattern: Int64(b.id.hashValue)))
+                    var rng = SeededRandom(seed: UInt64(bitPattern: Int64(b.id.hashValue)))
                     for _ in 0..<b.count {
                         let ang = rng.next() * 2 * .pi
                         let sp = b.speed * (0.35 + 0.65 * rng.next())
@@ -484,18 +484,4 @@ private enum Haptics {
     }
 
     static func stop() { rumble?.cancel() }
-}
-
-/// Small seeded random numbers, so each puff draws the same particles every frame.
-private struct SplitMix {
-    var state: UInt64
-    init(seed: UInt64) { state = seed }
-    mutating func next() -> CGFloat {
-        state &+= 0x9E3779B97F4A7C15
-        var z = state
-        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
-        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
-        z ^= z >> 31
-        return CGFloat(z >> 11) / CGFloat(1 << 53)
-    }
 }

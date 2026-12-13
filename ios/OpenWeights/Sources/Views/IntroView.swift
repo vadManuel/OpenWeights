@@ -55,7 +55,7 @@ struct IntroView: View {
         }
         .padding(.horizontal, 28)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(Palette.ground)
+        .background { RubberFloor().ignoresSafeArea() }
         .contentShape(Rectangle())
         .onTapGesture(perform: begin)
         .opacity(leaving ? 0 : 1)
