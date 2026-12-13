@@ -89,7 +89,7 @@ struct GuidedView: View {
                 Button { model.showingList = true } label: {
                     HStack(spacing: 10) {
                         HStack(spacing: 3) {
-                            Text(finished ? "All done" : "Lift \(n) of \(total)").font(.footnote.weight(.semibold))
+                            Text(finished ? "All done" : "\(n) of \(total)").font(.footnote.weight(.semibold))
                             Image(systemName: "chevron.down").font(.caption2.weight(.bold))
                         }
                         .foregroundStyle(Palette.text).fixedSize()
@@ -106,8 +106,8 @@ struct GuidedView: View {
                 }
                 .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(), in: .capsule)
-                .accessibilityLabel(finished ? "All done" : "Lift \(n) of \(total)")
-                .accessibilityHint("Shows all lifts")
+                .accessibilityLabel(finished ? "All done" : "Exercise \(n) of \(total)")
+                .accessibilityHint("Shows all exercises")
                 HStack(spacing: 0) {
                     Menu {
                         Toggle(isOn: $sounds) { Label("Sounds", systemImage: "speaker.wave.2") }
