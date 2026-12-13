@@ -314,11 +314,9 @@ struct ScoreView: View {
 
             CardGroup(heading: "How it works") {
                 VStack(alignment: .leading, spacing: 10) {
-                    bullet("Strength follows your estimated 1-rep max on every lift, weighted by what you train most. Everyone starts at 1,000; 1,100 means 10% stronger.")
-                    bullet("A lift you haven’t done in 12 weeks stops counting. Time off holds for 3 weeks, then slips at most 1% a week.")
-                    bullet("A plate goes on the tree when you reach its number, and comes off after 12 weeks in a row under it. Earn it back and it’s stamped again.")
-                    bullet("Cardio is your minutes a week over the last 4 weeks: runs, rides, rows, elliptical, and walks if you bring them in.")
-                    bullet("Runs and rides never change your strength score. Workouts you leave out of a trend don’t count.")
+                    bullet("Strength follows your best lifts. Everyone starts at 1,000.")
+                    bullet("A plate comes off after 12 weeks under its number.")
+                    bullet("Cardio is your minutes a week, over the last 4 weeks.")
                 }
                 .padding(Metrics.rowInset)
             }
