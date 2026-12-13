@@ -522,6 +522,7 @@ struct RecentlyDeletedView: View {
 
     var body: some View {
         List {
+            Group {
             let deleted = model.trash.filter { $0.reason != "edited" }
             let versions = model.trash.filter { $0.reason == "edited" }
             if !deleted.isEmpty {
@@ -535,6 +536,8 @@ struct RecentlyDeletedView: View {
                 }
             }
             Section {} footer: { Text("Kept for 30 days, then gone for good.") }
+            }
+            .solidRows()
         }
         .scrollContentBackground(.hidden)
         .screenBackground()
@@ -582,63 +585,139 @@ struct RecentlyDeletedView: View {
     }
 }
 
-/// Injuries and things to avoid (the assistant plans around them), and the profile it uses.
+/// Injuries and things to avoid (the assistant plans around them), grouped by kind: a short
+/// title, the detail under it, and Remove in each row's menu (or a swipe).
 struct LimitsSection: View {
     @Environment(AppModel.self) private var model
+    @State private var removing: ConstraintRecord?
 
     var body: some View {
-        Section {
-            if model.constraints.isEmpty {
+        if model.constraints.isEmpty {
+            Section {
                 Text("None. Tell your assistant about an injury or anything to avoid.").foregroundStyle(Palette.secondary)
             }
-            ForEach(model.constraints) { c in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Circle().fill(severityColor(c.severity)).frame(width: 10, height: 10)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(c.description).foregroundStyle(Palette.text)
-                        Text(detail(c)).font(.footnote).foregroundStyle(Palette.secondary)
-                    }
-                }
-                .frame(minHeight: 44)
-                .swipeActions { Button("Remove", role: .destructive) { model.removeConstraint(c) } }
-                .accessibilityAction(named: "Remove") { model.removeConstraint(c) }
-            }
-        } header: { Text("Injuries and limits") } footer: {
-            Text("Your assistant adds these when you tell it about an injury or something to avoid, and plans around them. Swipe to remove one, or ask your assistant.")
+            .solidRows()
         }
+        ForEach(Self.groups, id: \.title) { g in
+            let items = model.constraints.filter { g.kinds.contains($0.kind) }
+            if !items.isEmpty {
+                Section(g.title) {
+                    ForEach(items) { c in row(c) }
+                }
+                .solidRows()
+            }
+        }
+        Section {} footer: { Text("Tell your assistant about anything new.") }
+            .confirmationDialog("Remove this limit?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                                titleVisibility: .visible, presenting: removing) { c in
+                Button("Remove", role: .destructive) { model.removeConstraint(c) }
+            } message: { c in Text("Your assistant stops planning around \u{201C}\(LimitsRow.title(c.description))\u{201D}.") }
     }
 
-    func severityColor(_ s: String?) -> Color {
-        switch s { case "severe": Palette.warning; case "moderate": Palette.secondary; default: Palette.accentText }
-    }
+    static let groups: [(title: String, kinds: Set<String>)] = [
+        ("Injuries", ["injury"]), ("Exercises to avoid", ["avoid_exercise"]), ("Movements to avoid", ["avoid_movement"]),
+        ("Preferences", ["preference"]),
+    ]
 
-    func detail(_ c: ConstraintRecord) -> String {
-        var parts = [["injury": "Injury", "avoid_exercise": "Avoid exercise", "avoid_movement": "Avoid movement", "preference": "Preference"][c.kind] ?? c.kind]
-        if let s = c.severity { parts.append(s) }
-        let day = { (d: String) in model.calendar.date(d)?.formatted(.dateTime.month(.abbreviated).day()) ?? d }
-        if let since = c.since { parts.append("since \(day(since))") }
-        if let until = c.until { parts.append("until \(day(until))") }
-        if !c.muscles.isEmpty { parts.append(c.muscles.map { $0.replacingOccurrences(of: "_", with: " ") }.joined(separator: ", ")) }
-        return parts.joined(separator: ", ")
+    func row(_ c: ConstraintRecord) -> some View {
+        let title = LimitsRow.title(c.description)
+        let rest = String(c.description.dropFirst(title.count)).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        return HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.body.weight(.semibold)).foregroundStyle(Palette.text)
+                let detail = [rest.isEmpty ? nil : rest + ".", c.exerciseIds.isEmpty ? nil : "\(c.exerciseIds.count) \(c.exerciseIds.count == 1 ? "exercise" : "exercises")."]
+                    .compactMap { $0 }.joined(separator: " ")
+                if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(Palette.secondary) }
+                if let until = c.until { Text("Until \(model.calendar.date(until)?.formatted(.dateTime.month(.abbreviated).day()) ?? until)").font(.subheadline).foregroundStyle(Palette.secondary) }
+            }
+            Spacer(minLength: 4)
+            Menu {
+                Button("Remove", systemImage: "trash", role: .destructive) { removing = c }
+            } label: {
+                Image(systemName: "ellipsis").font(.body.weight(.bold)).foregroundStyle(Palette.secondary)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Options for \(title)")
+        }
+        .padding(.vertical, 4)
+        .swipeActions { Button("Remove", role: .destructive) { removing = c } }
+        .accessibilityAction(named: "Remove") { removing = c }
     }
 }
 
+/// Profile and goals: what the assistant plans from, set here or by asking it.
 struct ProfileSection: View {
     @Environment(AppModel.self) private var model
+    static let goals = [("strength", "Get stronger"), ("hypertrophy", "Build muscle"), ("general_fitness", "General fitness"),
+                        ("endurance", "Endurance"), ("fat_loss", "Lose fat")]
 
     var body: some View {
         Section {
-            LabeledContent("Experience", value: model.profile.experience.capitalized)
-            LabeledContent("Goal", value: goalText)
-            LabeledContent("Schedule", value: "\(model.schedulePrefs.target_sessions_per_week) a week, \(model.schedulePrefs.session_minutes) min")
-        } header: { Text("Profile and goals") } footer: { Text("Ask your assistant to change any of these.") }
+            Picker("Goal", selection: Binding(get: { model.goals.primary }, set: { v in model.setGoals { $0.primary = v } })) {
+                ForEach(Self.goals, id: \.0) { Text($0.1).tag($0.0) }
+                if !Self.goals.contains(where: { $0.0 == model.goals.primary }) {
+                    Text(model.goals.primary.replacingOccurrences(of: "_", with: " ").capitalizedFirst).tag(model.goals.primary)
+                }
+            }
+            Picker("Experience", selection: Binding(get: { model.profile.experience }, set: { v in model.setProfile { $0.experience = v } })) {
+                Text("Beginner").tag("beginner")
+                Text("Intermediate").tag("intermediate")
+                Text("Advanced").tag("advanced")
+            }
+            Stepper(value: Binding(get: { model.schedulePrefs.target_sessions_per_week }, set: { v in model.setSchedule { $0.target_sessions_per_week = v } }), in: 1...7) {
+                LabeledContent("Days a week") { Text("\(model.schedulePrefs.target_sessions_per_week)").monospacedDigit().foregroundStyle(Palette.text) }
+            }
+            Stepper(value: Binding(get: { model.schedulePrefs.session_minutes }, set: { v in model.setSchedule { $0.session_minutes = v } }), in: 15...150, step: 15) {
+                LabeledContent("Minutes a workout") { Text("\(model.schedulePrefs.session_minutes)").monospacedDigit().foregroundStyle(Palette.text) }
+            }
+        }
+        .pickerStyle(.menu)
+        .solidRows()
+    }
+}
+
+extension AppModel {
+    func setGoals(_ change: (inout Goals) -> Void) {
+        var g = goals
+        change(&g)
+        try? db.setSetting(.goals, g)
+        reload()
+        Task { await syncNow() }
     }
 
-    var goalText: String {
-        let g = model.goals.primary.replacingOccurrences(of: "_", with: " ").capitalized
-        let focus = model.goals.focus_muscles.map { $0.replacingOccurrences(of: "_", with: " ") }
-        return focus.isEmpty ? g : "\(g), focus \(focus.joined(separator: ", "))"
+    func setSchedule(_ change: (inout SchedulePrefs) -> Void) {
+        var s = schedulePrefs
+        change(&s)
+        try? db.setSetting(.schedule, s)
+        reload()
+        Task { await syncNow() }
+    }
+}
+
+extension View {
+    /// Rows on solid cards: content is solid, glass is only for controls.
+    func solidRows() -> some View { listRowBackground(Palette.surface) }
+}
+
+/// The on/off switch in chalk and ink: iOS's white knob vanishes on a chalk track.
+struct ChalkToggleStyle: ToggleStyle {
+    func makeBody(configuration: ToggleStyleConfiguration) -> some View {
+        Button { withAnimation(.snappy(duration: 0.2)) { configuration.isOn.toggle() } } label: {
+            HStack(spacing: 12) {
+                configuration.label.frame(maxWidth: .infinity, alignment: .leading)
+                ZStack(alignment: configuration.isOn ? .trailing : .leading) {
+                    Capsule().fill(configuration.isOn ? Palette.accent : Palette.well)
+                    Circle().fill(configuration.isOn ? Palette.onAccent : Palette.steel).padding(2.5)
+                }
+                .frame(width: 51, height: 31)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(configuration.isOn ? "On" : "Off")
     }
 }
 
@@ -651,11 +730,6 @@ struct GymsView: View {
     /// Pushed from You (and from "Manage gyms…" on Today's gym menu).
     var body: some View {
             List {
-                Section {
-                    Text("Each workout only uses what that gym has. Your assistant can add gyms for trips.")
-                        .font(.subheadline).foregroundStyle(Palette.secondary)
-                        .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 4, trailing: 20))
-                }
                 ForEach(model.gyms) { g in
                     Section {
                         NavigationLink { GymEditor(gym: g) } label: { GymCard(gym: g) }
@@ -699,24 +773,36 @@ struct GymsView: View {
 struct GymCard: View {
     @Environment(AppModel.self) private var model
     let gym: Gym
+    @ScaledMetric(relativeTo: .title) private var nameSize: CGFloat = 26
 
     var body: some View {
+        let areas = GymArea.allCases.filter { !GymSummary(gym: gym, unit: model.units.load.rawValue).ticked($0).isEmpty }
         VStack(alignment: .leading, spacing: 10) {
+            Text(gym.name).font(.stamped(nameSize)).foregroundStyle(Palette.text).lineLimit(2).minimumScaleFactor(0.7)
             HStack(spacing: 8) {
-                Text(gym.name).font(.title3.bold()).foregroundStyle(Palette.text)
-                if gym.id == model.gymSettings?.default_gym_id { Badge(text: "Default", prominent: true) }
+                if gym.id == model.gymSettings?.default_gym_id { TapeTag("Default") }
+                if gym.temporaryFrom != nil { TapeTag("Trip", .outline) }
                 if gym.updatedBy == "assistant" { Badge(text: "From assistant") }
+                Text(model.gymMeta(gym)).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
             }
-            Text(model.gymMeta(gym)).font(.subheadline).foregroundStyle(Palette.secondary)
-            if !gym.items.isEmpty {
-                let labels = gym.items.compactMap { id in Catalog.shared.vocab.equipment.first { $0.id == id }.map { chip(id, $0.shortLabel) } }
-                FlowLayout(spacing: 6) {
-                    ForEach(labels.prefix(4), id: \.self) { Text($0).chipText() }
-                    if labels.count > 4 { Text("+\(labels.count - 4)").chipText() }
+            if !areas.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(areas.prefix(4)) { a in
+                        GymAreaDrawing(area: a, gym: gym, size: .tile)
+                            .frame(width: 112, height: 78).scaleEffect(0.5)
+                            .frame(width: 60, height: 52)
+                            .background(Palette.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    if areas.count > 4 {
+                        Text("+\(areas.count - 4)").font(.headline).foregroundStyle(Palette.secondary)
+                            .frame(width: 60, height: 52)
+                            .background(Palette.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
                 }
+                .accessibilityHidden(true)
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 8)
     }
 
     /// "Dumbbells to 50 lb", "Kettlebells to 20 kg": the heaviest one, where it matters.
@@ -747,7 +833,7 @@ extension AppModel {
     func gymMeta(_ g: Gym) -> String {
         var parts = [g.items.isEmpty ? "Bodyweight only" : "\(g.items.count) \(g.items.count == 1 ? "item" : "items")"]
         if let from = g.temporaryFrom, let until = g.temporaryUntil {
-            parts.append("trip \(relativeDay(from)) – \(relativeDay(until))")
+            parts.append("\(relativeDay(from)) to \(relativeDay(until))")
         }
         let days = Self.weekdayKeys.filter { gymSettings?.by_day[$0] == g.id }.map { $0.prefix(1).uppercased() + $0.dropFirst() }
         if !days.isEmpty { parts.append(days.joined(separator: ", ")) }
@@ -794,12 +880,10 @@ struct DayChipStyle: ToggleStyle {
 
 // MARK: Settings
 
-/// The You tab: profile, gyms, limits, then settings and your data.
-/// The You tab: a short list (profile, training, workout, assistant and data, account);
-/// each row opens its own screen.
+/// The You tab: who you are here (goal, what you've done, your rank plate), then settings
+/// grouped on solid cards; each row opens its own screen.
 struct YouView: View {
     @Environment(AppModel.self) private var model
-    @State private var confirmDelete = false
     @State private var debugSupport = DebugFlags.bool("OpenWeightsSupport") // simulator screenshots
     @AppStorage(CueSettings.sounds) private var sounds = true
     @AppStorage(CueSettings.voice) private var voice = false
@@ -813,34 +897,36 @@ struct YouView: View {
                 Section {
                     YouHeader(goal: goalName, line: profileLine)
                         .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 8, trailing: 4))
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                    RankCard()
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 4, trailing: 0))
                 }
-                Section("Training") {
-                    row(.body, "Body", "figure", model.caloriesMissing.isEmpty ? "Calories on" : "Add for calories")
+                Section("Your training") {
                     row(.gyms, "Gyms", "house", model.gyms.count == 1 ? model.gyms[0].name : "\(model.gyms.count)")
+                    row(.body, "Body", "figure", model.caloriesMissing.isEmpty ? "Calories on" : "Add for calories")
                     row(.limits, "Injuries and limits", "shield", model.constraints.isEmpty ? "None" : "\(model.constraints.count)")
                     if model.healthAvailable { row(.health, "Apple Health", "heart", healthLine) }
                 }
-                Section("Workout") {
+                .solidRows()
+                Section("During a workout") {
                     row(.guided, "Guided mode", "speaker.wave.2", cueLine)
                     RestAlertsRow()
-                    Picker(selection: Binding(get: { model.units.load == .kg }, set: { model.setUnits($0 ? .metric : .imperial) })) {
-                        Text("kg and km").tag(true)
-                        Text("lb and mi").tag(false)
-                    } label: { Label("Units", systemImage: "ruler") }
-                    .pickerStyle(.menu)
+                    UnitsRow()
                 }
-                Section("Assistant and data") {
-                    row(.assistant, "Assistant connection", "link", model.account?.lastSyncAt == nil ? "Not synced" : "Synced")
+                .solidRows()
+                Section("Assistant") {
+                    row(.assistant, "Connection", "link", syncLine)
+                    row(.sharing, "Sharing", "person.2", sharingLine)
                     row(.deleted, "Recently deleted", "trash", model.trash.isEmpty ? "" : "\(model.trash.count)")
-                    row(.backup, "iCloud backup", "icloud", "")
+                }
+                .solidRows()
+                Section("Your data") {
+                    row(.backup, "iCloud backup", "icloud", backupLine)
                     row(.export, "Export", "square.and.arrow.up", "")
                 }
-                SupportRow()
-                Section {
-                    row(.sharing, "Shared with your assistant", "person.2", sharingLine)
-                    Button("Delete my data from the server", role: .destructive) { confirmDelete = true }
-                } header: { Text("Account") }
+                .solidRows()
+                SupportRow().solidRows()
             }
             .tint(Palette.text)
             .scrollContentBackground(.hidden)
@@ -849,11 +935,6 @@ struct YouView: View {
             .navigationDestination(for: YouRoute.self) { YouScreen(route: $0) }
             .refreshable { await model.syncNow() }
             .sheet(isPresented: $debugSupport) { SupportSheet() }
-            .confirmationDialog("Delete everything the server holds for you?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete server data", role: .destructive) { Task { await model.deleteServerData() } }
-            } message: {
-                Text("Your assistant loses access until this phone syncs again. Nothing on this phone or in iCloud is touched.")
-            }
         }
     }
 
@@ -861,9 +942,13 @@ struct YouView: View {
         NavigationLink(value: route) {
             LabeledContent { Text(value) } label: { Label(title, systemImage: icon) }
         }
+        .frame(minHeight: 44)
     }
 
-    var goalName: String { model.goals.primary.replacingOccurrences(of: "_", with: " ").capitalizedFirst }
+    var goalName: String {
+        ProfileSection.goals.first { $0.0 == model.goals.primary }.map { $0.0 == "general_fitness" ? "General fitness" : $0.1 }
+            ?? model.goals.primary.replacingOccurrences(of: "_", with: " ").capitalizedFirst
+    }
 
     var profileLine: String {
         [model.profile.experience.capitalizedFirst, "\(model.schedulePrefs.target_sessions_per_week) days a week",
@@ -878,17 +963,65 @@ struct YouView: View {
     var healthLine: String {
         let h = model.health
         guard h.settings.connected else { return "Off" }
-        if h.readBackTo != nil { return "Reading…" }
+        if h.readBackTo != nil { return "Reading" }
         return h.failed || h.nothingCameIn || (h.saveDenied && h.settings.saveWorkouts) ? "Check" : "On"
     }
 
+    var syncLine: String {
+        guard let last = model.account?.lastSyncAt else { return "Not connected" }
+        return "Synced " + last.formatted(.relative(presentation: .named))
+    }
+
     var sharingLine: String {
-        let on = [model.sharing.body ? "Body" : nil, model.sharing.notes ? "notes" : nil].compactMap { $0 }
-        return on.isEmpty ? "Workouts only" : on.joined(separator: ", ").capitalizedFirst
+        (["Workouts", model.sharing.body ? "body" : nil, model.sharing.notes ? "notes" : nil] as [String?]).compactMap { $0 }.joined(separator: ", ")
+    }
+
+    var backupLine: String {
+        switch model.backup.status {
+        case .done(let d):
+            let day = model.relativeDay(model.calendar.day(d))
+            return (day == "Today" ? "Today, " : day == "Yesterday" ? "Yesterday, " : "") +
+                (day == "Today" || day == "Yesterday" ? d.formatted(date: .omitted, time: .shortened) : d.formatted(.dateTime.month(.abbreviated).day()))
+        case .failed, .signedOut: return "Check"
+        case .never: return model.backup.enabled ? "Not yet" : "Off"
+        default: return model.backup.enabled ? "" : "Off"
+        }
     }
 }
 
-/// The top of You: the goal you train for, how, and what you've done so far.
+/// Units as a two-way switch, right in the row.
+struct UnitsRow: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let kg = model.units.load == .kg
+        HStack(spacing: 12) {
+            Label("Units", systemImage: "ruler").foregroundStyle(Palette.text)
+            Spacer(minLength: 8)
+            HStack(spacing: 2) {
+                option("lb, mi", on: !kg) { model.setUnits(.imperial) }
+                option("kg, km", on: kg) { model.setUnits(.metric) }
+            }
+            .padding(2)
+            .background(Palette.well, in: Capsule())
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    func option(_ label: String, on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label).font(.subheadline.weight(on ? .bold : .semibold))
+                .foregroundStyle(on ? Palette.onAccent : Palette.text)
+                .padding(.horizontal, 14).frame(minHeight: 44)
+                .background(on ? Palette.accent : .clear, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// The top of You, on a solid card: the goal you train for and how, then what you've done.
 struct YouHeader: View {
     @Environment(AppModel.self) private var model
     let goal: String
@@ -896,44 +1029,100 @@ struct YouHeader: View {
     @State private var total = 0
     @State private var streak = 0
     @State private var since: String?
-    @ScaledMetric(relativeTo: .title) private var goalSize: CGFloat = 30
+    @ScaledMetric(relativeTo: .title) private var goalSize: CGFloat = 28
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 0) {
             Button { model.youPath.append(.profile) } label: {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        TapeTag("Goal", .ink)
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Goal").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
                         Text(goal).font(.stamped(goalSize)).foregroundStyle(Palette.text).lineLimit(2).minimumScaleFactor(0.7)
-                        Text(line).font(.subheadline).foregroundStyle(Palette.secondary)
+                        Text(line).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
                     }
                     Spacer(minLength: 8)
-                    HStack(spacing: 3) {
-                        Text("Edit").font(.subheadline.weight(.bold))
-                        Image(systemName: "chevron.right").font(.footnote.weight(.bold))
-                    }
-                    .foregroundStyle(Palette.text).padding(.top, 28)
+                    Image(systemName: "chevron.right").font(.body.weight(.bold)).foregroundStyle(Palette.secondary)
                 }
+                .padding(18)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Goal: \(goal). \(line)")
             .accessibilityHint("Edits your profile and goals")
             if total > 0 {
+                Rectangle().fill(Palette.hairline).frame(height: 1)
                 StatsRow {
-                    HistoryStat(value: "\(total)", label: total == 1 ? "workout" : "workouts")
-                    HistoryStat(value: "\(streak)", label: streak == 1 ? "week in a row" : "weeks in a row")
-                    if let since { HistoryStat(value: since, label: "first workout") }
+                    stat("\(total)", total == 1 ? "workout" : "workouts")
+                    stat("\(streak)", streak == 1 ? "week in a row" : "weeks in a row")
+                    if let since { stat(since, "first workout") }
                 }
+                .padding(.horizontal, 18).padding(.vertical, 14)
             }
         }
-        .padding(.top, 4)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .task(id: model.history.count) {
             total = (try? model.db.writer.read { try WorkoutSession.fetchCount($0) }) ?? 0
             streak = (try? ProgressStats(db: model.db).consistency(.year, today: model.today).streak) ?? 0
             let first = try? model.db.writer.read { try String.fetchOne($0, sql: "SELECT MIN(local_date) FROM session") }
             since = first.flatMap { $0 }.flatMap { model.calendar.date($0) }?.formatted(.dateTime.month(.abbreviated).year())
         }
+    }
+
+    /// Every stat the same size, so a date doesn't outshout a count.
+    func stat(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Your rank plate: the highest strength rank reached, where you are now, and the next one.
+/// Opens Strength and cardio.
+struct RankCard: View {
+    @Environment(AppModel.self) private var model
+    @State private var score: Score?
+
+    var body: some View {
+        Group { card }
+            .task(id: model.history.count) { score = await model.loadStanding().score }
+    }
+
+    @ViewBuilder var card: some View {
+        if let score, score.points.count > 1 {
+            let rank = score.rank
+            Button {
+                model.tab = .progress
+                model.progressPath = NavigationPath()
+                model.progressPath.append(ScoreRoute())
+            } label: {
+                HStack(spacing: 14) {
+                    RankDisc(rank: rank).frame(width: 60, height: 60)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(rank.name).font(.headline).foregroundStyle(Palette.text)
+                        Text(line(score)).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 14)
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens strength and cardio")
+        } else {
+            Color.clear.frame(height: 1)
+        }
+    }
+
+    /// "Strength 1,554. Red at 1,800."
+    func line(_ s: Score) -> String {
+        let now = "Strength \(Int(s.current.rounded()).formatted())."
+        guard let next = s.rank.next else { return now }
+        return now + " \(next.short) at \(Int(next.threshold).formatted())."
     }
 }
 
@@ -1022,6 +1211,7 @@ struct YouScreen: View {
     @Environment(AppModel.self) private var model
     let route: YouRoute
     @State private var copied = false
+    @State private var confirmDelete = false
 
     var body: some View {
         switch route {
@@ -1032,6 +1222,7 @@ struct YouScreen: View {
         default:
             Form { content }
                 .tint(Palette.text)
+                .toggleStyle(ChalkToggleStyle())
                 .scrollContentBackground(.hidden)
                 .screenBackground()
                 .navigationTitle(title)
@@ -1045,10 +1236,10 @@ struct YouScreen: View {
         case .body: "Body"
         case .limits: "Injuries and limits"
         case .guided: "Guided mode"
-        case .assistant: "Assistant connection"
+        case .assistant: "Connection"
         case .backup: "iCloud backup"
         case .export: "Export"
-        case .sharing: "Shared with your assistant"
+        case .sharing: "Sharing"
         case .gyms: "Gyms"
         case .deleted: "Recently deleted"
         case .health: "Apple Health"
@@ -1064,17 +1255,34 @@ struct YouScreen: View {
         case .backup: BackupSection()
         case .export: YourDataSection()
         case .sharing:
-            Section {
-                Toggle("Body data (weight, sleep, heart rate)", isOn: Binding(get: { model.sharing.body }, set: { model.setSharing(Sharing(body: $0, notes: model.sharing.notes)) }))
-                Toggle("Notes", isOn: Binding(get: { model.sharing.notes }, set: { model.setSharing(Sharing(body: model.sharing.body, notes: $0)) }))
-            } footer: {
-                Text("Workouts, goals, gyms and injuries are always shared: your assistant needs them to plan.")
+            Section("Always shared") {
+                ForEach(["Workouts", "Goals and schedule", "Gyms", "Injuries and limits"], id: \.self) { item in
+                    LabeledContent(item) {
+                        Image(systemName: "lock.fill").font(.footnote).foregroundStyle(Palette.secondary).accessibilityLabel("Always shared")
+                    }
+                    .frame(minHeight: 44)
+                }
             }
+            .solidRows()
+            Section("You choose") {
+                Toggle(isOn: Binding(get: { model.sharing.body }, set: { model.setSharing(Sharing(body: $0, notes: model.sharing.notes)) })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Body data")
+                        Text("Weight, sleep, heart rate").font(.subheadline).foregroundStyle(Palette.secondary)
+                    }
+                }
+                Toggle("Notes", isOn: Binding(get: { model.sharing.notes }, set: { model.setSharing(Sharing(body: model.sharing.body, notes: $0)) }))
+            }
+            .solidRows()
         case .assistant:
             Section {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 10) {
-                        Circle().fill(model.account?.lastSyncAt == nil ? Palette.warning : Palette.accentText).frame(width: 10, height: 10)
+                        if model.account?.lastSyncAt == nil {
+                            Image(systemName: "exclamationmark.circle.fill").font(.title3).foregroundStyle(Palette.danger)
+                        } else {
+                            DoneMark(size: 26)
+                        }
                         Text(syncTitle).font(.headline).foregroundStyle(Palette.text)
                         Spacer()
                         if model.syncing { ProgressView() }
@@ -1084,18 +1292,37 @@ struct YouScreen: View {
                             Button {
                                 UIPasteboard.general.string = url.absoluteString; copied = true
                             } label: { Label(copied ? "Copied" : "Copy link", systemImage: copied ? "checkmark" : "doc.on.doc") }
-                                .buttonStyle(SecondaryButtonStyle(height: 44, fill: true))
+                                .buttonStyle(SecondaryButtonStyle(height: 48, emphasized: true))
                         }
                         Button { Task { await model.syncNow() } } label: { Label("Sync now", systemImage: "arrow.triangle.2.circlepath") }
-                            .buttonStyle(SecondaryButtonStyle(height: 44, fill: true))
+                            .buttonStyle(SecondaryButtonStyle(height: 48, emphasized: true))
                             .disabled(model.syncing)
                     }
-                    Text("Server: \(model.account?.server.host() ?? model.serverURL.host() ?? "")")
-                        .font(.footnote).foregroundStyle(Palette.secondary)
+                }
+                .padding(.vertical, 8)
+            }
+            .solidRows()
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("1. Copy link.")
+                    Text("2. In Claude: Settings, Connectors, Add custom connector.")
+                    Text("3. Paste it. It\u{2019}s private to you; don\u{2019}t share it.")
                 }
                 .padding(.vertical, 6)
+            } header: { Text("Set up in Claude") } footer: {
+                Text("The server holds an encrypted summary for your assistant and deletes it after 90 days without a sync.")
+            }
+            .solidRows()
+            Section {
+                Button("Delete my data from the server", role: .destructive) { confirmDelete = true }
+                    .foregroundStyle(Palette.danger)
+                    .frame(minHeight: 44)
             } footer: {
-                Text("Paste the connector link into Claude: Settings → Connectors → Add custom connector. It's private to you. The server holds an encrypted summary for your assistant and deletes it after 90 days without a sync.")
+                Text("Your assistant loses access until this phone syncs again. Nothing on this phone or in iCloud is touched.")
+            }
+            .solidRows()
+            .confirmationDialog("Delete everything the server holds for you?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Delete server data", role: .destructive) { Task { await model.deleteServerData() } }
             }
         case .gyms, .deleted, .health: EmptyView()
         }
@@ -1120,31 +1347,30 @@ struct GuidedSettingsSection: View {
 
     var body: some View {
         Section {
-            Toggle(isOn: $sounds) { labeled("Sounds", "Go, rest, countdown pips") }
-            Toggle(isOn: $voice) { labeled("Voice", "Reads the next set aloud") }
+            Toggle("Sounds", isOn: $sounds)
+            Toggle("Voice", isOn: $voice)
             if voice {
                 NavigationLink { VoicePicker() } label: {
-                    LabeledContent("Voice", value: CuePlayer.voice()?.name ?? "Default")
+                    LabeledContent("Which voice", value: CuePlayer.voice()?.name ?? "Default")
                 }
                 Button("Preview voice") { CuePlayer.shared.preview() }
             }
-            Toggle(isOn: $haptics) { labeled("Haptics", "A tap with every cue") }
-            Toggle(isOn: $speaker) { labeled("Sounds on speaker", "Headphones always play them") }
-            Toggle(isOn: $flash) { labeled("Flash screen with cues", "For when you can't hear or feel them") }
-        } header: { Text("Guided workout") } footer: {
+            Toggle("Haptics", isOn: $haptics)
+            Toggle(isOn: $speaker) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Sounds on the speaker")
+                    Text("Headphones always play them").font(.subheadline).foregroundStyle(Palette.secondary)
+                }
+            }
+            Toggle("Flash the screen with cues", isOn: $flash)
+        } footer: {
             if voice && !CuePlayer.hasNaturalVoice {
-                Text("For a more natural voice, download an Enhanced or Premium one in Settings › Accessibility › Read & Speak › Voices.")
+                Text("For a more natural voice, download an Enhanced or Premium one in Settings, Accessibility, Read & Speak, Voices.")
             } else {
                 Text("Music keeps playing and dips under each cue.")
             }
         }
-    }
-
-    func labeled(_ title: String, _ sub: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-            Text(sub).font(.footnote).foregroundStyle(Palette.secondary)
-        }
+        .solidRows()
     }
 }
 
@@ -1195,16 +1421,26 @@ struct YourDataSection: View {
 
     var body: some View {
         Section {
-            Button { export(json: true) } label: {
-                Label("Export everything", systemImage: "square.and.arrow.up")
-            }
-            Button { export(json: false) } label: {
-                Label("Export workouts as CSV", systemImage: "tablecells")
-            }
-        } header: { Text("Your data") } footer: {
-            Text("Everything is one JSON file: workouts, gyms, plans, programs, settings, notes and body data (your connector link is left out). The CSV has one row per set, for spreadsheets.\n\nComing from Fitbod, Strong or Hevy? Give your assistant the export file and ask it to import it into OpenWeights. An OpenWeights export imports the same way on a new phone.")
+            Button { export(json: true) } label: { exportRow("Everything", "One JSON file: workouts, gyms, plans, settings, notes, body") }
+            Button { export(json: false) } label: { exportRow("Workouts for a spreadsheet", "CSV, one row per set") }
+        } footer: {
+            Text("Coming from Fitbod, Strong or Hevy? Give your assistant the export file and ask it to import it. An OpenWeights export imports the same way on a new phone.")
         }
+        .solidRows()
         .sheet(item: $shared) { ShareSheet(items: [$0.url]).ignoresSafeArea() }
+    }
+
+    func exportRow(_ title: String, _ sub: String) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(Palette.text)
+                Text(sub).font(.subheadline).foregroundStyle(Palette.secondary)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "square.and.arrow.up").font(.body.weight(.semibold)).foregroundStyle(Palette.text)
+        }
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
     }
 
     func export(json: Bool) {

@@ -39,10 +39,10 @@ extension AppModel {
         return "\(when), from your assistant"
     }
 
-    /// "Tomorrow · 50 min · Work gym"
+    /// "Tomorrow, 50 min, Work gym"
     func when(_ session: SessionPlan) -> String {
         [session.date.map { relativeDay($0) }, "\(session.estimated_minutes) min", gymFor(session: session)?.name]
-            .compactMap { $0 }.joined(separator: " · ")
+            .compactMap { $0 }.joined(separator: ", ")
     }
 
     /// "Today", "Tomorrow", "Yesterday" or "Fri, Dec 12".
@@ -88,14 +88,14 @@ extension AppModel {
 }
 
 extension SessionPlan {
-    /// Today's one line: "About 55 min · 6 exercises", "About 40 min · 4 exercises + cardio".
+    /// Today's one line: "About 55 min, 6 exercises", "About 40 min, 4 exercises + cardio".
     var glance: String {
         let main = blocks.filter { $0.phase != "warmup" && $0.phase != "cooldown" }
         let n = main.reduce(0) { $0 + ($1.exercises?.count ?? 0) }
         let cardio = main.contains { $0.exercises == nil && $0.modality != nil }
         var parts = ["About \(estimated_minutes) min"]
         if n > 0 { parts.append("\(n) \(n == 1 ? "exercise" : "exercises")" + (cardio ? " + cardio" : "")) }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 
     func hasRound(_ phase: String) -> Bool { blocks.contains { $0.phase == phase } }

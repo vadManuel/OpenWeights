@@ -13,116 +13,380 @@ struct TodayView: View {
     @Environment(AppModel.self) private var model
     @State private var preview: Startable?
     @State private var startingEmpty = false
+    /// The gym picked in the toolbar for the session up next (else the plan's or the day's gym).
+    @State private var gym: Gym?
 
-    var restDay: Bool {
-        guard let next = model.upNext, let day = next.entry?.date ?? next.session.date else { return false }
-        return day > model.today
+    /// What Today is about: a session to start, a day off (trained or not), or nothing planned.
+    enum Mode { case planned(Startable), rest(Startable), empty, connect }
+
+    var mode: Mode {
+        if let next = model.upNext {
+            if let day = next.entry?.date ?? next.session.date, day > model.today { return .rest(next) }
+            return .planned(next)
+        }
+        // Not connected yet: connecting comes first, a prompt is no use before.
+        if model.account?.lastSyncAt == nil && model.incomingPrograms.isEmpty { return .connect }
+        return .empty
+    }
+
+    /// + (empty workout) in the toolbar, unless the footer already offers it.
+    var showsPlus: Bool {
+        switch mode { case .planned, .rest: true; case .empty, .connect: false }
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
-                    if let h = model.pendingHistory { HistoryAwardsCard(c: h) }
-                    if let next = model.upNext {
-                        // Planned for a later day: today is for recovering, and here's what's next.
-                        if let day = next.entry?.date ?? next.session.date, day > model.today {
-                            RestDayCard(next: next) { preview = next }
-                        } else {
-                            UpNextCard(item: next) { preview = next }
-                        }
-                    } else {
-                        // Not connected yet: connecting comes first, the prompt is no use before.
-                        if model.account?.lastSyncAt == nil { ConnectCard() }
-                        EmptyPlanCard()
+                VStack(alignment: .leading, spacing: 0) {
+                    if let h = model.pendingHistory { HistoryAwardsCard(c: h).padding(.bottom, 28) }
+                    switch mode {
+                    case .planned(let next): PlannedToday(item: next) { preview = next }
+                    case .rest(let next): RestToday(next: next) { preview = next }
+                    case .empty: NothingPlanned()
+                    case .connect: ConnectSteps()
                     }
-                    // Below the session, so Start stays above the fold.
-                    if model.upNext != nil, model.account?.lastSyncAt == nil { ConnectCard() }
-                    // The rest of the week, programs and new plans live on the Plan tab.
-                    WeekStrip()
-                    Button { startingEmpty = true } label: {
-                        Label(restDay ? "Train anyway: empty workout" : "Empty workout", systemImage: "plus")
-                    }
-                    .buttonStyle(SecondaryButtonStyle(emphasized: true))
+                    // A plan can arrive before the assistant is connected (an import, a demo).
+                    if case .planned = mode, model.account?.lastSyncAt == nil { ConnectSteps(compact: true).padding(.top, 36) }
+                    if case .rest = mode, model.account?.lastSyncAt == nil { ConnectSteps(compact: true).padding(.top, 36) }
                 }
-                .padding(.horizontal, 20).padding(.bottom, 24)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             }
             .screenBackground()
             .navigationTitle("Today")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(removing: .title) // the tag under it says when
+            .toolbar(removing: .title) // the state line under it says when
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    if model.syncing { ProgressView() } else {
-                        Button { Task { await model.syncNow() } } label: { Image(systemName: "arrow.triangle.2.circlepath") }
-                            .accessibilityLabel("Sync now")
+                if case .planned(let next) = mode {
+                    ToolbarItem(placement: .topBarLeading) {
+                        GymMenu(selected: gym ?? model.gymFor(session: next.session), glass: false) { gym = $0 }
+                    }
+                }
+                if showsPlus {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { startingEmpty = true } label: { Image(systemName: "plus") }
+                            .accessibilityLabel("Empty workout")
                     }
                 }
             }
+            .safeAreaInset(edge: .bottom) { footer }
             .refreshable { await model.syncNow() }
             .sheet(item: $preview) { SessionPreview(item: $0) }
             .task { if DebugFlags.bool("OpenWeightsPreview"), preview == nil { preview = model.upNext } }
             .confirmationDialog("Where are you training?", isPresented: $startingEmpty, titleVisibility: .visible) {
                 ForEach(model.gyms) { g in Button(g.id == model.todaysGym?.id ? "\(g.name) (today)" : g.name) { model.startEmpty(gym: g) } }
             }
+            .onChange(of: model.upNext?.id) { gym = nil }
+        }
+    }
+
+    /// The one main action, in the glass bar above the tabs (as on rest and guided steps).
+    /// Hidden while a workout is open: the bar under the tabs resumes it.
+    @ViewBuilder var footer: some View {
+        if model.activeWorkout == nil {
+            switch mode {
+            case .planned(let next):
+                GlassFooter {
+                    Button { model.start(next, gym: gym ?? model.gymFor(session: next.session)) } label: { StartLabel(name: next.session.name) }
+                        .buttonStyle(PrimaryButtonStyle(height: 60))
+                }
+            case .empty, .connect:
+                GlassFooter {
+                    Button { startingEmpty = true } label: { Text("Empty workout") }
+                        .buttonStyle(PrimaryButtonStyle(height: 60))
+                }
+            case .rest: EmptyView()
+            }
         }
     }
 }
 
-// MARK: Up next
+/// A glass bar floating over the content, holding the screen's main button.
+struct GlassFooter<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        HStack(spacing: 8) { content }
+            .padding(10)
+            .glassEffect(.regular, in: .rect(cornerRadius: 40))
+            .padding(.horizontal, 14).padding(.bottom, 6)
+    }
+}
 
-/// The next session at a glance: when, where, what it's called, how long, and Start. The
-/// lifts, loads and the assistant's note are one tap away (See the lifts), so Today stays calm.
-struct UpNextCard: View {
+/// "Today, week 1 of 8": what the screen is about, bold, then where in the program, grey.
+struct StateLine: View {
+    let lead: String
+    var rest: String? = nil
+    var color: Color = Palette.text
+    var body: some View {
+        (Text(lead).foregroundStyle(color) + Text(rest.map { ", \($0)" } ?? "").fontWeight(.medium).foregroundStyle(Palette.secondary))
+            .font(.headline)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension AppModel {
+    /// "week 1 of 8" for a program session; nil for a one-off plan.
+    func weekPart(_ s: Startable) -> String? {
+        guard let e = s.entry, let schedule else { return nil }
+        return "week \(e.week) of \(schedule.weeks)"
+    }
+}
+
+// MARK: Planned
+
+/// A session to start: the state line, its name big, how long, and the way into its exercises.
+/// Start lives in the footer.
+struct PlannedToday: View {
     @Environment(AppModel.self) private var model
     let item: Startable
     let open: () -> Void
-    @State private var gym: Gym?
+    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 52
+
+    var body: some View {
+        let date = item.entry?.date ?? item.session.date
+        let lead = date.map { model.relativeDay($0) } ?? "Up next"
+        VStack(alignment: .leading, spacing: 0) {
+            StateLine(lead: lead, rest: model.weekPart(item))
+            Button(action: open) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(item.session.name).font(.stamped(titleSize)).foregroundStyle(Palette.text)
+                        .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.leading)
+                    Text(item.session.glance).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows the exercises")
+            .padding(.top, 14)
+            Button(action: open) { Label("See the exercises", systemImage: "chevron.right").labelStyle(TrailingIcon()) }
+                .font(.body.weight(.semibold)).foregroundStyle(Palette.text)
+                .frame(minHeight: 44)
+                .padding(.top, 8)
+            TodayWeek().padding(.top, 44)
+        }
+    }
+}
+
+// MARK: Rest and done
+
+/// Nothing to start today: "Rest", or what you did today. Then the next session and the week.
+struct RestToday: View {
+    @Environment(AppModel.self) private var model
+    let next: Startable
+    let open: () -> Void
+    @ScaledMetric(relativeTo: .largeTitle) private var restSize: CGFloat = 64
+    @ScaledMetric(relativeTo: .largeTitle) private var doneSize: CGFloat = 40
+
+    /// Today's latest workout, if there is one.
+    var doneToday: WorkoutSession? { model.history.first { $0.localDate == model.today } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let s = doneToday { done(s) } else {
+                StateLine(lead: "Rest day", rest: model.weekPart(next))
+                Text("Rest").font(.stamped(restSize)).foregroundStyle(Palette.text).padding(.top, 10)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            NextSessionCard(next: next, open: open).padding(.top, 28)
+            TodayWeek().padding(.top, 40)
+        }
+    }
+
+    func done(_ s: WorkoutSession) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                ZStack {
+                    Circle().fill(Palette.done)
+                    Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(Palette.onDone)
+                }
+                .frame(width: 26, height: 26)
+                .accessibilityHidden(true)
+                Text("Done today").font(.headline).foregroundStyle(Palette.done)
+            }
+            .accessibilityAddTraits(.isHeader)
+            Text(ExerciseName.plain(s.displayName)).font(.stamped(doneSize)).foregroundStyle(Palette.text)
+                .lineLimit(2).minimumScaleFactor(0.6).padding(.top, 12)
+            DoneStats(session: s).padding(.top, 18)
+            NavigationLink { SessionDetail(session: s, gymName: model.gyms.first { $0.id == s.gymId }?.name) } label: {
+                Label("See the workout", systemImage: "chevron.right").labelStyle(TrailingIcon())
+            }
+            .font(.body.weight(.semibold)).foregroundStyle(Palette.text)
+            .frame(minHeight: 44)
+            .padding(.top, 10)
+        }
+    }
+}
+
+/// Minutes, sets and effort for a workout done today, in the stamped numbers.
+struct DoneStats: View {
+    @Environment(AppModel.self) private var model
+    let session: WorkoutSession
+    @State private var sets = 0
+    @ScaledMetric(relativeTo: .title) private var size: CGFloat = 30
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            if let m = minutes { stat("\(m)", m == 1 ? "minute" : "minutes") }
+            if sets > 0 { stat("\(sets)", sets == 1 ? "set" : "sets") }
+            if let e = session.sessionRpe { stat("\(TrainingMath.number(e))/10", "effort") }
+        }
+        .task(id: session.id) {
+            sets = (try? model.db.writer.read { db in
+                try Int.fetchOne(db, sql: """
+                    SELECT COUNT(l.id) FROM set_log l JOIN session_exercise e ON e.id = l.session_exercise_id WHERE e.session_id = ?
+                    """, arguments: [session.id])
+            } ?? 0) ?? 0
+        }
+    }
+
+    var minutes: Int? {
+        session.endedAt.map { max(1, Int(($0.timeIntervalSince(session.startedAt) - Double(session.pausedS ?? 0)) / 60)) }
+    }
+
+    func stat(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value).font(.stamped(size)).monospacedDigit().foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The next session on a solid card: when, its name, how long. Opens its preview (with Start).
+struct NextSessionCard: View {
+    @Environment(AppModel.self) private var model
+    let next: Startable
+    let open: () -> Void
+
+    var body: some View {
+        let day = next.entry?.date ?? next.session.date
+        Button(action: open) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(day.map { model.relativeDay($0) } ?? "Up next").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
+                    Text(next.session.name).font(.title3.bold()).foregroundStyle(Palette.text).multilineTextAlignment(.leading)
+                    Text(next.session.glance).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
+            }
+            .padding(.vertical, 16).padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows the exercises, with Start")
+    }
+}
+
+// MARK: Week
+
+/// "This week, 2 of 6 done ›" over the seven days (the same marks as Plan). Opens Plan.
+struct TodayWeek: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let days = model.planDays(from: model.calendar.weekStart(model.today))
+        let done = days.reduce(0) { $0 + $1.done.count }
+        let total = done + days.reduce(0) { $0 + $1.open.count }
+        Button { model.tab = .plan } label: {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("This week").font(.headline).foregroundStyle(Palette.text)
+                    Spacer()
+                    if done > 0 || total > 0 {
+                        Text(total > done ? "\(done) of \(total) done" : "\(done) done")
+                            .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.secondary)
+                    }
+                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary)
+                }
+                DayDots(days: days)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens Plan")
+    }
+}
+
+// MARK: Nothing planned
+
+/// Nothing planned: ask the assistant, with the words ready to copy. A program waiting for
+/// an answer comes first.
+struct NothingPlanned: View {
+    @Environment(AppModel.self) private var model
+    @State private var copied = false
+    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 44
+    static let prompt = "Plan this week's workouts with OpenWeights."
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if model.incomingPrograms.isEmpty {
+                StateLine(lead: "Nothing planned")
+                Text("Ask your assistant").font(.stamped(titleSize)).foregroundStyle(Palette.text)
+                    .lineLimit(2).minimumScaleFactor(0.7).padding(.top, 12)
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(Self.prompt).font(.title3.weight(.semibold)).foregroundStyle(Palette.text)
+                    Button {
+                        UIPasteboard.general.string = Self.prompt
+                        copied = true
+                    } label: { Label(copied ? "Copied" : "Copy prompt", systemImage: copied ? "checkmark" : "doc.on.doc") }
+                        .buttonStyle(SecondaryButtonStyle(height: 48, emphasized: true))
+                }
+                .card(padding: 18, radius: 22)
+                .padding(.top, 24)
+            } else {
+                StateLine(lead: "New program")
+                Text("A program is waiting").font(.stamped(titleSize)).foregroundStyle(Palette.text)
+                    .lineLimit(2).minimumScaleFactor(0.7).padding(.top, 12)
+                Button { model.tab = .plan } label: { Text("Review the program") }
+                    .buttonStyle(SecondaryButtonStyle(height: 52, emphasized: true))
+                    .padding(.top, 24)
+            }
+            TodayWeek().padding(.top, 40)
+        }
+    }
+}
+
+/// Not connected yet: the setup steps and the connector link are the content.
+struct ConnectSteps: View {
+    @Environment(AppModel.self) private var model
+    var compact = false
+    @State private var copied = false
     @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 44
 
     var body: some View {
-        let session = item.session
-        let chosen = gym ?? model.gymFor(session: session)
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 12) {
-                when
-                GymMenu(selected: chosen) { gym = $0 }
-                // The title and its summary open the session too, for those who reach for it.
-                Button(action: open) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(session.name).font(.stamped(titleSize)).foregroundStyle(Palette.text)
-                            .lineLimit(2).minimumScaleFactor(0.7)
-                        Text(session.glance).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 0) {
+            if compact {
+                Text("Connect your assistant").font(.title3.bold()).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
+            } else {
+                StateLine(lead: "Not connected")
+                Text("Connect your assistant").font(.stamped(titleSize)).foregroundStyle(Palette.text)
+                    .lineLimit(2).minimumScaleFactor(0.7).padding(.top, 12)
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("1. Copy your connector link.")
+                    Text("2. In Claude: Settings, Connectors, Add custom connector.")
+                    Text("3. Paste the link. It\u{2019}s private to you.")
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityHint("Shows the lifts")
-                .padding(.top, 6)
+                .font(.body.weight(.medium)).foregroundStyle(Palette.text)
+                if let url = model.connectorURL {
+                    Button {
+                        UIPasteboard.general.string = url.absoluteString
+                        copied = true
+                    } label: { Label(copied ? "Copied" : "Copy connector link", systemImage: copied ? "checkmark" : "doc.on.doc") }
+                        .buttonStyle(SecondaryButtonStyle(height: 50, emphasized: true))
+                } else {
+                    ProgressView()
+                }
             }
-            VStack(spacing: 10) {
-                Button { model.start(item, gym: chosen) } label: { StartLabel(name: session.name) }
-                    .buttonStyle(PrimaryButtonStyle(height: 60))
-                Button(action: open) { Label("See the lifts", systemImage: "chevron.right").labelStyle(TrailingIcon()) }
-                    .buttonStyle(SecondaryButtonStyle(height: 48))
-            }
+            .card(padding: 18, radius: 22)
+            .padding(.top, compact ? 12 : 24)
         }
-    }
-
-    var when: some View {
-        HStack(spacing: 8) {
-            TapeTag((item.entry?.date ?? item.session.date).map { model.relativeDay($0) == "Today" ? "Today" : "Next" } ?? "Up next")
-            Text(detail).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary).lineLimit(2)
-        }
-    }
-
-    /// "Thursday, week 2 of 6" after the tag.
-    var detail: String {
-        let label = model.upNextLabel(item)
-        for prefix in ["Today, ", "Up next, "] where label.hasPrefix(prefix) { return String(label.dropFirst(prefix.count)).capitalizedFirst }
-        return label
     }
 }
 
@@ -192,6 +456,8 @@ struct SessionLiftRow: View {
 struct GymMenu: View {
     @Environment(AppModel.self) private var model
     let selected: Gym?
+    /// In a toolbar the bar is already glass.
+    var glass = true
     let pick: (Gym) -> Void
 
     var body: some View {
@@ -209,8 +475,8 @@ struct GymMenu: View {
                 Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Palette.secondary)
             }
             .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 14).frame(minHeight: 44)
-            .glassEffect(.regular.interactive(), in: Capsule())
+            .padding(.horizontal, glass ? 14 : 6).frame(minHeight: 44)
+            .glassEffect(glass ? .regular.interactive() : .identity, in: Capsule())
             .contentShape(Capsule())
         }
         .accessibilityLabel("Gym: \(selected?.name ?? "none")")
@@ -218,140 +484,6 @@ struct GymMenu: View {
     }
 }
 
-/// Nothing planned: ask the assistant, with the words ready to copy.
-struct EmptyPlanCard: View {
-    @Environment(AppModel.self) private var model
-    @State private var copied = false
-    static let prompt = "Plan this week's workouts with OpenWeights."
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if model.incomingPrograms.isEmpty {
-                TapeTag("Nothing planned", .ink)
-                Text("Ask your assistant").font(.stamped(titleSize)).foregroundStyle(Palette.text)
-                    .lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
-                Text(model.account?.lastSyncAt == nil ? "Connect it above, then ask it to plan your week."
-                     : "It plans your week; new plans arrive when you sync or reopen the app.")
-                    .font(.callout.weight(.medium)).foregroundStyle(Palette.secondary)
-                if model.account?.lastSyncAt != nil { promptBox }
-            } else {
-                TapeTag("New program")
-                Text("A program is waiting").font(.stamped(titleSize)).foregroundStyle(Palette.text)
-                    .lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
-                Text("Your assistant sent a program. Review it on the Plan tab.").font(.callout.weight(.medium)).foregroundStyle(Palette.secondary)
-                Button { model.tab = .plan } label: { Text("Review the program") }
-                    .buttonStyle(PrimaryButtonStyle(height: 56))
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 32
-
-    var promptBox: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(Self.prompt).font(.body.weight(.semibold)).foregroundStyle(Palette.text)
-            Button {
-                UIPasteboard.general.string = Self.prompt
-                copied = true
-            } label: { Label(copied ? "Copied" : "Copy prompt", systemImage: copied ? "checkmark" : "doc.on.doc") }
-                .buttonStyle(SecondaryButtonStyle(height: 44, emphasized: true))
-        }
-        .padding(14)
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.stroke, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])) }
-        .padding(.top, 4)
-    }
-}
-
-/// A rest day: today is for recovering; the next session, and what it holds.
-struct RestDayCard: View {
-    @Environment(AppModel.self) private var model
-    let next: Startable
-    let open: () -> Void
-    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 34
-
-    var trainedToday: Bool { model.weekDays.first { $0.isToday }?.state == .done }
-
-    var body: some View {
-        let day = next.entry?.date ?? next.session.date ?? model.today
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                TapeTag(trainedToday ? "Done today" : "Rest day", trainedToday ? .done : .ink)
-                if let e = next.entry, let schedule = model.schedule {
-                    Text("Week \(e.week) of \(schedule.weeks)").font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
-                }
-            }
-            Text(trainedToday ? "Recover" : "Rest").font(.stamped(titleSize)).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
-            Text(trainedToday ? "Today's training is in. Sleep and food do the rest." : "Nothing planned today. Sleep and food do the work.")
-                .font(.callout.weight(.medium)).foregroundStyle(Palette.secondary)
-            Button(action: open) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Next: \(next.session.name), \(model.relativeDay(day) == "Tomorrow" ? "tomorrow" : model.relativeDay(day))").font(.headline).foregroundStyle(Palette.text)
-                    Text(next.session.glance).font(.subheadline).foregroundStyle(Palette.secondary)
-                }
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
-                .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Shows the lifts")
-            .padding(.top, 8)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-// MARK: Week
-
-/// Seven days: done (green tick), today (accent ring), planned (ink ring), rest (a dot).
-struct WeekStrip: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Button { model.tab = .plan } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("This week").font(.headline).foregroundStyle(Palette.text)
-                    Spacer()
-                    Text("Plan").font(.body.weight(.semibold)).foregroundStyle(Palette.secondary)
-                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary)
-                }
-                HStack(spacing: 0) {
-                    ForEach(model.weekDays) { d in
-                        VStack(spacing: 6) {
-                            ZStack {
-                                switch d.state {
-                                case .done:
-                                    Circle().fill(Palette.done)
-                                    Image(systemName: "checkmark").font(.footnote.weight(.heavy)).foregroundStyle(Palette.onDone)
-                                case .planned:
-                                    // Today is a solid disc: with no accent hue, shape tells it from planned days.
-                                    if d.isToday { Circle().fill(Palette.accent) } else { Circle().strokeBorder(Palette.text, lineWidth: 2) }
-                                case .rest:
-                                    if d.isToday { Circle().strokeBorder(Palette.accent, lineWidth: 3) }
-                                    Circle().fill(Palette.tertiary).frame(width: 5, height: 5)
-                                }
-                            }
-                            .frame(width: 30, height: 30)
-                            Text(d.letter).font(.caption.weight(d.isToday ? .heavy : .semibold))
-                                .foregroundStyle(d.isToday ? Palette.accentText : Palette.secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("This week")
-        .accessibilityValue(model.weekDays.map(\.accessibilityLabel).joined(separator: "; "))
-        .accessibilityHint("Opens Plan")
-        .accessibilityAddTraits(.isButton)
-    }
-}
 
 // MARK: Plans from the assistant
 
@@ -504,25 +636,3 @@ struct SessionPreview: View {
     }
 }
 
-struct ConnectCard: View {
-    @Environment(AppModel.self) private var model
-    @State private var copied = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("Connect your assistant", systemImage: "link").font(.headline).foregroundStyle(Palette.text)
-            Text("In Claude, open Settings → Connectors → Add custom connector, and paste this link. It's private to you; don't share it.")
-                .font(.subheadline).foregroundStyle(Palette.secondary)
-            if let url = model.connectorURL {
-                Button {
-                    UIPasteboard.general.string = url.absoluteString
-                    copied = true
-                } label: { Label(copied ? "Copied" : "Copy connector link", systemImage: copied ? "checkmark" : "doc.on.doc") }
-                    .buttonStyle(SecondaryButtonStyle(height: 50, emphasized: true))
-            } else {
-                ProgressView()
-            }
-        }
-        .card(padding: 20, radius: 28)
-    }
-}

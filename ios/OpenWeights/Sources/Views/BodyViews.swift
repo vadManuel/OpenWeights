@@ -210,22 +210,35 @@ struct BodyView: View {
         let missing = model.caloriesMissing
         let unit = model.units.lengthUnit
         Form {
+            Group {
             if DebugFlags.bool("OpenWeightsCalipersFirst") { caliperSections } // simulator screenshots
+            Section {
+                HStack(spacing: 12) {
+                    if missing.isEmpty { DoneMark(size: 26) } else {
+                        Image(systemName: "exclamationmark.circle.fill").font(.title3).foregroundStyle(Palette.secondary)
+                    }
+                    Text(missing.isEmpty ? "Calories on" : "Add your \(model.missingWords(missing)) for calories")
+                        .font(.headline).foregroundStyle(Palette.text)
+                }
+                .frame(minHeight: 44)
+                .accessibilityElement(children: .combine)
+            }
             Section {
                 BodyBasicsRows(sex: Binding(get: { model.profile.sex }, set: { v in model.setProfile { $0.sex = v } }),
                                birthYear: Binding(get: { model.profile.birth_year }, set: { v in model.setProfile { $0.birth_year = v } }),
                                heightCm: Binding(get: { model.profile.height_cm }, set: { v in model.setProfile { $0.height_cm = v } }))
             } header: { Text("About you") } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(missing.isEmpty ? "Calories: on. They use your weight, height, age, sex and, when measured, body fat."
-                                         : "Calories: add your \(model.missingWords(missing)) to see them. Without these, the app doesn't estimate.")
-                    Text(BodyView.privacy)
-                }
+                Text(BodyView.privacy)
             }
             Section("Weight") {
                 if let w = model.latestMetric("weight_kg") {
-                    LabeledContent("\(TrainingMath.number(model.units.bodyWeight(fromKg: w.value))) \(model.units.body_weight.rawValue)",
-                                   value: day(w.date))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(TrainingMath.number(model.units.bodyWeight(fromKg: w.value))) \(model.units.body_weight.rawValue)")
+                            .font(.stamped(34)).foregroundStyle(Palette.text)
+                        Text(day(w.date)).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
+                    }
+                    .padding(.vertical, 6)
+                    .accessibilityElement(children: .combine)
                 }
                 HStack {
                     Text("Today").foregroundStyle(Palette.text)
@@ -241,7 +254,7 @@ struct BodyView: View {
                 if model.profile.sex == "female" {
                     MeasureRow(label: "Hips", how: TapeGuide.hips, unit: unit, last: lastLength("hips_cm"), value: $hips)
                 }
-                Button("Save measurements") {
+                Button("Log measurements") {
                     model.saveMeasurements(neck: neck, waist: waist, hips: hips)
                     neck = nil; waist = nil; hips = nil
                     dismissKeyboard()
@@ -251,6 +264,8 @@ struct BodyView: View {
                 Text(measuredLine)
             }
             if !DebugFlags.bool("OpenWeightsCalipersFirst") { caliperSections }
+            }
+            .solidRows()
         }
         .tint(Palette.accentText)
         .scrollContentBackground(.hidden)

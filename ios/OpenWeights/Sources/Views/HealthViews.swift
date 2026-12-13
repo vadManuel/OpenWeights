@@ -48,8 +48,12 @@ struct HealthView: View {
 
     var body: some View {
         Form {
-            if model.health.settings.connected { connected } else { HealthItemsList() }
+            Group {
+                if model.health.settings.connected { connected } else { HealthItemsList() }
+            }
+            .solidRows()
         }
+        .toggleStyle(ChalkToggleStyle())
         .tint(Palette.text)
         .scrollContentBackground(.hidden)
         .screenBackground()

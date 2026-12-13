@@ -9,8 +9,6 @@ struct BackupSection: View {
     var body: some View {
         @Bindable var backup = model.backup
         Section {
-            Toggle(isOn: $backup.enabled) { Label("Back up to iCloud", systemImage: "icloud") }
-                .disabled(backup.status == .signedOut || backup.status == .unavailable)
             HStack(spacing: 12) {
                 statusIcon
                 VStack(alignment: .leading, spacing: 2) {
@@ -32,15 +30,19 @@ struct BackupSection: View {
             .buttonStyle(SecondaryButtonStyle(height: 44, fill: true))
             .disabled(backup.status == .backingUp || backup.status == .restoring || backup.status == .unavailable)
             .listRowBackground(Palette.surface)
+            Toggle(isOn: $backup.enabled) { Label("Back up to iCloud", systemImage: "icloud") }
+                .disabled(backup.status == .signedOut || backup.status == .unavailable)
             Button { restoring = true } label: {
                 HStack { Text("Restore from a backup").foregroundStyle(Palette.text); Spacer(); Image(systemName: "chevron.right").foregroundStyle(Palette.tertiary) }
             }
             .disabled(backup.status == .signedOut || backup.status == .unavailable)
-        } header: { Text("Backup") } footer: {
+        } footer: {
             Text(backup.enabled
-                 ? "Workouts, gyms, plans, settings and your assistant connection, saved to your private iCloud after each workout and once a day. The OpenWeights server never sees it. Keeps a week of backups, and always your largest one."
+                 ? "After each workout and once a day, in your private iCloud. The OpenWeights server never sees it."
                  : "Backups are off. The ones already in iCloud stay there until you delete them in Settings › [your name] › iCloud › Manage Storage.")
         }
+        .solidRows()
+        .toggleStyle(ChalkToggleStyle())
         .task { await backup.refresh() }
         .sheet(isPresented: $restoring) { RestoreSheet(fromSettings: true) }
     }

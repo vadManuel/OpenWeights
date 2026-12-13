@@ -685,3 +685,24 @@ struct RankBarView: View {
 
     static func number(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(0))) }
 }
+
+/// A rank plate seen face-on, for You: its plate color, a light rim so it reads on a dark
+/// card, the hub.
+struct RankDisc: View {
+    let rank: Score.Rank
+    var body: some View {
+        GeometryReader { g in
+            let d = min(g.size.width, g.size.height)
+            ZStack {
+                Circle().fill(RankPlate(rank: rank).color)
+                Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 1.5).padding(d * 0.1)
+                Circle().fill(Palette.steel).frame(width: d * 0.3, height: d * 0.3)
+                Circle().fill(Palette.ground).frame(width: d * 0.14, height: d * 0.14)
+                Circle().strokeBorder(Palette.tertiary, lineWidth: 2)
+            }
+            .frame(width: d, height: d)
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .accessibilityHidden(true)
+    }
+}

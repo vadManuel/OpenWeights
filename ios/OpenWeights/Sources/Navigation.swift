@@ -23,6 +23,14 @@ extension AppModel {
         case "gyms": tab = .you; youPath = [.gyms]
         case "body": tab = .you; youPath = [.body]
         case "health": tab = .you; youPath = [.health]
+        case "profile": tab = .you; youPath = [.profile]
+        case "limits": tab = .you; youPath = [.limits]
+        case "guided": tab = .you; youPath = [.guided]
+        case "assistant": tab = .you; youPath = [.assistant]
+        case "sharing": tab = .you; youPath = [.sharing]
+        case "deleted": tab = .you; youPath = [.deleted]
+        case "backup": tab = .you; youPath = [.backup]
+        case "export": tab = .you; youPath = [.export]
         case "you", "settings": tab = .you
         case "start":
             // The Next up widget's Start: the running workout if there is one, else the next session.

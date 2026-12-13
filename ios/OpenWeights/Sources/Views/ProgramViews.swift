@@ -30,14 +30,17 @@ struct IncomingProgramCard: View {
     }
 }
 
-/// Every week of the program, Monday to Sunday: what you logged (including days before
-/// the program began that week), what's planned, missed and rest.
+/// Every week of the program, Monday to Sunday (calendar weeks, as on Plan): the
+/// assistant's note, how far along, then this week and next open, the others one row each
+/// that open in place.
 struct ProgramDetail: View {
     @Environment(AppModel.self) private var model
     let program: ProgramPlan
     let schedule: ProgramSchedule
     @State private var preview: Startable?
-    @ScaledMetric(relativeTo: .title) private var titleSize: CGFloat = 26
+    @State private var opened: Set<String> = []
+    @State private var noteOpen = false
+    @ScaledMetric(relativeTo: .title) private var titleSize: CGFloat = 28
 
     /// The Mondays of the calendar weeks the program's sessions fall in.
     var mondays: [String] {
@@ -49,25 +52,29 @@ struct ProgramDetail: View {
 
     var body: some View {
         let done = schedule.entries.filter { model.programDone.contains($0.id) }.count
-        let end = schedule.lastDate.flatMap { model.calendar.date($0) }?.formatted(.dateTime.month(.abbreviated).day())
+        let thisMonday = model.calendar.weekStart(model.today)
+        let nextMonday = model.calendar.adding(days: 7, to: thisMonday)
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(program.name).font(.stamped(titleSize)).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
-                    Text(program.intent).font(.callout).foregroundStyle(Palette.secondary)
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 14) { doneLine(done); endLine(end) }
-                        VStack(alignment: .leading, spacing: 4) { doneLine(done); endLine(end) }
-                    }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(program.name).font(.stamped(titleSize)).foregroundStyle(Palette.text)
+                        .lineLimit(3).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+                    if !program.intent.isEmpty { note.padding(.top, 18) }
+                    stats(done: done).padding(.top, 20)
                     ForEach(mondays, id: \.self) { monday in
-                        week(monday).id(monday).padding(.top, 18)
+                        let open = monday == thisMonday || monday == nextMonday || opened.contains(monday)
+                        Group {
+                            if open { week(monday, current: monday == thisMonday).padding(.top, 28).padding(.bottom, 6) }
+                            else { collapsed(monday) }
+                        }
+                        .id(monday)
                     }
+                    Rectangle().fill(Palette.hairline).frame(height: 1)
                 }
-                .padding(.horizontal, 20).padding(.bottom, 30)
+                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 30)
             }
             .onAppear {
-                let now = model.calendar.weekStart(model.today)
-                if now != mondays.first { proxy.scrollTo(now, anchor: .top) }
+                if mondays.first != thisMonday, mondays.contains(thisMonday) { proxy.scrollTo(thisMonday, anchor: .top) }
             }
         }
         .screenBackground()
@@ -76,47 +83,81 @@ struct ProgramDetail: View {
         .sheet(item: $preview) { SessionPreview(item: $0) }
     }
 
-    @ViewBuilder func week(_ monday: String) -> some View {
+    /// The assistant's note: three lines, More for the rest.
+    var note: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "text.bubble").font(.body.weight(.semibold)).foregroundStyle(Palette.text).padding(.top, 2)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Assistant").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary)
+                Text(program.intent).font(.callout.weight(.medium)).foregroundStyle(Palette.text)
+                    .lineLimit(noteOpen ? nil : 3)
+                if !noteOpen && program.intent.count > 110 {
+                    Button("More") { withAnimation(.snappy) { noteOpen = true } }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text).underline()
+                        .frame(minHeight: 44)
+                        .padding(.vertical, -8)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .card(padding: 18, radius: 22)
+    }
+
+    /// Sessions done, week, last day: one size, side by side.
+    func stats(done: Int) -> some View {
+        let started = model.today >= (schedule.entries.first?.date ?? model.today)
+        let week = started ? (schedule.week(containing: model.today) ?? schedule.weeks) : 0
+        let end = schedule.lastDate.flatMap { model.calendar.date($0) }?.formatted(.dateTime.month(.abbreviated).day())
+        return HStack(alignment: .top, spacing: 8) {
+            stat("\(done) of \(schedule.entries.count)", "sessions done")
+            stat(started ? "\(week) of \(schedule.weeks)" : "\(schedule.weeks)", "weeks")
+            if let end { stat(end, "last day") }
+        }
+    }
+
+    func stat(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.title2.weight(.heavy)).monospacedDigit().foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    func week(_ monday: String, current: Bool) -> some View {
         let days = model.planDays(from: monday)
-        let sunday = model.calendar.adding(days: 6, to: monday)
-        // Program weeks count from the start day (yours may run Friday to Thursday), so a
-        // calendar week can hold the start of one: say where each begins, with its phase and note.
-        let starts = Dictionary(grouping: schedule.entries, by: \.week).compactMap { $0.value.min { $0.date < $1.date } }
-            .filter { $0.date >= monday && $0.date <= sunday }.sorted { $0.date < $1.date }
-        let current = monday == model.calendar.weekStart(model.today)
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                if current { TapeTag("This week") }
-                Text(range(monday, sunday)).font(.headline).foregroundStyle(Palette.text)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(WeekDetail.range(model, monday)).font(.title2.bold()).foregroundStyle(Palette.text)
+                Spacer()
+                if current { TapeTag("This week") } else { Text(WeekList.count(days)).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary) }
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            ForEach(starts) { e in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Week \(e.week) starts \(model.calendar.date(e.date)?.formatted(.dateTime.weekday(.wide)) ?? e.date)" + (e.phase.isEmpty ? "" : ": \(e.phase.lowercased())"))
-                        .font(.subheadline.weight(.bold)).foregroundStyle(Palette.text)
-                    if let note = e.note { Text(note).font(.footnote).foregroundStyle(Palette.secondary) }
-                    if e.week == 1, e.date > monday {
-                        Text("Days before it are what you logged.").font(.footnote).foregroundStyle(Palette.secondary)
-                    }
-                }
-            }
-            DayDots(days: days)
             PlanDayRows(days: days) { preview = $0 }
         }
     }
 
-    func doneLine(_ done: Int) -> some View {
-        Text("\(done) of \(schedule.entries.count) sessions done").font(.subheadline.weight(.bold)).foregroundStyle(Palette.text)
-    }
-
-    @ViewBuilder func endLine(_ end: String?) -> some View {
-        if let end { Text("Ends \(end)").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary) }
-    }
-
-    func range(_ a: String, _ b: String) -> String {
-        guard let da = model.calendar.date(a), let db = model.calendar.date(b) else { return "" }
-        let sameMonth = Calendar.current.component(.month, from: da) == Calendar.current.component(.month, from: db)
-        return da.formatted(.dateTime.month(.abbreviated).day()) + "–" + (sameMonth ? db.formatted(.dateTime.day()) : db.formatted(.dateTime.month(.abbreviated).day()))
+    /// "Dec 28 to Jan 3      6 planned ›": opens in place.
+    func collapsed(_ monday: String) -> some View {
+        let days = model.planDays(from: monday)
+        let done = days.reduce(0) { $0 + $1.done.count }
+        let planned = days.reduce(0) { $0 + $1.open.count }
+        let past = model.calendar.adding(days: 6, to: monday) < model.today
+        let line = past ? "\(done) done" + (planned > 0 ? ", \(planned) missed" : "") : planned > 0 ? "\(planned) planned" : "\(done) done"
+        return Button { withAnimation(.snappy) { _ = opened.insert(monday) } } label: {
+            HStack(spacing: 12) {
+                Text(WeekDetail.range(model, monday)).font(.headline).foregroundStyle(Palette.text)
+                Spacer(minLength: 8)
+                Text(line).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
+                Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
+            }
+            .frame(minHeight: 58)
+            .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows the week")
     }
 }

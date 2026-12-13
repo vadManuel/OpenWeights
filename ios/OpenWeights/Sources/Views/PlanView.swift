@@ -15,7 +15,7 @@ struct PlanView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 24) {
                     if isEmpty {
                         PlanEmptyCard()
                     } else {
@@ -31,8 +31,8 @@ struct PlanView: View {
                         if let record = model.activeProgram, let p = record.programPlan, let schedule = model.schedule {
                             ProgramCard(program: p, schedule: schedule)
                         }
-                        LimitsRow()
                         WeekList(newSince: seenBefore) { preview = $0 }
+                        LimitsRow().padding(.top, 8)
                     }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
@@ -70,8 +70,8 @@ struct PlanView: View {
     }
 }
 
-/// The active program: name, where you are in it (a segment per week), and the way into
-/// every week.
+/// The active program on a solid card: where you are, its name, a segment per week, what it
+/// is and when it ends. Opens every week.
 struct ProgramCard: View {
     @Environment(AppModel.self) private var model
     let program: ProgramPlan
@@ -82,17 +82,14 @@ struct ProgramCard: View {
         let start = schedule.entries.first?.date ?? model.today
         let started = model.today >= start
         let week = started ? (schedule.week(containing: model.today) ?? 1) : 0
-        let phase = schedule.entries.first { $0.week == max(1, week) }?.phase ?? ""
+        let phase = ProgramPhase.words(schedule.entries.first { $0.week == max(1, week) }?.phase ?? "")
         NavigationLink { ProgramDetail(program: program, schedule: schedule) } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    TapeTag("Program", .ink)
-                    Text((started ? ["Week \(week) of \(schedule.weeks)", phase.isEmpty ? nil : phase.lowercased()]
-                          : ["\(schedule.weeks) weeks, starts \(model.relativeDay(start) == "Tomorrow" ? "tomorrow" : model.relativeDay(start))"])
-                        .compactMap { $0 }.joined(separator: ", "))
-                        .font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
-                }
-                HStack {
+            VStack(alignment: .leading, spacing: 10) {
+                Text((started ? ["Week \(week) of \(schedule.weeks)", phase]
+                      : ["\(schedule.weeks) weeks, starts \(model.relativeDay(start) == "Tomorrow" ? "tomorrow" : model.relativeDay(start))"])
+                    .compactMap { $0 }.joined(separator: ", "))
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
+                HStack(spacing: 10) {
                     Text(program.name).font(.stamped(titleSize)).foregroundStyle(Palette.text)
                         .multilineTextAlignment(.leading).lineLimit(2).minimumScaleFactor(0.7)
                     Spacer(minLength: 8)
@@ -100,16 +97,16 @@ struct ProgramCard: View {
                 }
                 HStack(spacing: 4) {
                     ForEach(1...max(1, schedule.weeks), id: \.self) { w in
-                        Capsule().fill(w < week ? Palette.text : w == week ? Palette.accent : .clear)
+                        Capsule().fill(w <= week ? Palette.text : .clear)
                             .overlay { if w > week { Capsule().strokeBorder(Palette.stroke, lineWidth: 1.5) } }
-                            .frame(height: 6)
+                            .frame(height: 7)
                     }
                 }
                 .padding(.vertical, 2)
                 .accessibilityHidden(true)
-                Text(subtitle).font(.subheadline).foregroundStyle(Palette.secondary).multilineTextAlignment(.leading)
+                Text(subtitle).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary).multilineTextAlignment(.leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .card(padding: 18, radius: 24)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -118,33 +115,62 @@ struct ProgramCard: View {
 
     var subtitle: String {
         let end = schedule.lastDate.flatMap { model.calendar.date($0) }?.formatted(.dateTime.month(.abbreviated).day())
-        return [program.split, end.map { "Ends \($0)." }].compactMap { $0 }.joined(separator: ". ").replacingOccurrences(of: ".. ", with: ". ")
+        let split = program.split.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " + ", with: ", ")
+        return [split.isEmpty ? nil : split.hasSuffix(".") ? split : split + ".", end.map { "Ends \($0)." }].compactMap { $0 }.joined(separator: " ")
     }
 }
 
-/// Injuries and limits shape every plan: one row with how many, which opens the list.
+/// The assistant's phase names in plain words: "accumulation" is "building".
+enum ProgramPhase {
+    static func words(_ phase: String) -> String? {
+        let p = phase.lowercased().trimmingCharacters(in: .whitespaces)
+        guard !p.isEmpty else { return nil }
+        if p.contains("accumul") || p.contains("base") || p.contains("hypertroph") { return "building" }
+        if p.contains("intensif") { return "harder" }
+        if p.contains("deload") { return "easy week" }
+        if p.contains("realiz") || p.contains("peak") || p.contains("test") { return "test week" }
+        return p
+    }
+}
+
+/// Injuries and limits shape every plan: how many, and the first two by name. Opens the list.
 struct LimitsRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let names = model.constraints.map { Self.title($0.description) }
         Button { model.openLimits() } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "shield").foregroundStyle(Palette.text)
-                Text("Injuries and limits").foregroundStyle(Palette.text).fontWeight(.semibold)
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(names.isEmpty ? "Nothing to plan around" : "Planned around \(names.count) \(names.count == 1 ? "limit" : "limits")")
+                        .font(.headline).foregroundStyle(Palette.text)
+                    if !names.isEmpty {
+                        Text(Self.list(names)).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
+                            .multilineTextAlignment(.leading)
+                    }
+                }
                 Spacer(minLength: 8)
-                Text(model.constraints.isEmpty ? "None" : "\(model.constraints.count)")
-                    .monospacedDigit().foregroundStyle(Palette.secondary)
                 Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
             }
-            .font(.body)
-            .frame(minHeight: 50)
-            .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
-            .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+            .card(padding: 18, radius: 22)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Injuries and limits, \(model.constraints.isEmpty ? "none" : "\(model.constraints.count)")")
-        .accessibilityHint("Opens the list")
+        .accessibilityHint("Opens injuries and limits")
+    }
+
+    /// The first sentence, no full stop: "Tennis elbow from climbing".
+    static func title(_ text: String) -> String {
+        let first = text.split(separator: ".", maxSplits: 1).first.map(String.init) ?? text
+        return first.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// "Tennis elbow from climbing, old left clavicle injury and 6 more"
+    static func list(_ names: [String]) -> String {
+        let shown = names.prefix(2).enumerated().map { $0.offset == 0 ? $0.element : $0.element.prefix(1).lowercased() + $0.element.dropFirst() }
+        let rest = names.count - shown.count
+        if rest > 0 { return shown.joined(separator: ", ") + " and \(rest) more" }
+        return shown.count == 2 ? shown.joined(separator: " and ") : shown.joined()
     }
 }
 
@@ -156,20 +182,81 @@ struct WeekList: View {
     let open: (Startable) -> Void
 
     var body: some View {
-        let days = model.planDays(from: model.calendar.weekStart(model.today), newSince: newSince)
-        let done = days.reduce(0) { $0 + $1.done.count }
-        let toGo = days.filter { $0.day >= model.today }.reduce(0) { $0 + $1.open.count }
-        let missed = days.filter { $0.day < model.today }.reduce(0) { $0 + $1.open.count }
-        VStack(alignment: .leading, spacing: 12) {
+        let monday = model.calendar.weekStart(model.today)
+        let days = model.planDays(from: monday, newSince: newSince)
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("This week").font(.title3.bold()).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
+                Text("This week").font(.title2.bold()).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text([done > 0 ? "\(done) done" : nil, missed > 0 ? "\(missed) missed" : nil, toGo > 0 ? "\(toGo) to go" : nil].compactMap { $0 }.joined(separator: ", "))
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
+                Text(Self.count(days)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.secondary)
             }
-            DayDots(days: days)
             PlanDayRows(days: days, open: open)
+            NextWeekRow(monday: model.calendar.adding(days: 7, to: monday))
         }
+    }
+
+    /// "2 of 6 done", "5 done", or nothing.
+    static func count(_ days: [AppModel.PlanDay]) -> String {
+        let done = days.reduce(0) { $0 + $1.done.count }
+        let total = done + days.reduce(0) { $0 + $1.open.count }
+        if total == 0 { return "" }
+        return total > done ? "\(done) of \(total) done" : "\(done) done"
+    }
+}
+
+/// "Next week   Dec 21 to 27, 6 sessions ›", opening that week.
+struct NextWeekRow: View {
+    @Environment(AppModel.self) private var model
+    let monday: String
+
+    var body: some View {
+        let days = model.planDays(from: monday)
+        let n = days.reduce(0) { $0 + $1.open.count }
+        if n > 0 {
+            NavigationLink { WeekDetail(monday: monday) } label: {
+                HStack(spacing: 12) {
+                    Text("Next week").font(.body.weight(.semibold)).foregroundStyle(Palette.text)
+                    Spacer(minLength: 8)
+                    Text("\(WeekDetail.range(model, monday)), \(n) \(n == 1 ? "session" : "sessions")")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
+                }
+                .frame(minHeight: 58)
+                .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+/// One calendar week, day by day.
+struct WeekDetail: View {
+    @Environment(AppModel.self) private var model
+    let monday: String
+    @State private var preview: Startable?
+
+    var body: some View {
+        let days = model.planDays(from: monday)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(WeekList.count(days)).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
+                PlanDayRows(days: days) { preview = $0 }
+            }
+            .padding(.horizontal, 20).padding(.bottom, 24)
+        }
+        .screenBackground()
+        .navigationTitle(Self.range(model, monday))
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $preview) { SessionPreview(item: $0) }
+    }
+
+    /// "Dec 21 to 27", "Dec 28 to Jan 3"
+    static func range(_ model: AppModel, _ monday: String) -> String {
+        let sunday = model.calendar.adding(days: 6, to: monday)
+        guard let a = model.calendar.date(monday), let b = model.calendar.date(sunday) else { return "" }
+        let same = Calendar.current.component(.month, from: a) == Calendar.current.component(.month, from: b)
+        return a.formatted(.dateTime.month(.abbreviated).day()) + " to " + (same ? b.formatted(.dateTime.day()) : b.formatted(.dateTime.month(.abbreviated).day()))
     }
 }
 
@@ -216,14 +303,16 @@ struct DayDots: View {
     }
 }
 
-/// One row per thing on each day: what you logged (green, with what you did), what's
-/// planned, or Rest.
+
+/// One row per thing on each day, the date under the weekday: what you logged (green tick,
+/// with what you did), what's planned (ring), missed (dashed ring), or a short Rest row.
+/// Today's open session is a solid card with its own Start.
 struct PlanDayRows: View {
     @Environment(AppModel.self) private var model
     let days: [AppModel.PlanDay]
     let open: (Startable) -> Void
     @State private var stats: [String: String] = [:]
-    @ScaledMetric(relativeTo: .footnote) private var dayWidth: CGFloat = 40
+    @ScaledMetric(relativeTo: .footnote) private var dayWidth: CGFloat = 44
 
     var body: some View {
         VStack(spacing: 0) {
@@ -231,50 +320,122 @@ struct PlanDayRows: View {
                 let today = d.day == model.today
                 ForEach(d.done) { s in
                     NavigationLink { SessionDetail(session: s, gymName: model.gyms.first { $0.id == s.gymId }?.name) } label: {
-                        row(day: d.day, today: today, name: ExerciseName.plain(s.name ?? "Workout"), sub: stats[s.id],
-                            status: Text("Done").foregroundStyle(Palette.done), chevron: true)
+                        row(day: d.day, today: today, name: ExerciseName.plain(s.name ?? "Workout"), sub: stats[s.id]) { DoneMark() }
                     }
                     .buttonStyle(.plain)
+                    .accessibilityValue("Done")
                 }
                 ForEach(d.open) { item in
                     let missed = d.day < model.today
-                    Button { open(item.startable) } label: {
-                        row(day: d.day, today: today, name: item.startable.session.name, sub: nil,
-                            status: Text(item.isNew ? "Review" : today ? "Today" : missed ? "Missed" : "\(item.startable.session.estimated_minutes) min")
-                                .foregroundStyle(item.isNew || today ? Palette.accentText : Palette.secondary), chevron: true)
+                    if today && !missed {
+                        todayCard(day: d.day, item: item)
+                    } else {
+                        Button { open(item.startable) } label: {
+                            row(day: d.day, today: today, name: item.startable.session.name,
+                                sub: missed ? "Missed" : "\(item.startable.session.estimated_minutes) min", isNew: item.isNew) {
+                                if missed {
+                                    Circle().strokeBorder(Palette.secondary, style: StrokeStyle(lineWidth: 2, dash: [3, 3])).frame(width: 28, height: 28)
+                                } else {
+                                    Circle().strokeBorder(Palette.text, lineWidth: 2).frame(width: 28, height: 28)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(missed ? "Missed" : "Planned")
+                        .accessibilityHint("Shows the session, with Start")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Shows the session, with Start")
                 }
                 if d.done.isEmpty && d.open.isEmpty {
-                    row(day: d.day, today: today, name: "Rest", sub: nil, status: Text(""), chevron: false, dim: true)
-                        .accessibilityElement(children: .combine)
+                    HStack(spacing: 12) {
+                        dateColumn(d.day, today: today, dim: true)
+                        Text("Rest").font(.body.weight(.semibold)).foregroundStyle(Palette.secondary)
+                        Spacer()
+                    }
+                    .frame(minHeight: 50)
+                    .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                    .accessibilityElement(children: .combine)
                 }
             }
             Rectangle().fill(Palette.hairline).frame(height: 1)
         }
-        .task(id: days.flatMap { $0.done.map(\.id) }) { stats = model.sessionStatLines(days.flatMap(\.done)) }
+        .task(id: days.flatMap { $0.done.map(\.id) }) {
+            stats = model.sessionStatLines(days.flatMap(\.done)).mapValues { $0.replacingOccurrences(of: " · ", with: ", ") }
+        }
     }
 
-    func row(day: String, today: Bool, name: String, sub: String?, status: Text, chevron: Bool, dim: Bool = false) -> some View {
-        HStack(spacing: 10) {
-            Text(model.calendar.date(day)?.formatted(.dateTime.weekday(.abbreviated)) ?? "")
-                .font(.footnote.weight(today ? .heavy : .bold))
-                .foregroundStyle(today ? Palette.accentText : Palette.secondary)
-                .frame(width: dayWidth, alignment: .leading)
+    func dateColumn(_ day: String, today: Bool, dim: Bool = false) -> some View {
+        let date = model.calendar.date(day)
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(date?.formatted(.dateTime.weekday(.abbreviated)) ?? "").font(.caption.weight(.bold))
+                .foregroundStyle(today ? Palette.text : Palette.secondary)
+            Text(date?.formatted(.dateTime.day()) ?? "").font(.title3.weight(.bold)).monospacedDigit()
+                .foregroundStyle(dim ? Palette.secondary : Palette.text)
+        }
+        .frame(width: dayWidth, alignment: .leading)
+    }
+
+    func row<Mark: View>(day: String, today: Bool, name: String, sub: String?, isNew: Bool = false, @ViewBuilder mark: () -> Mark) -> some View {
+        HStack(spacing: 12) {
+            dateColumn(day, today: today)
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.body.weight(today ? .bold : .semibold))
-                    .foregroundStyle(dim ? Palette.secondary : Palette.text).multilineTextAlignment(.leading)
-                if let sub { Text(sub).font(.footnote).foregroundStyle(Palette.secondary) }
+                HStack(spacing: 8) {
+                    Text(name).font(.body.weight(.semibold)).foregroundStyle(Palette.text).multilineTextAlignment(.leading)
+                    if isNew { TapeTag("New") }
+                }
+                if let sub { Text(sub).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary) }
             }
             Spacer(minLength: 8)
-            status.font(.subheadline.weight(.bold))
+            mark()
             Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
-                .opacity(chevron ? 1 : 0)
         }
-        .padding(.vertical, 8).frame(minHeight: 54)
+        .padding(.vertical, 10).frame(minHeight: 66)
         .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
         .contentShape(Rectangle())
+    }
+
+    /// Today's session: a solid card, the row opening the preview and Start right there.
+    func todayCard(day: String, item: AppModel.PlanDay.Open) -> some View {
+        let s = item.startable
+        return HStack(spacing: 12) {
+            Button { open(s) } label: {
+                HStack(spacing: 12) {
+                    dateColumn(day, today: true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(s.session.name).font(.headline).foregroundStyle(Palette.text).multilineTextAlignment(.leading)
+                        Text(s.session.glance).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
+                    }
+                    Spacer(minLength: 4)
+                }
+                .frame(minHeight: 64)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows the session")
+            if model.activeWorkout == nil {
+                Button("Start") { model.start(s, gym: model.gymFor(session: s.session)) }
+                    .font(.headline).foregroundStyle(Palette.onAccent)
+                    .padding(.horizontal, 20).frame(minHeight: 48)
+                    .background(Palette.accent, in: Capsule())
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Start \(s.session.name)")
+            }
+        }
+        .padding(.leading, 8).padding(.trailing, 12).padding(.vertical, 8)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(.horizontal, -8).padding(.vertical, 6)
+    }
+}
+
+/// The green tick disc for done (shape and color, no word).
+struct DoneMark: View {
+    var size: CGFloat = 28
+    var body: some View {
+        ZStack {
+            Circle().fill(Palette.done)
+            Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(Palette.onDone)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 
