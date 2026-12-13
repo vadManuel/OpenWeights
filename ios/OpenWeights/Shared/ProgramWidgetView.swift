@@ -72,7 +72,7 @@ struct ProgramWidgetView: View {
                     WTag(text: day, ink: day != "Today")
                     Text(next.name).font(.system(size: 17, weight: .heavy).width(.expanded)).foregroundStyle(WColor.text)
                         .lineLimit(2).minimumScaleFactor(0.7)
-                    Text("\(next.exercises) \(next.exercises == 1 ? "lift" : "lifts"), \(next.minutes) min").font(.caption2.weight(.semibold))
+                    Text("\(next.exercises) \(next.exercises == 1 ? "exercise" : "exercises"), \(next.minutes) min").font(.caption2.weight(.semibold))
                         .foregroundStyle(WColor.secondary).lineLimit(1)
                     if let lift = next.lifts?.first {
                         Text([lift.name, lift.load.map { $0.hasPrefix("pin") ? $0 : "\($0) × \(lift.reps ?? "")" }].compactMap { $0 }.joined(separator: ", "))

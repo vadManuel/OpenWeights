@@ -47,7 +47,7 @@ struct NextUpWidgetView: View {
             dayTag(next)
             Text(next.name).font(.system(size: 19, weight: .heavy).width(.expanded)).foregroundStyle(WColor.text)
                 .lineLimit(2).minimumScaleFactor(0.6)
-            Text("\(next.exercises) \(next.exercises == 1 ? "lift" : "lifts"), \(next.minutes) min").font(.caption.weight(.semibold))
+            Text("\(next.exercises) \(next.exercises == 1 ? "exercise" : "exercises"), \(next.minutes) min").font(.caption.weight(.semibold))
                 .foregroundStyle(WColor.secondary).lineLimit(1)
         }
     }
@@ -146,7 +146,7 @@ struct LockNextView: View {
                     Text(lift.name + (next.exercises > 1 ? ", then \(next.exercises - 1) more" : ""))
                         .font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 } else {
-                    Text("\(next.exercises) lifts, \(next.minutes) min").font(.system(size: 13, weight: .semibold))
+                    Text("\(next.exercises) \(next.exercises == 1 ? "exercise" : "exercises"), \(next.minutes) min").font(.system(size: 13, weight: .semibold))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
