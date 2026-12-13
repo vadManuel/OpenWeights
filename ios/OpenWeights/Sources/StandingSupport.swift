@@ -3,7 +3,10 @@ import OpenWeightsKit
 
 /// The score and the awards, worked out from the history on the phone.
 struct Standing: Sendable {
+    /// Strength.
     var score: Score?
+    /// Cardio minutes a week.
+    var cardio: CardioVolume?
     var awards: [Award]
     /// The "we went through your history" note is still open.
     var showIntro: Bool
@@ -57,7 +60,7 @@ extension Standing {
             try? db.setSetting(.awards, s)
             seen = s
         }
-        return Standing(score: score, awards: awards, showIntro: !(seen?.introDone ?? true))
+        return Standing(score: score, cardio: CardioVolume.compute(log, today: today), awards: awards, showIntro: !(seen?.introDone ?? true))
     }
 }
 

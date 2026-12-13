@@ -472,7 +472,7 @@ public struct SnapshotBuilder: Sendable {
         let scoreOut = score.flatMap { s -> Snapshot.LongTerm.ScoreOut? in
             guard let best = s.best else { return nil }
             let before = s.value(on: cal.adding(days: -28, to: today)) ?? Score.start
-            return .init(about: "Starts at 1,000 at the user's first workout; 1,100 = 10% better. A chained index of estimated 1-rep maxes and run/row pace, weighted by what they train most. Ranks are plate colours, kept once reached.",
+            return .init(about: "Strength only. Starts at 1,000 at the user's first lift; 1,100 = 10% stronger. A chained index of estimated 1-rep maxes, weighted by what they train most in the last 12 weeks; cardio is tracked separately as minutes a week. Ranks are plate colours, kept once reached.",
                          now: Int(s.current.rounded()), best: Int(best.value.rounded()), best_date: best.day, rank: s.rank.name,
                          change_28d: Int((s.current - before).rounded()),
                          last_workout_change: s.lastWorkout.map { Int($0.change.rounded()) })

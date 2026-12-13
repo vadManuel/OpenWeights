@@ -133,6 +133,8 @@ public enum HealthSync {
             guard let modality = w.modality else { continue }
             result.available[modality, default: 0] += 1
             guard settings.brings(modality) else { continue }
+            // Two apps saving the same ride (Strava and Wahoo, Strava and the Watch): one is enough.
+            if try duplicatesHealthWorkout(w, modality: modality, db) { continue }
             try add(w, modality: modality, db, cal: cal)
             linked.insert(w.id)
             result.added += 1
@@ -173,6 +175,55 @@ public enum HealthSync {
             let overlap = min(end, w.end).timeIntervalSince(max(s.startedAt, w.start))
             return overlap >= length / 2
         }
+    }
+
+    /// Two workouts of the same kind overlapping by at least half of the shorter one.
+    static func same(_ a: (start: Date, end: Date), _ b: (start: Date, end: Date)) -> Bool {
+        let shorter = max(60, min(a.end.timeIntervalSince(a.start), b.end.timeIntervalSince(b.start)))
+        return min(a.end, b.end).timeIntervalSince(max(a.start, b.start)) >= shorter / 2
+    }
+
+    /// A workout already brought in from Health, of the same kind, covering this one.
+    static func duplicatesHealthWorkout(_ w: HealthWorkout, modality: String, _ db: Database) throws -> Bool {
+        let rows = try Row.fetchAll(db, sql: """
+            SELECT s.started_at AS start, s.ended_at AS end FROM session s JOIN cardio_log c ON c.session_id = s.id
+            WHERE s.source = 'healthkit' AND c.modality = ? AND s.started_at <= ? AND s.started_at >= ?
+            """, arguments: [modality, w.end, w.start.addingTimeInterval(-24 * 3600)])
+        return rows.contains { r in
+            let start: Date = r["start"]
+            return same((start, (r["end"] as Date?) ?? start), (w.start, w.end))
+        }
+    }
+
+    /// Removes Health workouts that came in twice before the check above existed, keeping the
+    /// one with the most in it (distance, heart rate). Returns how many went.
+    @discardableResult
+    public static func removeDuplicates(_ db: Database) throws -> Int {
+        struct W { var id: String; var start: Date; var end: Date; var modality: String; var richness: Int }
+        let rows = try Row.fetchAll(db, sql: """
+            SELECT s.id, s.started_at AS start, s.ended_at AS end, c.modality,
+                   (c.distance_m IS NOT NULL) + (c.avg_hr IS NOT NULL) AS richness
+            FROM session s JOIN cardio_log c ON c.session_id = s.id
+            WHERE s.source = 'healthkit' ORDER BY s.started_at
+            """)
+        let list = rows.map { r -> W in
+            let start: Date = r["start"]
+            return W(id: r["id"], start: start, end: (r["end"] as Date?) ?? start, modality: r["modality"], richness: r["richness"])
+        }
+        var gone: Set<String> = []
+        for (i, a) in list.enumerated() where !gone.contains(a.id) {
+            var j = i + 1
+            while j < list.count, list[j].start <= a.end {
+                let b = list[j]
+                if !gone.contains(b.id), b.modality == a.modality, same((a.start, a.end), (b.start, b.end)) {
+                    // Keep the richer one; on a tie, the one that came in first.
+                    if b.richness > a.richness { gone.insert(a.id); break } else { gone.insert(b.id) }
+                }
+                j += 1
+            }
+        }
+        for id in gone { try db.execute(sql: "DELETE FROM session WHERE id = ?", arguments: [id]) }
+        return gone.count
     }
 
     static func add(_ w: HealthWorkout, modality: String, _ db: Database, cal: LocalCalendar) throws {

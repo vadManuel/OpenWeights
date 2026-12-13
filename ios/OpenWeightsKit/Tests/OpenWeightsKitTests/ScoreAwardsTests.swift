@@ -51,13 +51,37 @@ struct ScoreTests {
         #expect(score.byArea(since: nil).first?.name == "Push")
     }
 
-    @Test func timeOffHoldsThreeWeeksThenSlipsSlowly() throws {
+    @Test func timeOffHoldsThreeWeeksThenSlipsSlowlyThenHolds() throws {
         let log = TrainingLog(sessions: weekly(from: "2026-01-05", 3) { _ in [("lat_pulldown", 80, 8)] })
-        let score = try #require(Score.compute(log, today: "2026-04-20", calendar: cal))
         let lastWorkout = "2026-01-19"
+        let score = try #require(Score.compute(log, today: "2026-09-01", calendar: cal))
         #expect(score.value(on: cal.adding(days: 21, to: lastWorkout)) == 1000)
-        // ~12 weeks past the grace period: about 1% a week.
-        #expect(abs(score.current - 1000 * pow(0.99, Double(cal.days(from: lastWorkout, to: "2026-04-20") - 21) / 7)) < 2)
+        // About 1% a week from week 3 until it leaves the last 12 weeks, then it holds.
+        let held = 1000 * pow(0.99, 8.0)
+        #expect(abs(score.value(on: cal.adding(days: 84, to: lastWorkout))! - held) < 2)
+        #expect(abs(score.current - held) < 2)
+    }
+
+    @Test func aLiftYouStopDoingStopsDraggingIt() throws {
+        // Bench and squat for 8 weeks, then bench alone (flat) for 30 weeks.
+        let sessions = weekly(from: "2026-01-05", 38) { i in
+            [("barbell_bench_press", 100, 5)] + (i < 8 ? [("barbell_back_squat", 140, 5)] : [])
+        }
+        let score = try #require(Score.compute(TrainingLog(sessions: sessions), today: "2026-09-28", calendar: cal))
+        // The squat slips a little while it's still among recent workouts, then drops out.
+        #expect(score.current > 970)
+        let later = try #require(Score.compute(TrainingLog(sessions: sessions), today: "2026-06-01", calendar: cal))
+        #expect(abs(score.current - later.current) < 1)
+    }
+
+    @Test func aTypoFadesInsteadOfSettingTheBar() throws {
+        // A 10x typo, then normal weeks: it fades like time off (about 1% a week) back to where
+        // the lift really is, never below.
+        var sessions = weekly(from: "2026-01-05", 3) { _ in [("lat_pulldown", 60, 8)] }
+        sessions.append(w("2026-01-26", [("lat_pulldown", 600, 8)]))
+        sessions += weekly(from: "2026-02-02", 30) { _ in [("lat_pulldown", 60, 8)] }
+        let score = try #require(Score.compute(TrainingLog(sessions: sessions), today: "2026-08-25", calendar: cal))
+        #expect(abs(score.current - 1000) < 1)
     }
 
     @Test func oneOddWorkoutCantSwingIt() throws {
@@ -70,12 +94,14 @@ struct ScoreTests {
         #expect(try #require(Score.compute(dip, today: "2026-01-20", calendar: cal)).current == 1000)
     }
 
-    @Test func runningPaceCountsAndLastWorkoutNamesWhatMovedIt() throws {
+    @Test func cardioNeverMovesStrengthAndLastWorkoutNamesWhatMovedIt() throws {
         let run = { (m: Double) in [TrainingLog.Cardio(modality: "run", durationS: 1200, distanceM: m)] }
-        let log = TrainingLog(sessions: [w("2026-03-02", [], cardio: run(3000)), w("2026-03-04", [], cardio: run(3300))])
+        #expect(Score.compute(TrainingLog(sessions: [w("2026-03-02", [], cardio: run(3000))]), today: "2026-03-05", calendar: cal) == nil)
+        let log = TrainingLog(sessions: [w("2026-03-02", [("lat_pulldown", 60, 8)], cardio: run(3000)),
+                                         w("2026-03-04", [("lat_pulldown", 66, 8)], cardio: run(1500))])
         let score = try #require(Score.compute(log, today: "2026-03-05", calendar: cal))
         #expect(abs(score.current - 1100) < 1)
-        #expect(score.lastWorkout?.movers == ["Running"])
+        #expect(score.lastWorkout?.movers == ["Lat Pulldown"])
     }
 
     @Test func leftOutWorkoutsDontCount() throws {
@@ -84,6 +110,35 @@ struct ScoreTests {
         odd.sets[0].counts = false
         sessions.append(odd)
         #expect(try #require(Score.compute(TrainingLog(sessions: sessions), today: "2026-01-20", calendar: cal)).current == 1000)
+    }
+}
+
+struct CardioVolumeTests {
+    func cardio(_ day: String, _ modality: String, minutes: Double) -> TrainingLog.Session {
+        w(day, [], cardio: [TrainingLog.Cardio(modality: modality, durationS: Int(minutes * 60), distanceM: nil)])
+    }
+
+    @Test func minutesAWeekOverTheLastFourWeeks() throws {
+        let log = TrainingLog(sessions: [cardio("2026-03-02", "run", minutes: 30), cardio("2026-03-10", "elliptical", minutes: 40),
+                                         cardio("2026-03-20", "bike", minutes: 50), cardio("2026-01-05", "row", minutes: 100)])
+        let v = try #require(CardioVolume.compute(log, today: "2026-03-29"))
+        #expect(v.current == 30)                     // 120 minutes in 28 days
+        #expect(v.perWeek(on: "2026-01-10") == 25)  // the row, alone
+        #expect(v.first == "2026-01-05")
+        #expect(v.byKind(since: "2026-03-01").map(\.name) == ["Ride", "Elliptical", "Run"])
+    }
+
+    @Test func weeksRunToTodayWithEmptyWeeksIncluded() throws {
+        let v = try #require(CardioVolume.compute(TrainingLog(sessions: [cardio("2026-03-03", "run", minutes: 20)]), today: "2026-03-25"))
+        let weeks = v.weeks()
+        #expect(weeks.map(\.start) == ["2026-03-02", "2026-03-09", "2026-03-16", "2026-03-23"])
+        #expect(weeks.map(\.minutes) == [20, 0, 0, 0])
+        #expect(weeks.last?.average == 5)
+    }
+
+    @Test func aTimerLeftRunningDoesntCountAndNoCardioIsNil() {
+        #expect(CardioVolume.compute(TrainingLog(sessions: [cardio("2026-03-03", "bike", minutes: 72 * 60)]), today: "2026-03-05") == nil)
+        #expect(CardioVolume.compute(TrainingLog(sessions: [w("2026-03-03", [("lat_pulldown", 60, 8)])]), today: "2026-03-05") == nil)
     }
 }
 

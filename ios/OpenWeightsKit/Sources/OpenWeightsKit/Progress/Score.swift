@@ -1,17 +1,19 @@
 import Foundation
 
-/// One number for how much better you've become. Everyone starts at 1,000; 1,100 means 10%
-/// better than at the start.
+/// Strength: one number for how much stronger you've become. Everyone starts at 1,000; 1,100
+/// means 10% stronger than at the start. Cardio isn't in it: that's minutes a week
+/// (CardioVolume), since the pace of easy runs says little about fitness.
 ///
-/// It's a chained index, like a stock index: each lift (and running or rowing pace) has a level,
-/// and from one workout to the next the score moves by the weighted average change of those
-/// levels, weighted by how often each one shows up in the last 20 workouts. A lift joins the
-/// day it's first done without moving anything, so starting a new exercise never makes a jump.
+/// It's a chained index, like a stock index: each lift has a level, and from one workout to
+/// the next the score moves by the weighted average change of those levels, weighted by how
+/// often each one shows up in the last 20 workouts of the last 12 weeks. A lift joins the day
+/// it's first done without moving anything, so starting a new exercise never makes a jump, and
+/// one not done for 12 weeks stops counting, so something you stopped doing can't drag it.
 ///
 /// A lift's level is its trend (the best estimated 1-rep max of its last 3 workouts, restarting
 /// after a 3-week break). After time off it holds for 3 weeks, then slips at most 1% a week
 /// (never below 70% of where it was) until training catches it up. One workout moves a lift
-/// at most 20%, so a typo or a different machine can't swing it.
+/// at most 20%, and raises its bar no further, so a typo or a different machine can't swing it.
 public struct Score: Sendable, Equatable {
     public struct Point: Sendable, Equatable, Identifiable {
         public var id: String { day }
@@ -39,7 +41,7 @@ public struct Score: Sendable, Equatable {
 
     /// Where the points came from, grouped.
     public enum Area: String, CaseIterable, Sendable, Identifiable {
-        case pull = "Pull", legs = "Legs", push = "Push", core = "Core", cardio = "Cardio", prehab = "Prehab"
+        case pull = "Pull", legs = "Legs", push = "Push", core = "Core", cardio = "Conditioning", prehab = "Prehab"
         public var id: String { rawValue }
     }
 
@@ -50,7 +52,7 @@ public struct Score: Sendable, Equatable {
     }
 
     public var points: [Point]
-    /// Points each item (lift id, or "cardio:run") added on each day, summing to the day's change.
+    /// Points each lift added on each day, summing to the day's change.
     var moves: [String: [(item: String, points: Double)]]
     var names: [String: String]
     var areas: [String: Area]
@@ -108,6 +110,8 @@ public struct Score: Sendable, Equatable {
     static let floor = 0.7
     static let maxStep = log(1.2)
     static let window = 20
+    /// Workouts older than this don't weigh in: something you stopped doing stops moving the score.
+    static let recentDays = 84
 
     /// The score's history up to `today`. Nil until there's something to measure.
     public static func compute(_ log: TrainingLog, today: String, calendar: LocalCalendar) -> Score? {
@@ -123,14 +127,6 @@ public struct Score: Sendable, Equatable {
                 if names[set.exerciseId] == nil, let info = log.exercise(set.exerciseId) {
                     names[set.exerciseId] = info.name; areas[set.exerciseId] = area(pattern: info.pattern)
                 }
-            }
-            for c in s.cardio {
-                guard ["run", "row"].contains(c.modality), c.durationS >= 600, let d = c.distanceM, d > 0 else { continue }
-                // Speed as a 20-minute equivalent (Riegel), so a longer run at a slower pace isn't "worse".
-                let v = d / Double(c.durationS) * pow(Double(c.durationS) / 1200, 0.06 / 1.06)
-                let id = "cardio:\(c.modality)"
-                items[id] = max(items[id] ?? 0, v)
-                names[id] = c.modality == "run" ? "Running" : "Rowing"; areas[id] = .cardio
             }
             guard !items.isEmpty else { continue }
             byDay[s.day, default: [:]].merge(items) { max($0, $1) }
@@ -159,20 +155,34 @@ public struct Score: Sendable, Equatable {
         var points: [Point] = []
         var moves: [String: [(String, Double)]] = [:]
         var sessionCursor = 0
+        var previousTick = ticks.first ?? 0
 
         for tick in ticks {
+            defer { previousTick = tick }
             let trained = byNumber[tick] ?? [:]
             while sessionCursor < sessionNumbers.count, sessionNumbers[sessionCursor].day <= tick { sessionCursor += 1 }
             var weight: [String: Double] = [:]
-            for s in sessionNumbers[max(0, sessionCursor - window)..<sessionCursor] { for i in s.items { weight[i, default: 0] += 1 } }
+            for s in sessionNumbers[max(0, sessionCursor - window)..<sessionCursor] where tick - s.day < recentDays {
+                for i in s.items { weight[i, default: 0] += 1 }
+            }
 
             // (item, weight, log change) for every item that had a level before today.
             var deltas: [(id: String, w: Double, d: Double)] = []
             for (id, var item) in items {
+                // Not in recent workouts: it's on hold. Its slip clock stops too, so a comeback
+                // doesn't win back points the score never took away.
+                if weight[id] == nil {
+                    item.anchorDay += tick - previousTick
+                    items[id] = item
+                    continue
+                }
                 let slipWeeks = Double(max(0, tick - item.anchorDay - graceDays)) / 7
                 let slipped = item.anchor * max(floor, pow(slipPerWeek, slipWeeks))
                 var level = slipped
-                if let v = trained[id] {
+                if var v = trained[id] {
+                    // One workout raises the bar at most as far as it can move the score, so a
+                    // typo fades instead of setting a lift never done.
+                    v = min(v, item.level * exp(maxStep))
                     if let last = item.recent.last, tick - last.day > graceDays { item.recent = [] }
                     item.recent.append((tick, v)); item.recent = Array(item.recent.suffix(3))
                     let trend = item.recent.map(\.v).max() ?? v

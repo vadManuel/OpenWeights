@@ -223,6 +223,12 @@ public final class AppDatabase: Sendable {
             // Matching Health workouts looks sessions up by start time, years of them at a time.
             try db.create(index: "session_on_started_at", on: "session", columns: ["started_at"])
         }
+        // Foreign keys stay on (immediate) so deleting a session takes its cardio and sets with it:
+        // with the default deferred checks, cascades don't run and the final check fails.
+        m.registerMigration("v10: health workouts brought in twice", foreignKeyChecks: .immediate) { db in
+            // Before the check at import, a ride saved by two apps came in twice.
+            try HealthSync.removeDuplicates(db)
+        }
         return m
     }
 }

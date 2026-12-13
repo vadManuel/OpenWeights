@@ -151,12 +151,12 @@ struct CelebrationView: View {
                         .font(.stamped(56, weight: .black)).foregroundStyle(Palette.text)
                         .contentTransition(.numericText(value: scoreShown ?? score))
                     if let ch = c.change {
-                        Text("+\(ch.scoreText) score").font(.headline.weight(.heavy)).foregroundStyle(Palette.onAccent)
+                        Text("+\(ch.scoreText) strength").font(.headline.weight(.heavy)).foregroundStyle(Palette.onAccent)
                             .padding(.horizontal, 10).padding(.vertical, 4).background(Palette.accent, in: Capsule())
                     }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Score \(score.scoreText)" + (c.change.map { ", up \($0.scoreText)" } ?? ""))
+                .accessibilityLabel("Strength \(score.scoreText)" + (c.change.map { ", up \($0.scoreText)" } ?? ""))
                 if !c.movers.isEmpty {
                     Text("\(c.movers.joined(separator: " and ")) moved it.").font(.subheadline).foregroundStyle(Palette.secondary)
                 }

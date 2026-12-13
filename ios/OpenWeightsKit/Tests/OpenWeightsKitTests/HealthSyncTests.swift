@@ -199,3 +199,71 @@ struct HealthSyncTests {
         #expect(metrics == 0 && readState == nil)
     }
 }
+
+/// The same ride saved to Health by two apps comes in once.
+struct HealthDuplicateTests {
+    let utc = TimeZone(identifier: "UTC")!
+    let iso = ISO8601DateFormatter()
+    func d(_ s: String) -> Date { iso.date(from: s)! }
+    func ride(_ id: String, _ start: String, minutes: Double, _ source: String, distance: Double? = nil, modality: String = "bike") -> HealthWorkout {
+        HealthWorkout(id: id, start: d(start), end: d(start).addingTimeInterval(minutes * 60), modality: modality, name: "Ride",
+                      sourceName: source, distanceM: distance)
+    }
+    func count(_ db: AppDatabase) throws -> Int { try db.writer.read { try WorkoutSession.fetchCount($0) } }
+
+    @Test func aRideFromTwoAppsComesInOnce() throws {
+        let db = try AppDatabase.inMemory()
+        let r = try db.writer.write { try HealthSync.apply([ride("A", "2023-10-14T13:00:00Z", minutes: 264, "Wahoo", distance: 110_000),
+                                                            ride("B", "2023-10-14T13:01:00Z", minutes: 263, "Strava", distance: 110_000)],
+                                                           window: nil, settings: .init(), $0, timeZone: utc) }
+        #expect(r.added == 1)
+        #expect(try count(db) == 1)
+    }
+
+    @Test func backToBackRunsAreNotTheSameWorkout() throws {
+        let db = try AppDatabase.inMemory()
+        try db.writer.write { _ = try HealthSync.apply([ride("A", "2015-01-02T10:00:00Z", minutes: 10, "Watch", modality: "run"),
+                                                        ride("B", "2015-01-02T10:11:00Z", minutes: 10, "Watch", modality: "run"),
+                                                        ride("C", "2015-01-02T10:05:00Z", minutes: 10, "Watch", modality: "walk")],
+                                                       window: nil, settings: .init(kinds: ["walk": true]), $0, timeZone: utc) }
+        #expect(try count(db) == 3)
+    }
+
+    @Test func duplicatesAlreadyInHistoryAreRemovedKeepingTheRicherOne() throws {
+        let db = try AppDatabase.inMemory()
+        try db.writer.write { db in
+            for (id, src, dist) in [("A", "Strava", nil), ("B", "Wahoo", 110_000.0 as Double?)] {
+                try HealthSync.add(ride(id, "2023-10-14T13:00:00Z", minutes: 264, src, distance: dist), modality: "bike", db,
+                                   cal: LocalCalendar(timeZone: utc))
+            }
+            #expect(try HealthSync.removeDuplicates(db) == 1)
+        }
+        let left = try db.writer.read { try WorkoutSession.fetchAll($0) }
+        #expect(left.map(\.healthSource) == ["Wahoo"])
+    }
+}
+
+/// The one-time clean-up runs inside a migration: it must leave no orphans, or the database
+/// won't open (this broke on a real phone's copy before foreign keys were kept on).
+struct HealthDuplicateMigrationTests {
+    @Test func theCleanUpMigrationRemovesDuplicatesAndTheirCardio() throws {
+        var config = Configuration()
+        config.foreignKeysEnabled = true
+        let queue = try DatabaseQueue(configuration: config)
+        try AppDatabase.migrator.migrate(queue, upTo: "v9: session start index")
+        let utc = TimeZone(identifier: "UTC")!
+        let start = ISO8601DateFormatter().date(from: "2023-10-14T13:00:00Z")!
+        try queue.write { db in
+            for (id, src) in [("A", "Strava"), ("B", "Wahoo")] {
+                try HealthSync.add(HealthWorkout(id: id, start: start, end: start.addingTimeInterval(4 * 3600), modality: "bike",
+                                                 name: "Ride", sourceName: src, distanceM: 100_000), modality: "bike", db,
+                                   cal: LocalCalendar(timeZone: utc))
+            }
+        }
+        let db = try AppDatabase(queue)   // runs v10
+        let (sessions, cardio, orphans) = try db.writer.read { db in
+            (try WorkoutSession.fetchCount(db), try CardioLog.fetchCount(db), try Row.fetchAll(db, sql: "PRAGMA foreign_key_check").count)
+        }
+        #expect(sessions == 1 && cardio == 1 && orphans == 0)
+    }
+}

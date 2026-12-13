@@ -210,7 +210,7 @@ public enum AwardBook {
             let ranks = Score.Rank.allCases.dropFirst()
             var rank = Award(id: "rank", name: "Rank", group: .stronger, art: .belt,
                              tiers: ranks.enumerated().map { i, r in .init(threshold: r.threshold, mark: n(r.threshold), title: r.name, metal: Self.metal(i), rank: r) },
-                             rule: "Your score reaching each plate. Kept once reached.", earned: [], progress: score?.current ?? Score.start,
+                             rule: "Your strength score reaching each plate. Kept once reached.", earned: [], progress: score?.current ?? Score.start,
                              progressText: n(score?.current ?? Score.start))
             if let score { rank.earned = ladder(score.points.map { ($0.day, $0.value + 0.5) }, ranks.map(\.threshold)) }
             out.append(rank)

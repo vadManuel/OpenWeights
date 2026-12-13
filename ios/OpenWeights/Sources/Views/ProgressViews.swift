@@ -70,8 +70,11 @@ struct ProgressTab: View {
                         } else {
                             if let standing = data.standing {
                                 VStack(spacing: 14) {
-                                    if let score = standing.score {
-                                        NavigationLink(value: ScoreRoute()) { ScoreCard(score: score) }.buttonStyle(.plain)
+                                    if standing.score != nil || standing.cardio != nil {
+                                        NavigationLink(value: ScoreRoute()) {
+                                            ScoreCard(trend: TrainingTrend(score: standing.score, cardio: standing.cardio, range: range, today: model.today))
+                                        }
+                                        .buttonStyle(.plain)
                                     }
                                     NavigationLink(value: AwardsRoute()) { AwardsCard(standing: standing) }.buttonStyle(.plain)
                                 }
