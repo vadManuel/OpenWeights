@@ -177,6 +177,42 @@ def map_muscles(src, n, pattern):
     return primary, secondary
 
 
+# Which machine a source "machine" exercise needs, by name; first match wins. Anything
+# unmatched (leverage deadlift, leverage shrug) keeps the old "machines" item.
+MACHINE_RULES = [
+    (r"reverse hyper", "ghd"),
+    (r"glute ham", "ghd"),
+    (r"hyperextension", "back_extension_bench"),
+    (r"chair squat|lunge sprint", "smith_machine"),
+    (r"hack squat|machine squat", "hack_squat_machine"),
+    (r"leg extension", "leg_extension_machine"),
+    (r"leg curl", "leg_curl_machine"),
+    (r"abduct", "hip_abductor_machine"),
+    (r"adduct", "hip_adductor_machine"),
+    (r"calf", "calf_raise_machine"),
+    (r"butterfly|machine fly|pec deck", "pec_deck_machine"),
+    (r"chest press|bench press", "chest_press_machine"),
+    (r"shoulder press|shoulder \(military\) press|military", "shoulder_press_machine"),
+    (r"t-bar", "t_bar_row_machine"),
+    (r"\brow\b", "row_machine"),
+    (r"pull-?up|\bchin", "assisted_pull_up_machine"),
+    (r"dip machine", "seated_dip_machine"),
+    (r"bicep|preacher", "biceps_curl_machine"),
+    (r"tricep", "triceps_extension_machine"),
+    (r"ab crunch", "ab_crunch_machine"),
+]
+MACHINE_IDS = {item for _, item in MACHINE_RULES} - {"smith_machine"}
+STRONGMAN_RULES = [
+    (r"atlas", "atlas_stones"), (r"\bkeg\b", "keg"), (r"log lift", "log"), (r"yoke", "yoke"),
+    (r"conan", "conans_wheel"), (r"circus bell", "circus_bell"), (r"rickshaw", "rickshaw"),
+    (r"car deadlift", "car_deadlift_frame"), (r"tire", "tire"), (r"sledgehammer", "sledgehammer"),
+]
+SPECIALTY_RULES = [
+    (r"chains", "chains"), (r"axle", "axle_bar"), (r"rope climb", "climbing_rope"), (r"heavy bag", "heavy_bag"),
+    (r"balance board", "balance_board"), (r"head harness", "neck_harness"),
+]
+
+
 def map_equipment(src, n, pattern):
     eq = list(EQUIPMENT_MAP[src.get("equipment")])
 
@@ -214,8 +250,9 @@ def map_equipment(src, n, pattern):
         add("barbell", "squat_rack")
     if has(r"\bsled\b|prowler", n):
         add("sled")
-    if has(r"tire|atlas|keg|log lift|yoke|conan|circus bell|rickshaw|\bcar\b|sledgehammer", n):
-        add("strongman_implements")
+    for pat, item in STRONGMAN_RULES:
+        if has(pat, n):
+            add(item)
     if has(r"box jump|box skip|box shuffle|depth jump|\bbox\b", n) and not eq:
         add("plyo_box")
     if has(r"\bplate", n):
@@ -226,16 +263,26 @@ def map_equipment(src, n, pattern):
         add("battle_ropes")
     if has(r"ab roller", n):
         add("ab_wheel")
-    if has(r"chains|axle|rope climb|heavy bag|balance board|head harness", n):
-        add("specialty")
+    for pat, item in SPECIALTY_RULES:
+        if has(pat, n):
+            add(item)
     if has(r"with bands|band ", n):
         add("resistance_bands")
     if has(r"hyperextension", n) and not has(r"no hyperextension bench|\bball\b", n):
         add("machines")
     if has(r"no hyperextension bench", n):
         add("bench")
+    # "machines" from the source names no machine: say which one, from the name.
+    if "machines" in eq:
+        for pat, item in MACHINE_RULES:
+            if has(pat, n):
+                drop("machines")
+                if item == "smith_machine":
+                    drop("barbell")
+                add(item)
+                break
     # Benches. Machines and cables don't need a separate bench.
-    if not {"machines", "smith_machine", "leg_press"} & set(eq):
+    if not ({"machines", "smith_machine", "leg_press", "back_extension_bench", "ghd"} | MACHINE_IDS) & set(eq):
         if has(r"incline", n) and not has(r"push-?up", n):
             add("incline_bench")
         elif has(r"\bbench\b|decline|preacher|flat bench", n) and not has(r"to a bench|bench sprint", n):

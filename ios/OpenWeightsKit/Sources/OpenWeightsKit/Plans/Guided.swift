@@ -636,6 +636,8 @@ extension LoadResolver {
             options = subsetSums(pairs).map { bar + 2 * $0 }.sorted()
         case let .dumbbells(list)?, let .kettlebells(list)?:
             options = list.sorted()
+        case let .machine(m)?:
+            options = m.loads
         case let .stack(step, max)?:
             let v = up ? load + step : load - step
             return Swift.max(step, max.map { Swift.min($0, v) } ?? v)

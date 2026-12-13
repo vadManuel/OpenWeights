@@ -44,9 +44,23 @@ export const PATTERNS = vocab.patterns.map((p) => p.id) as [string, ...string[]]
 export const MEASURES = vocab.measures.map((m) => m.id) as [string, ...string[]];
 /** Every equipment id the server accepts, legacy ids included. */
 export const EQUIPMENT = vocab.equipment.map((e) => e.id) as [string, ...string[]];
-/** The ids offered to the assistant: no legacy ids (climbing_wall is now bouldering_wall and rope_wall). */
+/**
+ * The ids offered to the assistant: no legacy ids (climbing_wall is now bouldering_wall and rope_wall;
+ * machines, specialty and strongman_implements are now the items they name one by one).
+ */
 export const EQUIPMENT_CHOICES = vocab.equipment.filter((e) => !e.legacy).map((e) => e.id) as [string, ...string[]];
 export const CARDIO_MODALITIES = vocab.cardio_modalities.map((m) => m.id) as [string, ...string[]];
+/**
+ * Equipment that loads through a stack or horns, the keys of a gym's weights.machines
+ * (the phone's LoadResolver.machineIds). The legacy "machines" is accepted, never offered.
+ */
+export const MACHINE_IDS = [
+  "cable_machine", "lat_pulldown", "leg_press", "hack_squat_machine", "leg_extension_machine", "leg_curl_machine",
+  "hip_abductor_machine", "hip_adductor_machine", "calf_raise_machine", "chest_press_machine", "shoulder_press_machine",
+  "pec_deck_machine", "row_machine", "t_bar_row_machine", "assisted_pull_up_machine", "biceps_curl_machine",
+  "triceps_extension_machine", "seated_dip_machine", "ab_crunch_machine",
+] as const;
+export const LEGACY_MACHINE_IDS = ["machines"] as const;
 export const CATALOG_VERSION = catalog.version;
 
 const equipmentIds = new Set(vocab.equipment.map((e) => e.id));

@@ -492,7 +492,7 @@ struct SessionPreview: View {
             let load = working?.suggestedLoad
             let picture = LoadPicture(implement: it.implement, load: load, unit: unit)
             var dose = "\(it.sets.count) × " + (working?.targetReps?.label ?? working?.targetTimeS.map { "\($0)s" } ?? "1")
-            if let words = picture.words, case .stack = picture.kind { dose += ", \(words.lowercased())" }
+            if let words = picture.words, picture.isStack { dose += ", \(words.lowercased())" }
             else if let load, load > 0 { dose += ", \(TrainingMath.number(load)) \(unit)" + (it.implement.map { if case .dumbbells = $0 { " each" } else { "" } } ?? "") }
             return SessionLiftRow.Row(name: it.name, dose: dose, picture: picture)
         }

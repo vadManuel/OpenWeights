@@ -6,7 +6,18 @@
  * (catalog, gyms, constraints, recovery) live in validate.ts.
  */
 import { z } from "zod";
-import { CARDIO_MODALITIES, EQUIPMENT, EQUIPMENT_CHOICES, EQUIPMENT_COVERAGE, MEASURES, MUSCLES, PATTERNS, normalizeEquipment } from "./catalog";
+import {
+  CARDIO_MODALITIES,
+  EQUIPMENT,
+  EQUIPMENT_CHOICES,
+  EQUIPMENT_COVERAGE,
+  LEGACY_MACHINE_IDS,
+  MACHINE_IDS,
+  MEASURES,
+  MUSCLES,
+  PATTERNS,
+  normalizeEquipment,
+} from "./catalog";
 
 // Equipment and pattern ids are plain strings in the published schema (the full
 // lists would be repeated in every tool definition) and checked here instead.
@@ -410,6 +421,60 @@ export type ProgramPlan = z.infer<typeof ProgramPlan>;
 
 // ── Gyms ───────────────────────────────────────────────────────────────────
 
+/** Every item can be listed once: a big commercial gym names a dozen machines and more. */
+const MAX_ITEMS = EQUIPMENT.length;
+const MACHINE_SET = new Set<string>([...MACHINE_IDS, ...LEGACY_MACHINE_IDS]);
+const MachineLoad = z.number().positive().max(1000);
+
+/** One machine's own numbers (docs/snapshot-schema.md → MachineWeights), in its unit. */
+export const MachineWeights = z
+  .strictObject({
+    unit: z
+      .enum(["lb", "kg"], { error: 'unit is "lb" or "kg"' })
+      .optional()
+      .describe("What's printed on the stack, when it differs from the user's load unit. Every number in this entry is in this unit."),
+    plates: z.boolean().optional().describe("Loads with plates on horns instead of a pinned stack."),
+    min: MachineLoad.optional().describe("Even stack: lightest pin."),
+    step: z.number().positive().max(100).optional().describe("Even stack: the step between pins."),
+    max: MachineLoad.optional().describe("Even stack: heaviest pin."),
+    values: z
+      .array(MachineLoad)
+      .min(2)
+      .max(60)
+      .optional()
+      .describe("Uneven stack: every pin's number, lightest first. Wins over min/step/max."),
+    addons: z.array(z.number().positive().max(50)).max(6).optional().describe("Small weights that add to any pin, in any combination."),
+    sled: MachineLoad.optional().describe("Plate-loaded: what the sled counts as. Omit if unknown."),
+    stacks: int(1, 2).optional().describe("cable_machine: one stack or two."),
+  })
+  .superRefine((m, ctx) => {
+    const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
+    if (m.min !== undefined && m.max !== undefined && m.min > m.max) issue("min", `min (${m.min}) is more than max (${m.max})`);
+    if (m.values?.some((v, i) => i > 0 && v <= m.values![i - 1]!)) issue("values", "values go lightest first, each heavier than the last");
+    // With plates: true any pin numbers are kept but unused (the phone keeps them so
+    // switching back to the stack doesn't lose them).
+  });
+
+/** Each machine's numbers by equipment id. Keys are normalized like items ("chest press" → chest_press_machine). */
+const MachinesWeights = z
+  .record(z.string(), MachineWeights)
+  .transform((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [normalizeEquipment(k), v])))
+  .superRefine((r, ctx) => {
+    for (const [id, m] of Object.entries(r)) {
+      if (!MACHINE_SET.has(id)) {
+        ctx.addIssue({ code: "custom", path: [id], message: `"${id}" isn't a machine. Machine ids: ${MACHINE_IDS.join(", ")}` });
+        continue;
+      }
+      // The leg press loads with plates unless it says otherwise.
+      if (m.sled !== undefined && !(m.plates ?? id === "leg_press")) {
+        ctx.addIssue({ code: "custom", path: [id, "sled"], message: "sled is for plate-loaded machines (plates: true)" });
+      }
+      if (m.stacks !== undefined && id !== "cable_machine") {
+        ctx.addIssue({ code: "custom", path: [id, "stacks"], message: "stacks is for cable_machine" });
+      }
+    }
+  });
+
 export const AvailableWeights = z.strictObject({
   dumbbells: z
     .union([
@@ -425,6 +490,9 @@ export const AvailableWeights = z.strictObject({
   ez_bar: z.number().positive().optional().describe("EZ bar weight, when not the standard 25 lb / 10 kg."),
   trap_bar: z.number().positive().optional().describe("Trap bar weight, when not the standard 55 lb / 25 kg."),
   smith_bar: z.number().positive().optional().describe("Smith machine bar, as counted; defaults to the barbell weight."),
+  machines: MachinesWeights.optional().describe(
+    'Each machine\'s own numbers, by machine id: cable_machine, lat_pulldown, leg_press or a named machine like chest_press_machine (merged machine by machine; an entry replaces that machine\'s). Machines without one use machine_step. "My lat pulldown is a kg stack in 5s with a 2.5 add-on": { lat_pulldown: { unit: "kg", step: 5, addons: [2.5] } }. Uneven pins: values. Plates on horns: plates: true. Ask; don\'t guess.',
+  ),
 });
 
 export const GymChange = z
@@ -434,14 +502,14 @@ export const GymChange = z
     name: z.string().min(1).max(60).optional(),
     items: z
       .array(EquipmentId)
-      .max(45)
+      .max(MAX_ITEMS)
       .optional()
       .describe(
-        `Full replacement; prefer add_items/remove_items. Ids: ${EQUIPMENT_CHOICES.join(", ")}. Common names (e.g. "adjustable bench", "cables") are mapped to these. Coverage: ${EQUIPMENT_COVERAGE}.`,
+        `Full replacement; prefer add_items/remove_items. Ids: ${EQUIPMENT_CHOICES.join(", ")}. Common names (e.g. "adjustable bench", "cables") are mapped to these. Name each machine the gym has (chest_press_machine, leg_curl_machine…); never the old catch-all machines. Coverage: ${EQUIPMENT_COVERAGE}.`,
       ),
-    add_items: z.array(EquipmentId).max(45).optional().describe("Same ids as items."),
-    remove_items: z.array(EquipmentId).max(45).optional().describe("Same ids as items."),
-    weights: AvailableWeights.optional().describe("Merged field by field, in the user's units."),
+    add_items: z.array(EquipmentId).max(MAX_ITEMS).optional().describe("Same ids as items."),
+    remove_items: z.array(EquipmentId).max(MAX_ITEMS).optional().describe("Same ids as items."),
+    weights: AvailableWeights.optional().describe("Merged field by field, in the user's load unit (a machine's entry can name its own)."),
     notes: z.string().max(280).optional(),
     temporary_from: IsoDate.optional().describe("Trips: first day. Between from and until this gym is the default."),
     temporary_until: IsoDate.optional().describe("Trips: last day. The gym archives itself after it."),

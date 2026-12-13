@@ -221,13 +221,177 @@
       ]
     },
     {
+      "id": "hack_squat_machine",
+      "label": "Hack squat machine",
+      "aliases": [
+        "hack_squat",
+        "pendulum_squat",
+        "v_squat"
+      ]
+    },
+    {
+      "id": "leg_extension_machine",
+      "label": "Leg extension machine",
+      "aliases": [
+        "leg_extension"
+      ]
+    },
+    {
+      "id": "leg_curl_machine",
+      "label": "Leg curl machine",
+      "aliases": [
+        "leg_curl",
+        "lying_leg_curl_machine",
+        "seated_leg_curl_machine"
+      ]
+    },
+    {
+      "id": "hip_abductor_machine",
+      "label": "Hip abductor machine",
+      "aliases": [
+        "hip_abductor",
+        "abductor",
+        "abduction_machine",
+        "outer_thigh_machine"
+      ]
+    },
+    {
+      "id": "hip_adductor_machine",
+      "label": "Hip adductor machine",
+      "aliases": [
+        "hip_adductor",
+        "adductor",
+        "adduction_machine",
+        "inner_thigh_machine"
+      ]
+    },
+    {
+      "id": "calf_raise_machine",
+      "label": "Calf raise machine",
+      "aliases": [
+        "calf_machine",
+        "calf_raise",
+        "seated_calf_machine",
+        "standing_calf_machine"
+      ]
+    },
+    {
+      "id": "chest_press_machine",
+      "label": "Chest press machine",
+      "aliases": [
+        "chest_press",
+        "machine_chest_press",
+        "machine_bench_press",
+        "bench_press_machine"
+      ]
+    },
+    {
+      "id": "shoulder_press_machine",
+      "label": "Shoulder press machine",
+      "aliases": [
+        "shoulder_press",
+        "machine_shoulder_press"
+      ]
+    },
+    {
+      "id": "pec_deck_machine",
+      "label": "Pec deck (fly and rear delt)",
+      "aliases": [
+        "pec_deck",
+        "fly_machine",
+        "rear_delt_machine",
+        "butterfly"
+      ]
+    },
+    {
+      "id": "row_machine",
+      "label": "Row machine (chest-supported or seated)",
+      "aliases": [
+        "seated_row_machine",
+        "machine_row",
+        "iso_lateral_row",
+        "chest_supported_row_machine"
+      ]
+    },
+    {
+      "id": "t_bar_row_machine",
+      "label": "T-bar row machine",
+      "aliases": [
+        "t_bar_row",
+        "t_bar"
+      ]
+    },
+    {
+      "id": "assisted_pull_up_machine",
+      "label": "Assisted pull-up machine (also assisted dip)",
+      "aliases": [
+        "assisted_pull_up",
+        "assisted_dip",
+        "assisted_dip_machine",
+        "gravitron"
+      ]
+    },
+    {
+      "id": "biceps_curl_machine",
+      "label": "Biceps curl machine",
+      "aliases": [
+        "bicep_curl_machine",
+        "preacher_curl_machine"
+      ]
+    },
+    {
+      "id": "triceps_extension_machine",
+      "label": "Triceps extension machine",
+      "aliases": [
+        "triceps_machine",
+        "tricep_machine"
+      ]
+    },
+    {
+      "id": "seated_dip_machine",
+      "label": "Seated dip machine",
+      "aliases": [
+        "dip_machine",
+        "seated_dip"
+      ]
+    },
+    {
+      "id": "ab_crunch_machine",
+      "label": "Ab crunch machine",
+      "aliases": [
+        "ab_machine",
+        "crunch_machine"
+      ]
+    },
+    {
       "id": "machines",
-      "label": "Gym Machines (standard lineup)",
+      "label": "Gym machines (old: every machine)",
       "aliases": [
         "machine",
         "selectorized_machines",
         "weight_machines",
         "gym_machines"
+      ],
+      "legacy": true,
+      "satisfies": [
+        "hack_squat_machine",
+        "leg_extension_machine",
+        "leg_curl_machine",
+        "hip_abductor_machine",
+        "hip_adductor_machine",
+        "calf_raise_machine",
+        "chest_press_machine",
+        "shoulder_press_machine",
+        "pec_deck_machine",
+        "row_machine",
+        "t_bar_row_machine",
+        "assisted_pull_up_machine",
+        "biceps_curl_machine",
+        "triceps_extension_machine",
+        "seated_dip_machine",
+        "ab_crunch_machine",
+        "back_extension_bench",
+        "ghd"
       ]
     },
     {
@@ -247,6 +411,24 @@
         "dip_bars",
         "parallel_bars",
         "dip_bar"
+      ]
+    },
+    {
+      "id": "back_extension_bench",
+      "label": "Back extension bench",
+      "aliases": [
+        "hyperextension_bench",
+        "roman_chair",
+        "45_degree_back_extension"
+      ]
+    },
+    {
+      "id": "ghd",
+      "label": "GHD (glute-ham developer)",
+      "aliases": [
+        "glute_ham_developer",
+        "glute_ham_raise",
+        "reverse_hyper"
       ]
     },
     {
@@ -340,11 +522,143 @@
     },
     {
       "id": "strongman_implements",
-      "label": "Strongman Implements"
+      "label": "Strongman implements (old: every implement)",
+      "legacy": true,
+      "satisfies": [
+        "atlas_stones",
+        "log",
+        "yoke",
+        "keg",
+        "tire",
+        "sledgehammer",
+        "rickshaw",
+        "circus_bell",
+        "conans_wheel",
+        "car_deadlift_frame"
+      ]
     },
     {
       "id": "specialty",
-      "label": "Specialty (chains, axle, climbing rope, …)"
+      "label": "Specialty (old: chains, axle, climbing rope and more)",
+      "legacy": true,
+      "satisfies": [
+        "chains",
+        "axle_bar",
+        "climbing_rope",
+        "balance_board",
+        "neck_harness",
+        "heavy_bag"
+      ]
+    },
+    {
+      "id": "atlas_stones",
+      "label": "Atlas stones",
+      "aliases": [
+        "atlas_stone",
+        "stones"
+      ]
+    },
+    {
+      "id": "log",
+      "label": "Log",
+      "aliases": [
+        "log_bar"
+      ]
+    },
+    {
+      "id": "yoke",
+      "label": "Yoke"
+    },
+    {
+      "id": "keg",
+      "label": "Keg",
+      "aliases": [
+        "kegs"
+      ]
+    },
+    {
+      "id": "tire",
+      "label": "Tire",
+      "aliases": [
+        "tyre",
+        "truck_tire"
+      ]
+    },
+    {
+      "id": "sledgehammer",
+      "label": "Sledgehammer",
+      "aliases": [
+        "sledge_hammer"
+      ]
+    },
+    {
+      "id": "rickshaw",
+      "label": "Rickshaw",
+      "aliases": [
+        "farmers_frame"
+      ]
+    },
+    {
+      "id": "circus_bell",
+      "label": "Circus bell"
+    },
+    {
+      "id": "conans_wheel",
+      "label": "Conan's wheel",
+      "aliases": [
+        "conan_wheel"
+      ]
+    },
+    {
+      "id": "car_deadlift_frame",
+      "label": "Car deadlift frame",
+      "aliases": [
+        "car_deadlift"
+      ]
+    },
+    {
+      "id": "chains",
+      "label": "Chains",
+      "aliases": [
+        "lifting_chains"
+      ]
+    },
+    {
+      "id": "axle_bar",
+      "label": "Axle bar",
+      "aliases": [
+        "axle",
+        "fat_bar"
+      ]
+    },
+    {
+      "id": "climbing_rope",
+      "label": "Climbing rope",
+      "aliases": [
+        "rope_climb"
+      ]
+    },
+    {
+      "id": "balance_board",
+      "label": "Balance board",
+      "aliases": [
+        "wobble_board"
+      ]
+    },
+    {
+      "id": "neck_harness",
+      "label": "Neck harness",
+      "aliases": [
+        "head_harness"
+      ]
+    },
+    {
+      "id": "heavy_bag",
+      "label": "Heavy bag",
+      "aliases": [
+        "punching_bag",
+        "boxing_bag"
+      ]
     },
     {
       "id": "rower",

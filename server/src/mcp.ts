@@ -397,7 +397,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     {
       title: "Prepare import link",
       description:
-        "Validates a workout plan, a program, and/or gym changes, and returns a link that opens them in the user's OpenWeights app for review. Stores nothing. Use this when save_workout_plan / save_program / save_gym aren't available to you. New gyms need an id like \"new:hotel\", which sessions can use as gym_id. Show the user the import_url.",
+        "Validates a workout plan, a program, and/or gym changes, and returns a link that opens them in the user's OpenWeights app for review. Stores nothing. Use this when save_workout_plan / save_program / save_gym aren't available to you. New gyms need an id like \"new:hotel\", which sessions can use as gym_id; gyms take the same fields as save_gym (machines named one by one, their numbers in weights.machines). Show the user the import_url.",
       inputSchema: z
         .strictObject({
           gyms: z.array(GymChange).max(5).optional(),
@@ -570,7 +570,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     {
       title: "Save gym",
       description:
-        "Creates or updates one of the user's gyms (where they train and what equipment it has). Omit id to create; give a preset to start from a template (commercial_gym, functional_gym, home_rack, dumbbells_only, kettlebells_home, bands_and_bar, hotel_gym, outdoor_park, bodyweight). For updates, prefer add_items/remove_items. For trips, set temporary_from and temporary_until: the gym is then the default on those dates. The change applies immediately for planning in this chat, and the app shows it with an undo.",
+        "Creates or updates one of the user's gyms (where they train and what equipment it has). Omit id to create; give a preset to start from a template (commercial_gym, functional_gym, home_rack, dumbbells_only, kettlebells_home, bands_and_bar, hotel_gym, outdoor_park, bodyweight). For updates, prefer add_items/remove_items. Name each machine (chest_press_machine, leg_curl_machine…), never the old catch-all machines. What a machine's stack says (its unit, step or uneven pins, add-ons, plates on horns) goes in weights.machines under its id; ask the user rather than assume. For trips, set temporary_from and temporary_until: the gym is then the default on those dates. The change applies immediately for planning in this chat, and the app shows it with an undo.",
       inputSchema: GymChange,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },

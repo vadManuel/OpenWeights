@@ -209,7 +209,7 @@
     "rear_delts"
    ],
    "equipment": [
-    "machines"
+    "assisted_pull_up_machine"
    ],
    "instructions": [
     "Set the assistance weight: more weight means more help.",
@@ -818,7 +818,7 @@
     "biceps"
    ],
    "equipment": [
-    "machines"
+    "row_machine"
    ],
    "instructions": [
     "Sit with your chest against the pad and grab the handles.",

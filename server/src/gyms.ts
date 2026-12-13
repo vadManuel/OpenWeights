@@ -60,7 +60,14 @@ export function applyGymChange(current: Gyms, change: GymChange, opts: ApplyOpti
   if (change.items) gym.items = [...new Set(change.items)] as Gym["items"];
   if (change.add_items) gym.items = [...new Set([...gym.items, ...change.add_items])] as Gym["items"];
   if (change.remove_items) gym.items = gym.items.filter((i) => !change.remove_items!.includes(i));
-  if (change.weights) gym.weights = { ...(gym.weights ?? {}), ...change.weights };
+  if (change.weights) {
+    const before = (gym.weights ?? {}) as Record<string, unknown>;
+    gym.weights = { ...before, ...change.weights };
+    // Machine by machine, as the phone merges them: an entry replaces that machine's.
+    if (change.weights.machines) {
+      gym.weights.machines = { ...((before.machines as Record<string, unknown> | undefined) ?? {}), ...change.weights.machines };
+    }
+  }
   if (change.notes !== undefined) gym.notes = change.notes;
   if (change.temporary_from) gym.temporary_from = change.temporary_from;
   if (change.temporary_until) gym.temporary_until = change.temporary_until;

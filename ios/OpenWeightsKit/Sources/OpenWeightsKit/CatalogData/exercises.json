@@ -1,5 +1,5 @@
 {
- "version": 4,
+ "version": 7,
  "vocab_version": 2,
  "source": {
   "name": "free-exercise-db",
@@ -117,7 +117,7 @@
     "rear_delts"
    ],
    "equipment": [
-    "machines"
+    "assisted_pull_up_machine"
    ],
    "instructions": [
     "Set the assistance weight: more weight means more help.",
@@ -149,7 +149,7 @@
     "hamstrings"
    ],
    "equipment": [
-    "machines"
+    "back_extension_bench"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -2571,7 +2571,7 @@
     "glutes"
    ],
    "equipment": [
-    "machines"
+    "ghd"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -2690,7 +2690,7 @@
     "hamstrings"
    ],
    "equipment": [
-    "machines"
+    "hack_squat_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -2844,7 +2844,7 @@
     "glutes"
    ],
    "equipment": [
-    "machines"
+    "hip_abductor_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -2885,7 +2885,7 @@
     "hamstrings"
    ],
    "equipment": [
-    "machines"
+    "hip_adductor_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -3317,7 +3317,7 @@
    ],
    "secondary_muscles": [],
    "equipment": [
-    "machines"
+    "leg_extension_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -3393,7 +3393,7 @@
    ],
    "secondary_muscles": [],
    "equipment": [
-    "machines"
+    "leg_curl_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -3432,7 +3432,7 @@
     "triceps"
    ],
    "equipment": [
-    "machines"
+    "chest_press_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -3474,7 +3474,7 @@
     "upper_back"
    ],
    "equipment": [
-    "machines"
+    "row_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -3510,7 +3510,7 @@
     "side_delts"
    ],
    "equipment": [
-    "machines"
+    "shoulder_press_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -3810,7 +3810,7 @@
    ],
    "secondary_muscles": [],
    "equipment": [
-    "machines"
+    "pec_deck_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -4186,7 +4186,7 @@
    ],
    "secondary_muscles": [],
    "equipment": [
-    "machines"
+    "pec_deck_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -4375,7 +4375,7 @@
    ],
    "secondary_muscles": [],
    "equipment": [
-    "machines"
+    "calf_raise_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -4451,7 +4451,7 @@
    ],
    "secondary_muscles": [],
    "equipment": [
-    "machines"
+    "leg_curl_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -4672,7 +4672,7 @@
    ],
    "secondary_muscles": [],
    "equipment": [
-    "machines"
+    "calf_raise_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -5164,7 +5164,7 @@
    ],
    "secondary_muscles": [],
    "equipment": [
-    "machines"
+    "ab_crunch_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -5980,7 +5980,7 @@
     "quads"
    ],
    "equipment": [
-    "strongman_implements"
+    "atlas_stones"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -6025,7 +6025,7 @@
     "traps"
    ],
    "equipment": [
-    "strongman_implements"
+    "atlas_stones"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -6066,7 +6066,7 @@
     "traps"
    ],
    "equipment": [
-    "specialty"
+    "axle_bar"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -6213,7 +6213,7 @@
     "quads"
    ],
    "equipment": [
-    "specialty"
+    "balance_board"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -7277,7 +7277,7 @@
    ],
    "equipment": [
     "barbell",
-    "specialty",
+    "chains",
     "bench",
     "squat_rack"
    ],
@@ -8184,7 +8184,7 @@
    ],
    "equipment": [
     "barbell",
-    "specialty",
+    "chains",
     "squat_rack"
    ],
    "equipment_alternatives": [],
@@ -9132,7 +9132,7 @@
    ],
    "secondary_muscles": [],
    "equipment": [
-    "machines"
+    "calf_raise_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -9337,7 +9337,7 @@
    ],
    "secondary_muscles": [],
    "equipment": [
-    "machines"
+    "calf_raise_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -9410,7 +9410,7 @@
     "traps"
    ],
    "equipment": [
-    "strongman_implements"
+    "car_deadlift_frame"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -9447,8 +9447,7 @@
     "side_delts"
    ],
    "equipment": [
-    "barbell",
-    "strongman_implements"
+    "barbell"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -9727,7 +9726,7 @@
     "hamstrings"
    ],
    "equipment": [
-    "machines"
+    "smith_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -10087,7 +10086,7 @@
     "side_delts"
    ],
    "equipment": [
-    "strongman_implements"
+    "circus_bell"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -10751,7 +10750,7 @@
     "traps"
    ],
    "equipment": [
-    "strongman_implements"
+    "conans_wheel"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -11188,7 +11187,7 @@
    ],
    "equipment": [
     "barbell",
-    "specialty"
+    "chains"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -11711,7 +11710,7 @@
     "front_delts"
    ],
    "equipment": [
-    "machines"
+    "seated_dip_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -13954,7 +13953,7 @@
    ],
    "equipment": [
     "barbell",
-    "specialty"
+    "chains"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -15302,7 +15301,7 @@
     "triceps"
    ],
    "equipment": [
-    "specialty"
+    "heavy_bag"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -16432,7 +16431,7 @@
     "biceps"
    ],
    "equipment": [
-    "machines"
+    "row_machine"
    ],
    "instructions": [
     "Sit with your chest against the pad and grab the handles.",
@@ -16887,7 +16886,7 @@
     "traps"
    ],
    "equipment": [
-    "strongman_implements"
+    "keg"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -18557,7 +18556,7 @@
     "triceps"
    ],
    "equipment": [
-    "machines"
+    "chest_press_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -18629,7 +18628,7 @@
     "triceps"
    ],
    "equipment": [
-    "machines"
+    "chest_press_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -18664,7 +18663,7 @@
     "lats"
    ],
    "equipment": [
-    "machines"
+    "row_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -18701,7 +18700,7 @@
     "triceps"
    ],
    "equipment": [
-    "machines"
+    "chest_press_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -18737,7 +18736,7 @@
     "side_delts"
    ],
    "equipment": [
-    "machines"
+    "shoulder_press_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -18928,7 +18927,7 @@
     "side_delts"
    ],
    "equipment": [
-    "strongman_implements"
+    "log"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -19243,7 +19242,7 @@
     "hamstrings"
    ],
    "equipment": [
-    "machines"
+    "smith_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -19737,7 +19736,7 @@
     "hamstrings"
    ],
    "equipment": [
-    "machines"
+    "hack_squat_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -19916,7 +19915,7 @@
     "lats"
    ],
    "equipment": [
-    "machines"
+    "t_bar_row_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -19987,7 +19986,7 @@
    ],
    "secondary_muscles": [],
    "equipment": [
-    "machines"
+    "biceps_curl_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -20022,7 +20021,7 @@
    ],
    "secondary_muscles": [],
    "equipment": [
-    "machines"
+    "biceps_curl_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -20058,7 +20057,7 @@
    ],
    "secondary_muscles": [],
    "equipment": [
-    "machines"
+    "triceps_extension_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -20464,7 +20463,7 @@
     "hamstrings"
    ],
    "equipment": [
-    "machines"
+    "hack_squat_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -24431,7 +24430,7 @@
     "glutes"
    ],
    "equipment": [
-    "machines"
+    "ghd"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -24586,7 +24585,7 @@
     "traps"
    ],
    "equipment": [
-    "strongman_implements"
+    "rickshaw"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -24624,7 +24623,7 @@
     "traps"
    ],
    "equipment": [
-    "strongman_implements"
+    "rickshaw"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -24850,7 +24849,7 @@
     "rear_delts"
    ],
    "equipment": [
-    "specialty"
+    "climbing_rope"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -25911,7 +25910,7 @@
    ],
    "secondary_muscles": [],
    "equipment": [
-    "specialty"
+    "neck_harness"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -27341,7 +27340,7 @@
    ],
    "secondary_muscles": [],
    "equipment": [
-    "machines"
+    "leg_extension_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -27732,7 +27731,7 @@
     "rear_delts"
    ],
    "equipment": [
-    "strongman_implements"
+    "sledgehammer"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -29288,7 +29287,7 @@
    ],
    "equipment": [
     "barbell",
-    "specialty",
+    "chains",
     "squat_rack"
    ],
    "equipment_alternatives": [],
@@ -30293,7 +30292,7 @@
    ],
    "secondary_muscles": [],
    "equipment": [
-    "machines"
+    "leg_curl_machine"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -31325,7 +31324,7 @@
    ],
    "equipment": [
     "barbell",
-    "specialty"
+    "chains"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -31884,7 +31883,7 @@
     "triceps"
    ],
    "equipment": [
-    "strongman_implements"
+    "tire"
    ],
    "equipment_alternatives": [],
    "instructions": [
@@ -33510,7 +33509,7 @@
     "lower_back"
    ],
    "equipment": [
-    "strongman_implements"
+    "yoke"
    ],
    "equipment_alternatives": [],
    "instructions": [

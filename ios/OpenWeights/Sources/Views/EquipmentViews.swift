@@ -266,16 +266,32 @@ struct KettlebellHandle: Shape {
 /// A machine's weight stack: lightest at the top, plates down to the pin are lifted.
 struct WeightStackView: View {
     let pin: Double
-    let step: Double
-    var rows = 12
+    /// The pins drawn, lightest first: a window of the stack around the pin.
+    let shown: [Double]
     var scale: CGFloat = 1
 
-    var body: some View {
+    /// An even stack: `rows` pins in steps of `step`, the pin near the bottom.
+    init(pin: Double, step: Double, rows: Int = 12, scale: CGFloat = 1) {
         let start = max(step, pin - step * Double(rows - 4))
+        self.pin = pin
+        self.shown = (0..<rows).map { start + Double($0) * step }
+        self.scale = scale
+    }
+
+    /// Any stack, even or not: its pins' own numbers, lightest first.
+    init(pins: [Double], pin: Double, rows: Int = 12, scale: CGFloat = 1) {
+        let sorted = pins.sorted()
+        let at = sorted.lastIndex { $0 <= pin + 0.001 } ?? 0
+        let first = max(0, min(at - (rows - 4), sorted.count - rows))
+        self.pin = pin
+        self.shown = Array(sorted.dropFirst(first).prefix(rows))
+        self.scale = scale
+    }
+
+    var body: some View {
         VStack(spacing: 3 * scale) {
-            ForEach(0..<rows, id: \.self) { i in
-                let v = start + Double(i) * step
-                let on = abs(v - pin) < step / 2
+            ForEach(Array(shown.enumerated()), id: \.offset) { _, v in
+                let on = abs(v - pin) < 0.001
                 HStack(spacing: 6 * scale) {
                     Text(TrainingMath.number(v)).font(.stamped(13 * scale, weight: on ? .heavy : .semibold))
                         .foregroundStyle(on ? Palette.text : Palette.secondary).frame(width: 40 * scale, alignment: .trailing)
@@ -332,7 +348,9 @@ struct InclineView: View {
 /// What a set's load is, physically: the drawing and the words that go with it.
 struct LoadPicture {
     enum Kind { case barbell([Double], bar: String), dumbbells(Double, pair: Bool), kettlebell(Double), stack(Double, step: Double),
-                plateLoaded([Double], sled: Double?), belt(Double), none }
+                machine(Double, pins: [Double]), plateLoaded([Double], sled: Double?), belt(Double), none }
+
+    var isStack: Bool { switch kind { case .stack, .machine: true; default: false } }
     var kind: Kind
     /// "Each side: 45, 45, 25, 2.5", "Pair of 40s", "Pin at 130".
     var words: String?
@@ -365,6 +383,13 @@ struct LoadPicture {
             words = oneDumbbell ? "One \(TrainingMath.number(load))" : "Pair of \(TrainingMath.number(load))s"
         case .kettlebells: kind = .kettlebell(load); words = "\(TrainingMath.number(load)) \(unit) kettlebell"
         case let .stack(step, _): kind = .stack(load, step: step); words = "Pin at \(TrainingMath.number(load))"
+        case let .machine(m):
+            // In the stack's own numbers: "Pin at 45 + 2.5 kg" on a kilogram stack.
+            let setting = m.setting(for: load)
+            let pin = setting?.pin ?? m.onStack(load)
+            kind = .machine(pin, pins: m.pins)
+            let extra = (setting?.addons ?? []).map { " + " + TrainingMath.number($0) }.joined()
+            words = "Pin at \(TrainingMath.number(pin))" + extra + (m.unit == unit ? "" : " \(m.unit)")
         case .free: kind = .none; words = nil
         }
     }
@@ -381,7 +406,7 @@ struct EquipmentThumb: View {
         case let .belt(w): BeltView(weight: w, kg: kg, scale: 0.28)
         case let .dumbbells(w, pair): DumbbellPairView(weight: w, unit: kg ? "kg" : "lb", scale: 0.32, pair: pair)
         case let .kettlebell(w): KettlebellView(label: TrainingMath.number(w) + (kg ? " kg" : " lb"), scale: 0.28)
-        case .stack: MiniStackView()
+        case .stack, .machine: MiniStackView()
         case .none: EmptyView()
         }
     }
@@ -403,6 +428,7 @@ struct EquipmentHero: View {
         case let .dumbbells(w, pair): DumbbellSideView(weight: w, unit: unit, pair: pair)
         case let .kettlebell(w): KettlebellView(label: "\(TrainingMath.number(w)) \(unit)", scale: 1.1)
         case let .stack(pin, step): WeightStackView(pin: pin, step: step, rows: 9, scale: 0.9).frame(width: 190)
+        case let .machine(pin, pins): WeightStackView(pins: pins, pin: pin, rows: 9, scale: 0.9).frame(width: 190)
         case .none: EmptyView()
         }
     }
@@ -489,5 +515,116 @@ struct DumbbellSideView: View {
                 Text(TrainingMath.number(weight)).font(.stamped(19, weight: .black))
                     .foregroundStyle(Palette.onIron).fixedSize().rotationEffect(.degrees(-90))
             }
+    }
+}
+
+// MARK: Gym things without a load: drawn the same way, for the gym editor and anywhere else.
+
+/// A cable column (or two): the tower, the pulley at the top, the cable down to a handle.
+struct CableColumnView: View {
+    var stacks = 1
+    var scale: CGFloat = 1
+    var body: some View {
+        HStack(spacing: 34 * scale) {
+            ForEach(0..<max(1, min(2, stacks)), id: \.self) { i in column(mirrored: i == 1) }
+        }
+        .accessibilityHidden(true)
+    }
+
+    func column(mirrored: Bool) -> some View {
+        Canvas { ctx, size in
+            let s = size.width / 60
+            let tower = Path(roundedRect: CGRect(x: 18 * s, y: 2 * s, width: 22 * s, height: 116 * s), cornerRadius: 4 * s)
+            ctx.fill(tower, with: .color(Palette.surface))
+            ctx.stroke(tower, with: .color(Palette.stroke), lineWidth: 1.5)
+            for i in 0..<6 {
+                let plate = Path(roundedRect: CGRect(x: 22 * s, y: (70 + Double(i) * 7.5) * s, width: 14 * s, height: 5 * s), cornerRadius: 1.5 * s)
+                ctx.fill(plate, with: .color(Palette.iron))
+            }
+            ctx.fill(Path(ellipseIn: CGRect(x: 23 * s, y: 8 * s, width: 12 * s, height: 12 * s)), with: .color(Palette.steel))
+            var cable = Path(); cable.move(to: CGPoint(x: 35 * s, y: 14 * s)); cable.addLine(to: CGPoint(x: 54 * s, y: 84 * s))
+            ctx.stroke(cable, with: .color(Palette.steel), lineWidth: 1.5)
+            ctx.fill(Path(roundedRect: CGRect(x: 48 * s, y: 84 * s, width: 12 * s, height: 5 * s), cornerRadius: 2 * s), with: .color(Palette.iron))
+        }
+        .frame(width: 60 * scale, height: 120 * scale)
+        .scaleEffect(x: mirrored ? -1 : 1)
+    }
+}
+
+/// A power rack: two uprights, the top bar, a barbell on the hooks.
+struct RackView: View {
+    var scale: CGFloat = 1
+    var body: some View {
+        Canvas { ctx, size in
+            let s = size.width / 120
+            for x in [22.0, 92.0] {
+                ctx.fill(Path(roundedRect: CGRect(x: x * s, y: 4 * s, width: 7 * s, height: 76 * s), cornerRadius: 2 * s), with: .color(Palette.iron))
+            }
+            ctx.fill(Path(roundedRect: CGRect(x: 22 * s, y: 4 * s, width: 77 * s, height: 6 * s), cornerRadius: 2 * s), with: .color(Palette.iron))
+            ctx.fill(Path(roundedRect: CGRect(x: 6 * s, y: 34 * s, width: 108 * s, height: 5 * s), cornerRadius: 2.5 * s), with: .color(Palette.steel))
+            for x in [8.0, 104.0] {
+                ctx.fill(Path(roundedRect: CGRect(x: x * s, y: 24 * s, width: 8 * s, height: 25 * s), cornerRadius: 2 * s), with: .color(Palette.plateBlue))
+            }
+        }
+        .frame(width: 120 * scale, height: 84 * scale)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A loop band.
+struct BandLoopView: View {
+    var scale: CGFloat = 1
+    var body: some View {
+        Ellipse().stroke(Palette.iron, lineWidth: 8 * scale)
+            .frame(width: 96 * scale, height: 48 * scale)
+            .padding(6 * scale)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A truck tire on its side, for strongman gear.
+struct TireView: View {
+    var scale: CGFloat = 1
+    var body: some View {
+        ZStack {
+            Ellipse().stroke(Palette.iron, lineWidth: 16 * scale).frame(width: 104 * scale, height: 46 * scale)
+            Ellipse().stroke(Palette.stroke, lineWidth: 1.5).frame(width: 72 * scale, height: 22 * scale)
+        }
+        .padding(8 * scale)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A climbing wall with holds: overhanging boulders on a mat, or a tall wall with a rope.
+struct ClimbingWallView: View {
+    var rope = false
+    var scale: CGFloat = 1
+    var body: some View {
+        Canvas { ctx, size in
+            let s = size.width / 160
+            let holds: [(Double, Double, String)]
+            if rope {
+                let wall = Path(roundedRect: CGRect(x: 40 * s, y: 2 * s, width: 80 * s, height: 96 * s), cornerRadius: 3 * s)
+                ctx.fill(wall, with: .color(Palette.surface)); ctx.stroke(wall, with: .color(Palette.stroke), lineWidth: 1.5)
+                ctx.fill(Path(ellipseIn: CGRect(x: 77 * s, y: 5 * s, width: 6 * s, height: 6 * s)), with: .color(Palette.steel))
+                var line = Path(); line.move(to: CGPoint(x: 80 * s, y: 8 * s)); line.addLine(to: CGPoint(x: 68 * s, y: 96 * s))
+                ctx.stroke(line, with: .color(Palette.text), lineWidth: 2)
+                holds = [(52, 22, "Yellow"), (104, 18, "Green"), (60, 48, "Blue"), (108, 58, "Purple"), (50, 78, "Red"), (96, 86, "Yellow")]
+            } else {
+                var wall = Path()
+                wall.move(to: CGPoint(x: 14 * s, y: 92 * s)); wall.addLine(to: CGPoint(x: 36 * s, y: 4 * s))
+                wall.addLine(to: CGPoint(x: 150 * s, y: 4 * s)); wall.addLine(to: CGPoint(x: 150 * s, y: 92 * s)); wall.closeSubpath()
+                ctx.fill(wall, with: .color(Palette.surface)); ctx.stroke(wall, with: .color(Palette.stroke), lineWidth: 1.5)
+                ctx.fill(Path(roundedRect: CGRect(x: 4 * s, y: 90 * s, width: 154 * s, height: 8 * s), cornerRadius: 3 * s), with: .color(Palette.raised))
+                holds = [(56, 22, "Yellow"), (96, 16, "Green"), (132, 28, "Blue"), (66, 52, "Purple"), (116, 56, "Red"), (90, 78, "Green"), (46, 78, "Yellow")]
+            }
+            for (x, y, c) in holds {
+                let r = CGRect(x: (x - 4.5) * s, y: (y - 4.5) * s, width: 9 * s, height: 9 * s)
+                ctx.fill(Path(ellipseIn: r), with: .color(ClimbColors.swatch(c)))
+                ctx.stroke(Path(ellipseIn: r), with: .color(Palette.edge), lineWidth: 1)
+            }
+        }
+        .frame(width: 160 * scale, height: 100 * scale)
+        .accessibilityHidden(true)
     }
 }

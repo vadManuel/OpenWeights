@@ -21,10 +21,65 @@ public struct LoadResolver: Sendable {
         /// A plate-loaded machine (leg press): plates go on each horn; the sled counts toward
         /// the load once its weight is known (saved per machine), and isn't counted until then.
         case plateLoaded(sled: Double?, platePairs: [Double])
+        /// A stack with its own numbers: uneven pins, add-ons, or marked in the other unit.
+        case machine(MachineStack)
+    }
+
+    /// A stack set up in the gym editor, resolved: every load it makes in the user's unit,
+    /// and what's printed on it, so a set can say "Pin at 45, plus 2.5" in the stack's unit.
+    public struct MachineStack: Codable, Equatable, Hashable, Sendable {
+        /// Every makeable load, lightest first, in the user's load unit.
+        public var loads: [Double]
+        /// The pins, lightest first, in the stack's unit.
+        public var pins: [Double]
+        public var addons: [Double]
+        /// "lb" or "kg": the stack's unit.
+        public var unit: String
+        /// User units per stack unit (2.2046 for a kg stack and a pound user; 1 when the same).
+        public var factor: Double
+
+        public init(loads: [Double], pins: [Double], addons: [Double], unit: String, factor: Double) {
+            self.loads = loads; self.pins = pins; self.addons = addons; self.unit = unit; self.factor = factor
+        }
+
+        /// A load in the user's unit, as the stack counts it.
+        public func onStack(_ load: Double) -> Double { (load / factor * 100).rounded() / 100 }
+
+        /// The pin and add-ons that make `load` (user units), fewest add-ons; nil if none does.
+        public func setting(for load: Double) -> (pin: Double, addons: [Double])? {
+            let x = onStack(load)
+            var combos: [[Double]] = [[]]
+            for a in addons.sorted(by: >) { combos += combos.map { $0 + [a] } }
+            for c in combos.sorted(by: { $0.count < $1.count }) {
+                let rest = x - c.reduce(0, +)
+                if let pin = pins.first(where: { abs($0 - rest) < 0.02 }) { return (pin, c) }
+            }
+            return nil
+        }
     }
 
     /// Sled weights for this gym's plate-loaded machines, by exercise id, in the user's units.
     public var sleds: [String: Double] = [:]
+
+    /// Equipment that loads through a stack or horns: the named machines, cables, the leg
+    /// press, and the old "machines" item.
+    public static let machineIds: Set<String> = [
+        "machines", "cable_machine", "lat_pulldown", "leg_press", "hack_squat_machine", "leg_extension_machine",
+        "leg_curl_machine", "hip_abductor_machine", "hip_adductor_machine", "calf_raise_machine", "chest_press_machine",
+        "shoulder_press_machine", "pec_deck_machine", "row_machine", "t_bar_row_machine", "assisted_pull_up_machine",
+        "biceps_curl_machine", "triceps_extension_machine", "seated_dip_machine", "ab_crunch_machine",
+    ]
+
+    /// A machine's own numbers at this gym: its entry, or the entry of an item it comes
+    /// with (a cable machine's stack for the lat pulldown it covers).
+    public func machineWeights(_ id: String, gym: Gym?) -> MachineWeights? {
+        guard let w = gym?.weights?.machines else { return nil }
+        if let m = w[id] { return m }
+        for item in gym?.items ?? [] where item != id {
+            if let m = w[item], catalog.owned([item]).contains(id) { return m }
+        }
+        return nil
+    }
 
     /// Target load in the user's units, before rounding. Nil when it can't be known yet
     /// (no history for an RPE target: the app runs calibration sets instead).
@@ -46,8 +101,11 @@ public struct LoadResolver: Sendable {
         let w = gym?.weights
         let lb = units.load == .lb
         let plates = w?.plates ?? (lb ? [45, 45, 45, 45, 25, 10, 5, 5, 2.5] : [20, 20, 20, 20, 10, 5, 2.5, 2.5, 1.25])
-        if usable.contains("leg_press") {
-            return .plateLoaded(sled: sleds[exercise.id], platePairs: plates)
+        let machine = usable.first { Self.machineIds.contains($0) }
+        let settings = machine.flatMap { machineWeights($0, gym: gym) }
+        if let machine, settings?.plates ?? (machine == "leg_press") {
+            let sled = sleds[exercise.id] ?? settings?.sled.map { $0 * factor(settings?.unit) }
+            return .plateLoaded(sled: sled, platePairs: plates)
         }
         if let kind = Self.barKind(usable) {
             let main = w?.barbell ?? (lb ? 45 : 20)
@@ -66,10 +124,25 @@ public struct LoadResolver: Sendable {
         if usable.contains("kettlebells") {
             return .kettlebells(w?.kettlebells ?? (lb ? [18, 26, 35, 44, 53, 62, 70] : [8, 12, 16, 20, 24, 28, 32]))
         }
-        if usable.contains(where: { ["cable_machine", "lat_pulldown", "machines", "leg_press"].contains($0) }) {
-            return .stack(step: w?.machine_step ?? (lb ? 10 : 5), max: w?.machine_max)
+        if machine != nil {
+            let fallback = w?.machine_step ?? (lb ? 10 : 5)
+            guard let m = settings else { return .stack(step: fallback, max: w?.machine_max) }
+            let unit = m.unit ?? units.load.rawValue
+            let f = factor(unit)
+            // In its own unit a stack steps like one: 5 kg, 10 lb, unless it says otherwise.
+            let step = m.step ?? (unit == units.load.rawValue ? fallback : (unit == "kg" ? 5 : 10))
+            let simple = m.values == nil && (m.addons ?? []).isEmpty && unit == units.load.rawValue && (m.min == nil || m.min == step)
+            if simple { return .stack(step: step, max: m.max ?? w?.machine_max) }
+            return .machine(MachineStack(loads: m.loads(defaultStep: step).map { ($0 * f * 1000).rounded() / 1000 },
+                                         pins: m.pins(defaultStep: step), addons: (m.addons ?? []).sorted(), unit: unit, factor: f))
         }
         return .free(step: lb ? 5 : 2.5)
+    }
+
+    /// User load units per one of `unit` ("lb"/"kg"; nil = the user's own).
+    func factor(_ unit: String?) -> Double {
+        guard let unit, unit != units.load.rawValue else { return 1 }
+        return unit == "kg" ? units.load(fromKg: 1) : 0.45359237
     }
 
     /// Which bar an exercise uses at this gym: "barbell", "ez_bar", "trap_bar" or
@@ -94,6 +167,8 @@ public struct LoadResolver: Sendable {
         case .dumbbells(let list), .kettlebells(let list):
             let sorted = list.sorted()
             return sorted.last { $0 <= target + 1e-6 } ?? sorted.first ?? target
+        case .machine(let m):
+            return m.loads.last { $0 <= target + 1e-6 } ?? m.loads.first ?? target
         case let .stack(step, max):
             let v = Swift.max(step, (target / step).rounded(.down) * step)
             return max.map { Swift.min($0, v) } ?? v

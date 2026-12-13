@@ -42,6 +42,9 @@ extension AppModel {
             case .dumbbells?: lift.kind = "dumbbells"
             case .kettlebells?: lift.kind = "kettlebell"
             case .stack?: lift.kind = "stack"; lift.load = load.map { "pin " + TrainingMath.number($0) }
+            case let .machine(m)?:
+                lift.kind = "stack"
+                lift.load = load.map { l in "pin " + TrainingMath.number(m.setting(for: l)?.pin ?? m.onStack(l)) + (m.unit == unit ? "" : " \(m.unit)") }
             default: break
             }
             if it.measure == .bodyweight { lift.kind = "none"; lift.load = load.flatMap { $0 > 0 ? "+" + TrainingMath.number($0) : nil } }

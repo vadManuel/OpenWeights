@@ -543,6 +543,102 @@ describe("live-test fixes", () => {
     expect(client.getInstructions()).not.toMatch(/climbing_wall/);
   });
 
+  it("names machines one by one; the old machines item is still accepted but not offered", async () => {
+    const { client } = await setup();
+    const g = await callJson(client, "save_gym", {
+      name: "Big box",
+      items: ["chest press", "leg_curl_machine", "Pec deck", "ghd", "yoke", "heavy bag", "machines"],
+    });
+    expect(g.isError, g.text).toBe(false);
+    expect(g.body.gym.items).toEqual(["chest_press_machine", "leg_curl_machine", "pec_deck_machine", "ghd", "yoke", "heavy_bag", "machines"]);
+    const search = await callJson(client, "search_exercises", { gym_id: g.body.gym_id, query: "machine chest press" });
+    expect(search.body.exercises.map((e: any) => e.id)).toContain("machine_chest_press");
+    const bad = await callJson(client, "save_gym", { name: "X", items: ["flux capacitor"] });
+    expect(bad.text).toMatch(/chest_press_machine/);
+    expect(bad.text).not.toMatch(/\bmachines\b|specialty|strongman_implements/);
+    const { tools } = await client.listTools();
+    const gymSchema = JSON.stringify(tools.find((t) => t.name === "save_gym")!.inputSchema);
+    expect(gymSchema).toMatch(/chest_press_machine/);
+    expect(gymSchema).not.toMatch(/specialty|strongman_implements/);
+    expect(client.getInstructions()).not.toMatch(/\bmachines covers|specialty|strongman_implements/);
+  });
+
+  it("saves each machine's numbers in weights.machines, merged machine by machine", async () => {
+    const { client, phoneOutbox } = await setup();
+    const g = await callJson(client, "save_gym", {
+      id: WORK,
+      add_items: ["lat_pulldown", "hack_squat_machine"],
+      weights: {
+        ez_bar: 25,
+        trap_bar: 60,
+        smith_bar: 15,
+        machines: {
+          "lat pulldown": { unit: "kg", step: 5, addons: [2.5] },
+          chest_press_machine: { values: [10, 25, 40, 55, 70, 85, 100] },
+          leg_press: { plates: true, sled: 75 },
+          cable_machine: { min: 5, step: 5, max: 100, stacks: 2 },
+        },
+      },
+    });
+    expect(g.isError, g.text).toBe(false);
+    expect(g.body.gym.weights).toMatchObject({ ez_bar: 25, trap_bar: 60, smith_bar: 15 });
+    expect(g.body.gym.weights.machines.lat_pulldown).toEqual({ unit: "kg", step: 5, addons: [2.5] });
+    expect(g.body.gym.weights.machines.leg_press).toEqual({ plates: true, sled: 75 });
+
+    // A later change replaces one machine's entry and keeps the rest.
+    const again = await callJson(client, "save_gym", { id: WORK, weights: { machines: { lat_pulldown: { unit: "lb", step: 10 } } } });
+    expect(again.isError, again.text).toBe(false);
+    expect(again.body.gym.weights.machines.lat_pulldown).toEqual({ unit: "lb", step: 10 });
+    expect(Object.keys(again.body.gym.weights.machines).sort()).toEqual(["cable_machine", "chest_press_machine", "lat_pulldown", "leg_press"]);
+    expect(again.body.gym.weights.ez_bar).toBe(25);
+
+    const ctx = await callJson(client, "get_training_context", { sections: [] });
+    const work = ctx.body.gyms.gyms.find((x: any) => x.id === WORK);
+    expect(work.weights.machines.chest_press_machine).toEqual({ values: [10, 25, 40, 55, 70, 85, 100] });
+    expect(work.weights.machines.lat_pulldown).toEqual({ unit: "lb", step: 10 });
+
+    const items = await phoneOutbox();
+    expect(items[0].payload.change.weights.machines.lat_pulldown).toEqual({ unit: "kg", step: 5, addons: [2.5] });
+
+    const legacy = await callJson(client, "save_gym", { id: WORK, weights: { machines: { machines: { step: 5 } } } });
+    expect(legacy.isError, legacy.text).toBe(false);
+
+    const link = await callJson(client, "prepare_import", {
+      gyms: [{ id: "new:hotel", name: "Hotel", items: ["cable_machine"], weights: { machines: { cable_machine: { unit: "kg", step: 2.5 } } } }],
+    });
+    expect(link.isError, link.text).toBe(false);
+    const payload: any = await decodeImport(link.body.import_url.split("#")[1]);
+    expect(payload.gyms[0].weights.machines.cable_machine).toEqual({ unit: "kg", step: 2.5 });
+  });
+
+  it("refuses machine entries that don't make sense", async () => {
+    const { client } = await setup();
+    const save = (machines: Record<string, unknown>) => callJson(client, "save_gym", { id: WORK, weights: { machines } });
+    const cases: [Record<string, unknown>, RegExp][] = [
+      [{ flux_capacitor: { step: 5 } }, /"flux_capacitor" isn't a machine. Machine ids: cable_machine/],
+      [{ dumbbells: { step: 5 } }, /"dumbbells" isn't a machine/],
+      [{ lat_pulldown: { unit: "kgs", step: 5 } }, /unit is "lb" or "kg"/],
+      [{ lat_pulldown: { unit: "lbs" } }, /unit is "lb" or "kg"/],
+      [{ chest_press_machine: { values: [100, 85, 70] } }, /values go lightest first/],
+      [{ chest_press_machine: { values: [10, 25, 25, 40] } }, /values go lightest first/],
+      [{ cable_machine: { stacks: 3 } }, /stacks/],
+      [{ lat_pulldown: { stacks: 2 } }, /stacks is for cable_machine/],
+      [{ lat_pulldown: { step: -5 } }, /step/],
+      [{ lat_pulldown: { min: 100, max: 50 } }, /min \(100\) is more than max \(50\)/],
+      [{ lat_pulldown: { max: 5000 } }, /max/],
+      [{ chest_press_machine: { sled: 50 } }, /sled is for plate-loaded machines/],
+      [{ lat_pulldown: { step: 5, color: "red" } }, /color/],
+    ];
+    for (const [machines, message] of cases) {
+      const r = await save(machines);
+      expect(r.isError, JSON.stringify(machines)).toBe(true);
+      expect(r.text, JSON.stringify(machines)).toMatch(message);
+    }
+    // Nothing reached the gym.
+    const ctx = await callJson(client, "get_training_context", { sections: [] });
+    expect(ctx.body.gyms.gyms.find((x: any) => x.id === WORK).weights.machines).toEqual({ cable_machine: { step: 5, max: 100, stacks: 2 } });
+  });
+
   it("describes equipment coverage to the assistant", async () => {
     const { client } = await setup();
     expect(client.getInstructions()).toMatch(/cable_machine covers lat_pulldown/);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EQUIPMENT, EQUIPMENT_CHOICES, EQUIPMENT_COVERAGE, canDo, getExercise, normalizeEquipment, ownedEquipment, searchExercises } from "../src/catalog";
+import { EQUIPMENT, EQUIPMENT_CHOICES, EQUIPMENT_COVERAGE, MACHINE_IDS, canDo, getExercise, normalizeEquipment, ownedEquipment, searchExercises } from "../src/catalog";
 
 describe("equipment", () => {
   it("follows satisfies relations", () => {
@@ -21,6 +21,28 @@ describe("equipment", () => {
     expect(normalizeEquipment("climbing gym")).toBe("climbing_wall");
     expect(normalizeEquipment("Bouldering")).toBe("bouldering_wall");
     expect(normalizeEquipment("top rope")).toBe("rope_wall");
+  });
+
+  it("names machines, specialty gear and strongman implements one by one, keeping the old catch-alls as legacy ids", () => {
+    for (const legacy of ["machines", "specialty", "strongman_implements"]) {
+      expect(EQUIPMENT).toContain(legacy);
+      expect(EQUIPMENT_CHOICES).not.toContain(legacy);
+      expect(EQUIPMENT_COVERAGE).not.toMatch(new RegExp(`\\b${legacy} covers`));
+    }
+    expect(EQUIPMENT_CHOICES).toEqual(expect.arrayContaining(["chest_press_machine", "leg_curl_machine", "ghd", "yoke", "heavy_bag"]));
+    for (const id of MACHINE_IDS) expect(EQUIPMENT_CHOICES).toContain(id);
+    const old = ownedEquipment(["machines"]);
+    expect(old.has("chest_press_machine") && old.has("back_extension_bench") && old.has("ghd")).toBe(true);
+    expect(old.has("cable_machine")).toBe(false);
+    expect(ownedEquipment(["strongman_implements"]).has("atlas_stones")).toBe(true);
+    expect(ownedEquipment(["specialty"]).has("heavy_bag")).toBe(true);
+    // Exercises name the machine, and the old item still does them.
+    const press = getExercise("machine_chest_press")!;
+    expect(canDo(press, ownedEquipment(["chest_press_machine"]))).toBe(true);
+    expect(canDo(press, old)).toBe(true);
+    expect(canDo(press, ownedEquipment(["leg_curl_machine"]))).toBe(false);
+    expect(normalizeEquipment("chest press")).toBe("chest_press_machine");
+    expect(normalizeEquipment("Pec deck")).toBe("pec_deck_machine");
   });
 
   it("accepts any complete alternative set", () => {

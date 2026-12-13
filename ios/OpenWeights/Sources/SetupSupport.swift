@@ -65,7 +65,7 @@ extension WorkoutDraft.Item {
     /// Machines with a setup worth saving: weight stacks, cables and plate-loaded machines.
     var hasSetup: Bool {
         switch implement {
-        case .stack?, .plateLoaded?: true
+        case .stack?, .machine?, .plateLoaded?: true
         default: isCable
         }
     }

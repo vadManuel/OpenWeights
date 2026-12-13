@@ -172,6 +172,10 @@ public struct InboxApplier: Sendable {
         if let v = b.plates { out.plates = v }
         if let v = b.machine_step { out.machine_step = v }
         if let v = b.machine_max { out.machine_max = v }
+        if let v = b.ez_bar { out.ez_bar = v }
+        if let v = b.trap_bar { out.trap_bar = v }
+        if let v = b.smith_bar { out.smith_bar = v }
+        if let v = b.machines { out.machines = (out.machines ?? [:]).merging(v) { $1 } }
         return out
     }
 }

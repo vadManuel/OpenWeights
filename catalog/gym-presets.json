@@ -6,7 +6,11 @@
       "id": "commercial_gym", "name": "Commercial gym",
       "items": ["barbell", "squat_rack", "bench", "incline_bench", "dumbbells", "kettlebells", "ez_bar",
                 "trap_bar", "weight_plates", "landmine", "cable_machine", "lat_pulldown", "leg_press",
-                "smith_machine", "machines", "pull_up_bar", "dip_station", "resistance_bands",
+                "smith_machine", "hack_squat_machine", "leg_extension_machine", "leg_curl_machine",
+                "hip_abductor_machine", "hip_adductor_machine", "calf_raise_machine", "chest_press_machine",
+                "shoulder_press_machine", "pec_deck_machine", "row_machine", "assisted_pull_up_machine",
+                "biceps_curl_machine", "triceps_extension_machine", "ab_crunch_machine", "back_extension_bench",
+                "pull_up_bar", "dip_station", "resistance_bands",
                 "medicine_ball", "stability_ball", "foam_roller", "ab_wheel", "plyo_box",
                 "rower", "bike", "treadmill", "elliptical", "stair_climber"],
       "default_weights": {

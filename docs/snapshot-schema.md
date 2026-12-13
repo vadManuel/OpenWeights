@@ -162,11 +162,41 @@ interface AvailableWeights {
   trap_bar?: number;                  // trap bar, when not the standard 55 lb / 25 kg
   smith_bar?: number;                 // Smith bar as counted; defaults to barbell
   machine_max?: number;               // heaviest stack, if it limits anything
+  machines?: { [id: EquipmentId]: MachineWeights }; // one machine's own numbers; a machine
+                                      // without an entry uses machine_step / machine_max
 }
 
-// One of catalog/vocab.json equipment[].id (41 items: barbell, squat_rack, dumbbells,
-// cable_machine, machines, pull_up_bar, … plus cardio: rower, treadmill, pool, …).
+// Keys of AvailableWeights.machines: cable_machine, lat_pulldown, leg_press and the named
+// machines (chest_press_machine, leg_curl_machine, …; the legacy `machines` is accepted).
+// A machine with no entry of its own uses the entry of an item that covers it
+// (cable_machine's for lat_pulldown). Changes merge machine by machine: an entry replaces
+// that machine's whole entry.
+interface MachineWeights {
+  unit?: "lb" | "kg";                 // what's printed on the stack; absent = units.load.
+                                      // Every other number here is in this unit.
+  plates?: boolean;                   // plates on horns instead of a pinned stack
+                                      // (absent: true for leg_press, false otherwise)
+  min?: number;                       // even stack: lightest pin (default: step)
+  step?: number;                      // even stack: step between pins
+  max?: number;                       // even stack: heaviest pin
+  values?: number[];                  // uneven stack: every pin, lightest first, strictly
+                                      // ascending; wins over min/step/max
+  addons?: number[];                  // small weights that add to any pin, any combination
+  sled?: number;                      // plate-loaded: what the sled counts as; absent = not counted
+  stacks?: 1 | 2;                     // cable_machine: one stack or two
+}
+// "My lat pulldown is a kg stack in 5s with a 2.5 add-on" →
+//   machines: { lat_pulldown: { unit: "kg", step: 5, addons: [2.5] } }
+
+// One of catalog/vocab.json equipment[].id (78 ids, 74 offered: barbell, squat_rack,
+// dumbbells, cable_machine, lat_pulldown, leg_press, chest_press_machine, leg_curl_machine, …,
+// pull_up_bar, ghd, atlas_stones, heavy_bag, … plus cardio: rower, treadmill, pool,
+// bouldering_wall, rope_wall, …).
 // Some items satisfy others (adjustable_dumbbells → dumbbells, cable_machine → lat_pulldown).
+// Legacy ids (`legacy: true` in vocab.json) are still accepted in gyms and exercises but no
+// longer offered; each satisfies the items that replaced it: machines → the 16 named machines
+// plus back_extension_bench and ghd; specialty → chains, axle_bar, climbing_rope, …;
+// strongman_implements → atlas_stones, log, yoke, …; climbing_wall → bouldering_wall, rope_wall.
 // A profile with no items means bodyweight only.
 type EquipmentId = string;
 
@@ -437,8 +467,9 @@ skipped, which is the feedback it needs to calibrate.
           "plates": [45, 45, 25, 10, 5, 2.5] },
         "updated_by": "user", "updated_at": "2026-10-02T19:00:00-05:00" },
       { "id": "01JF2A0000WORKGYM0000000000", "name": "Work gym",
-        "items": ["barbell", "squat_rack", "incline_bench", "dumbbells", "cable_machine", "machines", "leg_press", "pull_up_bar", "dip_station", "rower", "treadmill"],
-        "weights": { "dumbbells": { "min": 5, "max": 100, "step": 5 } },
+        "items": ["barbell", "squat_rack", "incline_bench", "dumbbells", "cable_machine", "leg_press", "chest_press_machine", "leg_curl_machine", "leg_extension_machine", "row_machine", "pull_up_bar", "dip_station", "rower", "treadmill"],
+        "weights": { "dumbbells": { "min": 5, "max": 100, "step": 5 },
+          "machines": { "cable_machine": { "step": 5, "max": 100, "stacks": 2 } } },
         "notes": "Squat racks busy 5–6pm",
         "updated_by": "assistant", "updated_at": "2026-11-12T12:30:00-06:00" }
     ]

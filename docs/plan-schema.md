@@ -308,7 +308,8 @@ interface GymChange {
   items?: EquipmentId[];              // full replacement
   add_items?: EquipmentId[];
   remove_items?: EquipmentId[];
-  weights?: AvailableWeights;         // merged field by field
+  weights?: AvailableWeights;         // merged field by field; weights.machines merged
+                                      // machine by machine (snapshot-schema.md)
   notes?: string;
   temporary_from?: string;            // trip start; the gym is the default from..until
   temporary_until?: string;
@@ -320,6 +321,12 @@ interface GymChange {
 
 - **Conversation:** "I just bought a pull-up bar" becomes `save_gym({ id: home, add_items: ["pull_up_bar"] })`.
   "I'm at a hotel this week: dumbbells to 50 and a treadmill" creates a temporary hotel gym.
+- **Machines:** name each machine (`chest_press_machine`, `leg_curl_machine`, …), never the
+  legacy catch-all `machines`. A machine's own numbers go in `weights.machines` under its id:
+  "my lat pulldown is a kg stack in 5s with a 2.5 add-on" becomes
+  `weights: { machines: { lat_pulldown: { unit: "kg", step: 5, addons: [2.5] } } }`; an uneven
+  stack lists every pin in `values`; plate-loaded machines set `plates: true`. The assistant
+  asks rather than assumes, and still never prescribes weights.
 - **Photos:** assistants that can see images can identify equipment from a photo of
   the gym. The server instructions say to read the list back and get the user's OK before saving.
 - **Applied right away, easy to undo:** the phone applies assistant changes when it
