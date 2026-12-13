@@ -88,6 +88,35 @@ struct HealthSyncTests {
         #expect(try Set(sessions(db).map(\.healthId)) == ["R1", "Z"])
     }
 
+    @Test func readingInBatchesOnlyTouchesEachBatchsDays() throws {
+        let db = try AppDatabase.inMemory()
+        let w1 = workout("A", "2026-12-02T07:00:00Z", minutes: 30, "run"), w2 = workout("B", "2026-12-07T07:00:00Z", minutes: 30, "run")
+        // Newest first, as the app reads: Dec 6–8, then Dec 1–6.
+        var total = HealthSync.ReadResult()
+        total.add(try read(db, [w2], window: DateInterval(start: d("2026-12-06T00:00:00Z"), end: d("2026-12-08T00:00:00Z"))))
+        total.add(try read(db, [w1], window: DateInterval(start: d("2026-12-01T00:00:00Z"), end: d("2026-12-06T00:00:00Z"))))
+        #expect(total.added == 2 && total.removed == 0 && total.available == ["run": 2])
+        // A workout starting exactly at a batch's end belongs to the next batch only.
+        let edge = workout("C", "2026-12-06T00:00:00Z", minutes: 30, "run")
+        #expect(try read(db, [w1], window: DateInterval(start: d("2026-12-01T00:00:00Z"), end: d("2026-12-06T00:00:00Z"))).removed == 0)
+        #expect(try read(db, [edge, w2], window: DateInterval(start: d("2026-12-06T00:00:00Z"), end: d("2026-12-08T00:00:00Z"))).added == 1)
+        #expect(try sessions(db).count == 3)
+    }
+
+    @Test func yearsOfHistoryApplyQuickly() throws {
+        let db = try AppDatabase.inMemory()
+        let base = d("2020-01-01T07:00:00Z")
+        try importFitbod(db, (0..<1500).map { iso.string(from: base.addingTimeInterval(Double($0) * 86_400 + 600)) })
+        let watch = (0..<3000).map { i in
+            HealthWorkout(id: "W\(i)", start: base.addingTimeInterval(Double(i) * 43_200), end: base.addingTimeInterval(Double(i) * 43_200 + 1800),
+                          modality: i % 2 == 0 ? nil : "run", name: "x", sourceName: "Apple Watch")
+        }
+        let started = Date.now
+        let r = try read(db, watch)
+        #expect(r.timed == 1500 && r.added == 1500)
+        #expect(Date.now.timeIntervalSince(started) < 5)
+    }
+
     @Test func aHealthWorkoutDeletedHereDoesNotComeBack() throws {
         let db = try AppDatabase.inMemory()
         let w = [workout("R", "2026-12-05T07:12:00Z", minutes: 32, "run")]

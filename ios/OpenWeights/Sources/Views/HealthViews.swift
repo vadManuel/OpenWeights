@@ -94,8 +94,17 @@ struct HealthView: View {
 
     @ViewBuilder var status: some View {
         let h = model.health
-        if h.reading && h.lastRead == nil {
-            HStack(spacing: 12) { ProgressView(); Text("Reading Health…").font(.headline) }.frame(minHeight: 44)
+        if h.reading && (h.lastRead == nil || h.readBackTo != nil) {
+            HStack(spacing: 12) {
+                ProgressView()
+                Text("Reading Health…").font(.headline)
+                Spacer()
+                if let back = h.readBackTo {
+                    Text("back to \(back.formatted(.dateTime.month(.abbreviated).year()))").font(.subheadline).foregroundStyle(Palette.secondary)
+                }
+            }
+            .frame(minHeight: 44)
+            .accessibilityElement(children: .combine)
         } else if h.failed {
             notice("Couldn't read Health", "Pull down to try again.", warning: true)
         } else if h.nothingCameIn {

@@ -10,6 +10,11 @@ import OpenWeightsKit
 struct HealthUI: Equatable {
     var settings = HealthSettings()
     var reading = false
+    /// While a long read runs: how far back it has got (newest first).
+    var readBackTo: Date?
+    /// Asked for while a read was running: done right after it.
+    var rerun: Rerun?
+    enum Rerun: Equatable { case workouts, everything }
     var lastRead: Date?
     var failed = false
     /// The first read brought nothing: read access is probably off (apps can't see it).
@@ -58,12 +63,29 @@ enum HealthBridge {
 
     // MARK: Reading
 
-    static func workouts(since: Date?) async throws -> [HealthWorkout] {
-        let predicate = since.map { HKQuery.predicateForSamples(withStart: $0, end: nil) }
-        let query = HKSampleQueryDescriptor(predicates: [.workout(predicate)], sortDescriptors: [SortDescriptor(\.startDate)])
+    /// The first workout, weight or body fat in Health: where a full read starts.
+    static func earliest(workoutsOnly: Bool) async -> Date? {
+        var types: [HKSampleType] = [.workoutType()]
+        if !workoutsOnly { types += [HKQuantityType(.bodyMass), HKQuantityType(.bodyFatPercentage)] }
+        var first: Date?
+        for t in types {
+            let q = HKSampleQueryDescriptor(predicates: [.sample(type: t)], sortDescriptors: [SortDescriptor(\.startDate, order: .forward)], limit: 1)
+            if let d = try? await q.result(for: store).first?.startDate { first = min(first ?? d, d) }
+        }
+        return first
+    }
+
+    /// Samples that start in [from, to).
+    static func window(_ from: Date, _ to: Date) -> NSPredicate {
+        HKQuery.predicateForSamples(withStart: from, end: to, options: .strictStartDate)
+    }
+
+    /// Workouts that start in [from, to), other apps' only.
+    static func workouts(from: Date, to: Date) async throws -> [HealthWorkout] {
+        let query = HKSampleQueryDescriptor(predicates: [.workout(window(from, to))], sortDescriptors: [SortDescriptor(\.startDate)])
         let mine = Bundle.main.bundleIdentifier ?? ""
         return try await query.result(for: store).compactMap { w in
-            guard w.sourceRevision.source.bundleIdentifier != mine else { return nil }
+            guard w.startDate >= from, w.startDate < to, w.sourceRevision.source.bundleIdentifier != mine else { return nil }
             let (modality, name) = kind(w.workoutActivityType)
             let bpm = HKUnit.count().unitDivided(by: .minute())
             let hr = w.statistics(for: HKQuantityType(.heartRate))
@@ -109,43 +131,53 @@ enum HealthBridge {
         }
     }
 
-    /// One value per day: the day's average (resting HR, HRV) or its last reading.
-    static func samples(since: Date?, recentSince: Date, calendar: LocalCalendar) async throws -> [HealthSample] {
+    /// One value per day for the days in [from, to) (both local midnights): the day's average
+    /// (resting HR, HRV) or its last reading. Resting HR, HRV, sleep and VO₂ max only from `recentSince`.
+    static func samples(from: Date, to: Date, recentSince: Date, calendar: LocalCalendar) async throws -> [HealthSample] {
         var out: [HealthSample] = []
         for q in quantityReads {
-            let start = q.type == "weight_kg" || q.type == "body_fat_pct" ? since : max(since ?? recentSince, recentSince)
-            let predicate = start.map { HKQuery.predicateForSamples(withStart: $0, end: nil) }
-            let query = HKSampleQueryDescriptor(predicates: [.quantitySample(type: HKQuantityType(q.id), predicate: predicate)],
+            let allHistory = q.type == "weight_kg" || q.type == "body_fat_pct"
+            let start = allHistory ? from : max(from, recentSince)
+            guard start < to else { continue }
+            let query = HKSampleQueryDescriptor(predicates: [.quantitySample(type: HKQuantityType(q.id), predicate: window(start, to))],
                                                 sortDescriptors: [SortDescriptor(\.startDate)])
             let rows = try await query.result(for: store)
             var byDay: [String: [Double]] = [:]
-            for r in rows { byDay[calendar.day(r.startDate), default: []].append(r.quantity.doubleValue(for: q.unit)) }
+            for r in rows where r.startDate >= start && r.startDate < to {
+                byDay[calendar.day(r.startDate), default: []].append(r.quantity.doubleValue(for: q.unit))
+            }
             for (day, values) in byDay {
                 var v = q.average ? values.reduce(0, +) / Double(values.count) : values.last!
                 if q.type == "body_fat_pct" { v *= 100 }
                 out.append(HealthSample(type: q.type, date: day, value: (v * 10).rounded() / 10))
             }
         }
-        out += try await sleep(since: max(since ?? recentSince, recentSince), calendar: calendar)
+        if to > recentSince { out += try await sleep(from: max(from, recentSince), to: to, calendar: calendar) }
         return out
     }
 
-    /// Hours asleep per night, on the day you woke up. Overlapping records (a watch and a
-    /// sleep app) are merged, not added up.
-    static func sleep(since: Date, calendar: LocalCalendar) async throws -> [HealthSample] {
+    /// Hours asleep per night, on the day you woke up. A night belongs to the day of its
+    /// samples' start + 12 h, so a read of whole days never splits one. Overlapping records
+    /// (a watch and a sleep app) are merged, not added up.
+    static func sleep(from: Date, to: Date, calendar: LocalCalendar) async throws -> [HealthSample] {
         let asleep: Set<Int> = [HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue, HKCategoryValueSleepAnalysis.asleepCore.rawValue,
                                 HKCategoryValueSleepAnalysis.asleepDeep.rawValue, HKCategoryValueSleepAnalysis.asleepREM.rawValue]
-        let query = HKSampleQueryDescriptor(predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis),
-                                                                         predicate: HKQuery.predicateForSamples(withStart: since, end: nil))],
+        let half: TimeInterval = 12 * 3600
+        let (a, b) = (from.addingTimeInterval(-half), to.addingTimeInterval(-half))
+        let query = HKSampleQueryDescriptor(predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis), predicate: window(a, b))],
                                             sortDescriptors: [SortDescriptor(\.startDate)])
-        let spans = try await query.result(for: store).filter { asleep.contains($0.value) }.map { ($0.startDate, $0.endDate) }
-        var merged: [(Date, Date)] = []
-        for s in spans.sorted(by: { $0.0 < $1.0 }) {
-            if let last = merged.last, s.0 <= last.1 { merged[merged.count - 1].1 = max(last.1, s.1) } else { merged.append(s) }
+        var nights: [String: [(Date, Date)]] = [:]
+        for s in try await query.result(for: store) where asleep.contains(s.value) && s.startDate >= a && s.startDate < b {
+            nights[calendar.day(s.startDate.addingTimeInterval(half)), default: []].append((s.startDate, s.endDate))
         }
-        var byDay: [String: Double] = [:]
-        for (a, b) in merged { byDay[calendar.day(b), default: 0] += b.timeIntervalSince(a) / 3600 }
-        return byDay.map { HealthSample(type: "sleep_hours", date: $0.key, value: ($0.value * 100).rounded() / 100) }
+        return nights.map { day, spans in
+            var merged: [(Date, Date)] = []
+            for x in spans.sorted(by: { $0.0 < $1.0 }) {
+                if let last = merged.last, x.0 <= last.1 { merged[merged.count - 1].1 = max(last.1, x.1) } else { merged.append(x) }
+            }
+            let hours = merged.reduce(0) { $0 + $1.1.timeIntervalSince($1.0) } / 3600
+            return HealthSample(type: "sleep_hours", date: day, value: (hours * 100).rounded() / 100)
+        }
     }
 
     // MARK: Saving
@@ -245,45 +277,89 @@ extension AppModel {
         if read { await readHealth(force: true, full: true) }
     }
 
-    /// Reads what's new in Health (everything with `full`), then saves workouts done here.
-    func readHealth(force: Bool = false, full: Bool = false) async {
-        guard HealthBridge.available, health.settings.connected, !health.reading else { return }
+    /// Days of Health read per batch on a full read: each batch is a short read and a short
+    /// write, then a pause, so the app stays usable however long the history is.
+    static let healthBatchDays = 60
+
+    /// Reads what's new in Health (everything with `full`; only workouts with `workoutsOnly`),
+    /// then saves workouts done here. A read asked for while one runs is done right after it.
+    func readHealth(force: Bool = false, full: Bool = false, workoutsOnly: Bool = false) async {
+        guard HealthBridge.available, health.settings.connected else { return }
+        if health.reading {
+            if full { health.rerun = workoutsOnly && health.rerun != .everything ? .workouts : .everything }
+            return
+        }
         var state = (try? db.setting(.healthRead, as: HealthReadState.self)) ?? HealthReadState()
         let now = Date.now
         if !force, let last = state.workoutsReadAt, now.timeIntervalSince(last) < Self.healthReadEvery { return }
         health.reading = true
-        defer { health.reading = false }
         let first = state.workoutsReadAt == nil
-        let workoutsSince = full || first ? nil : state.workoutsReadAt!.addingTimeInterval(-3 * 86_400)
-        let metricsSince = state.metricsReadAt?.addingTimeInterval(-3 * 86_400)
+        // Body data never read in full (a read cut short): this read does everything.
+        let workoutsOnly = workoutsOnly && state.metricsReadAt != nil
+        let full = full || state.metricsReadAt == nil
         let recent = now.addingTimeInterval(-Double(HealthSync.recentDays) * 86_400)
+        let cal = calendar
+        let midnight = { (d: Date) in cal.date(cal.day(d)) ?? d }
+        var total = HealthSync.ReadResult()
+        var sawData = false
         do {
-            let workouts = try await HealthBridge.workouts(since: workoutsSince)
-            let samples = try await HealthBridge.samples(since: metricsSince, recentSince: recent, calendar: calendar)
-            let settings = health.settings
-            let tz = calendar.timeZone
-            let result = try await db.writer.write { db in
-                let r = try HealthSync.apply(workouts, window: workoutsSince.map { DateInterval(start: $0, end: now) },
-                                             settings: settings, db, timeZone: tz)
-                try HealthSync.apply(samples, db)
-                return r
+            if full || first {
+                // Newest first, so this year's data is in before the old years are read.
+                let earliest = await HealthBridge.earliest(workoutsOnly: workoutsOnly) ?? now
+                var end = now
+                while end > earliest {
+                    let start = max(midnight(earliest), cal.date(cal.adding(days: -Self.healthBatchDays, to: cal.day(end))) ?? earliest)
+                    let batch = try await readHealthBatch(from: start, to: end, workoutsOnly: workoutsOnly, recent: recent)
+                    total.add(batch.result)
+                    sawData = sawData || batch.sawData
+                    health.readBackTo = start
+                    end = start
+                    try await Task.sleep(for: .milliseconds(120))
+                }
+            } else {
+                let start = midnight(min(state.workoutsReadAt ?? now, state.metricsReadAt ?? now).addingTimeInterval(-3 * 86_400))
+                let batch = try await readHealthBatch(from: start, to: now, workoutsOnly: false, recent: recent)
+                total.add(batch.result)
+                sawData = batch.sawData
             }
             state.workoutsReadAt = now
-            state.metricsReadAt = now
-            try? db.setSetting(.healthRead, state)
+            if !workoutsOnly { state.metricsReadAt = now }
+            try? await db.writer.write { [state] in try AppDatabase.set($0, .healthRead, state) }
             health.lastRead = now
             health.failed = false
-            if first { health.nothingCameIn = workouts.isEmpty && samples.isEmpty }
-            else if !workouts.isEmpty || !samples.isEmpty { health.nothingCameIn = false }
-            let saved = await saveWorkoutsToHealth()
-            if first && !health.settings.firstReadShown && !health.nothingCameIn {
-                health.firstRead = .init(timed: result.timed, saved: saved, available: result.available)
-            }
-            reload()
-            if result.timed + result.added + result.removed > 0 || !samples.isEmpty { await syncNow() }
+            if first { health.nothingCameIn = !sawData } else if sawData { health.nothingCameIn = false }
+        } catch is CancellationError {
         } catch {
             health.failed = true
         }
+        health.readBackTo = nil
+        let saved = await saveWorkoutsToHealth()
+        health.reading = false
+        if first && !health.settings.firstReadShown && !health.nothingCameIn && !health.failed {
+            health.firstRead = .init(timed: total.timed, saved: saved, available: total.available)
+        }
+        reload()
+        if total.timed + total.added + total.removed > 0 || sawData { await syncNow() }
+        if let again = health.rerun {
+            health.rerun = nil
+            await readHealth(force: true, full: true, workoutsOnly: again == .workouts)
+        }
+    }
+
+    /// One batch: read Health for [from, to), then one short write.
+    private func readHealthBatch(from: Date, to: Date, workoutsOnly: Bool, recent: Date) async throws
+        -> (result: HealthSync.ReadResult, sawData: Bool) {
+        let cal = calendar
+        let workouts = try await HealthBridge.workouts(from: from, to: to)
+        let samples = workoutsOnly ? [] : try await HealthBridge.samples(from: from, to: to, recentSince: recent, calendar: cal)
+        let settings = health.settings
+        let tz = cal.timeZone
+        let result = try await db.writer.write { db in
+            let r = try HealthSync.apply(workouts, window: DateInterval(start: from, end: to), settings: settings, db, timeZone: tz)
+            try HealthSync.apply(samples, db)
+            return r
+        }
+        return (result, !workouts.isEmpty || !samples.isEmpty)
     }
 
     /// Removes copies of deleted or edited workouts from Health, then saves the ones not there
@@ -307,12 +383,23 @@ extension AppModel {
         return saved
     }
 
+    /// Off: its workouts leave History. On: all of Health's workouts are read again.
     func setHealthKind(_ modality: String, on: Bool) {
         var s = health.settings
-        try? db.writer.write { try HealthSync.setKind(modality, on: on, settings: &s, $0) }
+        s.kinds[modality] = on
         setHealthSettings(s)
-        reload()
-        if on { Task { await readHealth(force: true, full: true) } } else { Task { await syncNow() } }
+        Task {
+            if on {
+                await readHealth(force: true, full: true, workoutsOnly: true)
+            } else {
+                try? await db.writer.write { [s] db in
+                    var copy = s
+                    try HealthSync.setKind(modality, on: false, settings: &copy, db)
+                }
+                reload()
+                await syncNow()
+            }
+        }
     }
 
     func setSaveWorkouts(_ on: Bool) {

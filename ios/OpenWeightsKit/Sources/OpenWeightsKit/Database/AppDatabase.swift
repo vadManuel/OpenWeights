@@ -219,6 +219,10 @@ public final class AppDatabase: Sendable {
                 t.column("at", .datetime).notNull()
             }
         }
+        m.registerMigration("v9: session start index") { db in
+            // Matching Health workouts looks sessions up by start time, years of them at a time.
+            try db.create(index: "session_on_started_at", on: "session", columns: ["started_at"])
+        }
         return m
     }
 }
@@ -239,6 +243,9 @@ extension AppDatabase {
         else { return nil }
         return try JSONDecoder().decode(T.self, from: Data(json.utf8))
     }
+
+    /// Saves a setting inside a write the caller already holds (an async write, off the main thread).
+    public static func set<T: Encodable>(_ db: Database, _ key: SettingKey, _ value: T) throws { try setSetting(db, key, value) }
 
     static func setSetting<T: Encodable>(_ db: Database, _ key: SettingKey, _ value: T) throws {
         let json = String(decoding: try JSONEncoder.stable.encode(value), as: UTF8.self)

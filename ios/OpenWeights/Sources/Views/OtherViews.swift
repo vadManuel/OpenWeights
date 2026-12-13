@@ -900,6 +900,7 @@ struct YouView: View {
     var healthLine: String {
         let h = model.health
         guard h.settings.connected else { return "Off" }
+        if h.readBackTo != nil { return "Reading…" }
         return h.failed || h.nothingCameIn || (h.saveDenied && h.settings.saveWorkouts) ? "Check" : "On"
     }
 

@@ -88,12 +88,18 @@ public enum HealthSync {
         /// Health workouts that could come in, by modality, whether that kind is on or off.
         public var available: [String: Int] = [:]
         public init() {}
+
+        /// Totals over the batches of a long read.
+        public mutating func add(_ r: ReadResult) {
+            timed += r.timed; added += r.added; removed += r.removed
+            available.merge(r.available, uniquingKeysWith: +)
+        }
     }
 
     // MARK: Reading
 
-    /// Applies Health workouts read from `window` (nil: all of Health). Workouts deleted in
-    /// Health leave History if they were in the window.
+    /// Applies Health workouts that start in `window` (start included, end not; nil: all of
+    /// Health). Workouts deleted in Health leave History if they started in the window.
     @discardableResult
     public static func apply(_ workouts: [HealthWorkout], window: DateInterval?, settings: HealthSettings,
                              _ db: Database, timeZone: TimeZone) throws -> ReadResult {
@@ -106,7 +112,7 @@ public enum HealthSync {
         if !workouts.isEmpty {
             let present = Set(workouts.map(\.id))
             var gone = WorkoutSession.filter(Column("source") == "healthkit")
-            if let window { gone = gone.filter(Column("started_at") >= window.start && Column("started_at") <= window.end) }
+            if let window { gone = gone.filter(Column("started_at") >= window.start && Column("started_at") < window.end) }
             for s in try gone.fetchAll(db) where !present.contains(s.healthId ?? "") {
                 try s.delete(db)
                 linked.remove(s.healthId ?? "")
