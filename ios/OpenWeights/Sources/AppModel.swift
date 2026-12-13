@@ -86,6 +86,9 @@ final class AppModel {
     var flash: Color?
     /// Runs the guided clock, in the foreground and (with sound on) in the background.
     @ObservationIgnored var guideTicker: Task<Void, Never>?
+    /// Which countdown second has had its cue, for the clock that ends at `end`. Kept out of
+    /// the workout so a second passing doesn't redraw every screen showing the workout.
+    @ObservationIgnored var cuedShadow: (end: Date?, cued: Int?)?
     /// The sync in progress. Its own task, so a caller going away (pull-to-refresh ends
     /// whenever the screen redraws) never cancels the network requests halfway.
     @ObservationIgnored private var syncTask: Task<Void, Never>?

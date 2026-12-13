@@ -1002,12 +1002,22 @@ struct ClockStepView: View {
             let switchAt = Duration.seconds((seconds + 1) / 2).formatted(.time(pattern: .minuteSecond))
             StepLayout(spacing: 0) {
                 StepStateLine(ready ? "Get ready" : "Hold")
+                let picture = LoadPicture(implement: it.implement, load: s.load, unit: unit, barKind: it.barKind,
+                                          bodyweight: it.measure == .bodyweight, oneDumbbell: it.oneDumbbell)
+                let drawn: Bool = { if case .none = picture.kind { return false }; return true }()
                 RestClock(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft, what: ready ? "Get ready" : "Hold")
                     .padding(.top, 16)
-                Spacer(minLength: 24)
+                Spacer(minLength: 16)
+                // What's in your hands, drawn as on the set screen; the words then needn't say it.
+                if drawn {
+                    EquipmentHero(picture: picture, kg: unit == "kg", unit: unit)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, -20)
+                        .padding(.bottom, 16)
+                }
                 NameBlock(label: w.setLabel(item: item, set: set), name: it.name,
-                          detail: ready ? w.setInWords(item: item, set: set, unit: unit, plates: false)
-                                        : w.gearInWords(item: item, set: set, unit: unit).map { "with " + $0 },
+                          detail: ready ? (drawn ? "Hold " + WorkoutDraft.heldWords(seconds) : w.setInWords(item: item, set: set, unit: unit, plates: false))
+                                        : (drawn ? nil : w.gearInWords(item: item, set: set, unit: unit).map { "with " + $0 }),
                           note: adjusting ? nil : [it.perSide == true ? "Switch sides at \(switchAt)." : nil, ready ? nil : it.cue].compactMap { $0 }.joined(separator: " "))
                     .padding(.bottom, adjusting ? 0 : 20)
                 if adjusting { Steppers(item: item, set: set).padding(.top, 16).padding(.bottom, 12).transition(.opacity) }

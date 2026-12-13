@@ -5,10 +5,11 @@ struct WorkoutView: View {
     @Environment(AppModel.self) private var model
     #if DEBUG
     @State private var finishing = UserDefaults.standard.bool(forKey: "OpenWeightsFinish")
+    @State private var adding = UserDefaults.standard.bool(forKey: "OpenWeightsAddExercise")
     #else
     @State private var finishing = false
-    #endif
     @State private var adding = false
+    #endif
     @State private var confirmDiscard = false
 
     var body: some View {
@@ -34,7 +35,8 @@ struct WorkoutView: View {
                 let groups = workout.displayGroups
                 let current = workout.currentSet
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
+                    // Lazy: only the cards on screen are built and kept up to date.
+                    LazyVStack(alignment: .leading, spacing: 14) {
                         if let intent = workout.intent {
                             Text(intent).font(.subheadline).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
                         }
@@ -817,39 +819,109 @@ struct RPEChipStyle: ToggleStyle {
 
 // MARK: Picker
 
+/// Adding an exercise: the muscle groups first (Back, Chest, Shoulders, Arms, Legs, Core),
+/// each opening its exercises. Searching here searches every exercise; inside a group, that
+/// group. Only what this gym's equipment can do.
 struct ExercisePicker: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let gymId: String?
     let pick: (String) -> Void
     @State private var query = ""
+    @State private var available: [Catalog.Exercise] = []
 
-    var results: [Catalog.Exercise] {
-        let gym = model.gyms.first { $0.id == gymId }
-        let owned = Catalog.shared.owned(gym?.items ?? [])
-        let q = query.lowercased()
-        return Catalog.shared.exercises
-            .filter { Catalog.shared.canDo(equipment: $0.equipment, alternatives: $0.equipment_alternatives, owned: owned) }
-            .filter { q.isEmpty ? $0.staple : ($0.name.lowercased().contains(q) || $0.aliases.contains { $0.contains(q) }) }
-            .prefix(60).map { $0 }
+    struct Group: Hashable { let name: String; let ids: [String] }
+
+    /// Each group with its exercises; one can sit in two (a deadlift: Back and Legs).
+    var groups: [Group] {
+        var out = ProgressStats.groups.map { g in
+            Group(name: g.name, ids: available.filter { !g.muscles.isDisjoint(with: $0.primary_muscles) }.map(\.id))
+        }
+        let grouped = Set(out.flatMap(\.ids))
+        out.append(Group(name: "Other", ids: available.filter { !grouped.contains($0.id) }.map(\.id)))
+        return out.filter { !$0.ids.isEmpty }
     }
 
     var body: some View {
         NavigationStack {
-            List(results) { ex in
-                Button { pick(ex.id) } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(ex.name).foregroundStyle(Palette.text)
-                        Text(ex.primary_muscles.joined(separator: ", ").replacingOccurrences(of: "_", with: " "))
-                            .font(.caption).foregroundStyle(Palette.secondary)
+            List {
+                if query.isEmpty {
+                    ForEach(groups, id: \.self) { g in
+                        NavigationLink(value: g) {
+                            HStack {
+                                Text(g.name).font(.headline).foregroundStyle(Palette.text)
+                                Spacer()
+                                Text("\(g.ids.count)").monospacedDigit().foregroundStyle(Palette.secondary)
+                            }
+                            .frame(minHeight: 44)
+                        }
                     }
-                    .frame(minHeight: 44, alignment: .leading)
+                } else {
+                    ExerciseRows(exercises: Self.search(available, query), pick: pick)
                 }
             }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search exercises")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search all exercises")
+            .navigationDestination(for: Group.self) { g in
+                ExerciseGroupList(title: g.name, exercises: available.filter { g.ids.contains($0.id) }, pick: pick)
+            }
             .navigationTitle("Add exercise")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .task(id: gymId) {
+                let gym = model.gyms.first { $0.id == gymId }
+                let owned = Catalog.shared.owned(gym?.items ?? [])
+                available = Catalog.shared.exercises
+                    .filter { Catalog.shared.canDo(equipment: $0.equipment, alternatives: $0.equipment_alternatives, owned: owned) }
+                    .sorted { ($0.staple ? 0 : 1, $0.name) < ($1.staple ? 0 : 1, $1.name) }
+            }
+        }
+    }
+
+    /// By name or alias, the usual ones first.
+    static func search(_ list: [Catalog.Exercise], _ query: String) -> [Catalog.Exercise] {
+        let q = query.lowercased().trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return list }
+        return list.filter { $0.name.lowercased().contains(q) || $0.aliases.contains { $0.contains(q) } }
+    }
+}
+
+/// One muscle group's exercises: the usual ones, then the rest; searchable within the group.
+struct ExerciseGroupList: View {
+    let title: String
+    let exercises: [Catalog.Exercise]
+    let pick: (String) -> Void
+    @State private var query = ""
+
+    var body: some View {
+        List {
+            if query.isEmpty {
+                let common = exercises.filter(\.staple)
+                if !common.isEmpty { Section("Common") { ExerciseRows(exercises: common, pick: pick) } }
+                Section(common.isEmpty ? "" : "More") { ExerciseRows(exercises: exercises.filter { !$0.staple }, pick: pick) }
+            } else {
+                ExerciseRows(exercises: ExercisePicker.search(exercises, query), pick: pick)
+            }
+        }
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search \(title.lowercased())")
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct ExerciseRows: View {
+    let exercises: [Catalog.Exercise]
+    let pick: (String) -> Void
+
+    var body: some View {
+        ForEach(exercises, id: \.id) { ex in
+            Button { pick(ex.id) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ex.name).foregroundStyle(Palette.text)
+                    Text(ex.primary_muscles.joined(separator: ", ").replacingOccurrences(of: "_", with: " "))
+                        .font(.caption).foregroundStyle(Palette.secondary)
+                }
+                .frame(minHeight: 44, alignment: .leading)
+            }
         }
     }
 }

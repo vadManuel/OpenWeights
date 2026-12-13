@@ -52,7 +52,23 @@ extension AppModel {
         }
     }
 
-    func guideTick() { guide(automatic: true) { w, now in w.tick(now: now) } }
+    /// The clock's tick. Most ticks only note which second has had its pip: that note is kept
+    /// aside (cuedShadow), and the workout is written only when something else changes (a
+    /// clock runs out), so screens showing the workout (the list) don't redraw every second.
+    func guideTick() {
+        guard let before = activeWorkout, let g = before.guide else { return }
+        var probe = before
+        if let shadow = cuedShadow, shadow.end == (g.restUpAt ?? g.endsAt) { probe.guide?.cued = shadow.cued }
+        let events = probe.tick(now: .now)
+        cuedShadow = (probe.guide?.restUpAt ?? probe.guide?.endsAt, probe.guide?.cued)
+        var quiet = probe
+        quiet.guide?.cued = before.guide?.cued
+        if quiet == before {
+            for e in events { cue(e, in: before) }
+        } else {
+            guide(automatic: true) { w, _ in w = probe; return events }
+        }
+    }
 
     /// Next interval, with Undo for a few seconds: one tap cuts an interval short, so a
     /// mis-tap mid-sprint can be taken back with the time that interval has left (#17).

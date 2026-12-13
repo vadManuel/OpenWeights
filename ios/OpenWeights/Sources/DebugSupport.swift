@@ -20,6 +20,7 @@ import GRDB
 ///   -OpenWeightsDemoPlan treadmill  …or a 30-minute incline walk and a run by distance
 ///   -OpenWeightsDemoRest YES        start a 75 s rest period in the open workout
 ///   -OpenWeightsGuideSteps N        start guided mode and complete N steps
+///   -OpenWeightsAddExercise YES     open Add exercise over the workout list (with -OpenWeightsList YES)
 ///   -OpenWeightsAdjust YES          open Adjust on the guided set screen
 ///   -OpenWeightsList YES            show the open workout as the list of all sets
 ///   -OpenWeightsNextInterval YES    tap Next interval once after the guide steps (Undo toast)
