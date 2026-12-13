@@ -157,42 +157,24 @@ struct EarnedSection: View {
         let text = BestText(units: units)
         let whole = bests.filter { ![.heaviest, .e1rm, .reps, .hold, .firstTime].contains($0.kind) }
         if !awards.isEmpty || !whole.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Earned in this workout").font(.title3.bold()).foregroundStyle(Palette.text).padding(.bottom, 6)
-                    .accessibilityAddTraits(.isHeader)
+            CardGroup(heading: "Earned in this workout") {
                 ForEach(Array(awards.enumerated()), id: \.offset) { _, e in
                     let tier = e.award.tiers[e.tier]
                     Button { open = e.award } label: {
-                        HStack(spacing: 12) {
+                        CardRow(title: tier.title, subtitle: "\(tier.metal.rawValue.capitalized), \(e.award.group.rawValue)") {
                             AwardArt(e.award, tier: tier, earned: true, size: 40)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(tier.title).font(.body.weight(.bold)).foregroundStyle(Palette.text)
-                                Text("\(tier.metal.rawValue.capitalized), \(e.award.group.rawValue)").font(.subheadline).foregroundStyle(Palette.secondary)
-                            }
-                            Spacer(minLength: 4)
-                            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
-                        }
-                        .padding(.vertical, 8).frame(minHeight: 56).contentShape(Rectangle())
-                        .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                        } trailing: { EmptyView() }
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Opens the award")
                 }
                 ForEach(whole) { b in
-                    HStack(spacing: 12) {
+                    CardRow(title: text.title(b), subtitle: text.line(b), chevron: false) {
                         TapeTag("Best", .best)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(text.title(b)).font(.body.weight(.bold)).foregroundStyle(Palette.text)
-                            Text(text.line(b)).font(.subheadline).foregroundStyle(Palette.secondary)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.vertical, 8).frame(minHeight: 56)
-                    .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                    } trailing: { EmptyView() }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("New best, \(text.title(b)), \(text.line(b).replacingOccurrences(of: " × ", with: " for "))")
                 }
-                Rectangle().fill(Palette.hairline).frame(height: 1)
             }
             .sheet(item: $open) { AwardSheet(award: $0) }
         }

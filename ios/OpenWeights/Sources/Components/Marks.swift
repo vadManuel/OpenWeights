@@ -187,3 +187,14 @@ struct SegmentSwitch<Value: Hashable>: View {
         .background(Palette.well, in: Capsule())
     }
 }
+
+/// The range of a progress screen, as a toolbar menu: "12 months".
+struct RangeMenu: View {
+    @Binding var range: ProgressRange
+    var body: some View {
+        Menu {
+            Picker("Range", selection: $range) { ForEach(ProgressRange.allCases) { Text($0.label).tag($0) } }
+        } label: { Text(range.label).font(.subheadline.weight(.semibold)) }
+            .accessibilityLabel("Range: \(range.label)")
+    }
+}

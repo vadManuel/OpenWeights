@@ -90,21 +90,26 @@ struct ScoreCard: View {
     @ScaledMetric(relativeTo: .title) private var mid: CGFloat = 30
 
     var body: some View {
+        CardGroup(heading: "Strength and cardio") { content.padding(Metrics.cardPadding) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(cardLabel)
+            .accessibilityHint("Shows strength and cardio over time")
+            .accessibilityAddTraits(.isButton)
+    }
+
+    var content: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Strength and cardio").font(.headline.weight(.heavy)).foregroundStyle(Palette.text)
-                Spacer()
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary)
-            }
             if let score = trend.score {
-                Text("Strength").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary).padding(.top, 8)
-                HStack(alignment: .center, spacing: 14) {
+                HStack {
+                    Text("Strength").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
+                    Spacer()
+                    Chevron()
+                }
+                HStack(alignment: .center, spacing: 12) {
                     Text(score.current.scoreText).font(.stamped(big, weight: .black)).foregroundStyle(Palette.text)
                         .lineLimit(1).minimumScaleFactor(0.6)
-                    HStack(spacing: 8) {
-                        RankPlate(rank: score.rank, height: 32)
-                        Text(score.rank.name).font(.subheadline.weight(.bold)).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
-                    }
+                    RankDisc(rank: score.rank).frame(width: 34, height: 34)
+                    Text(score.rank.name).font(.subheadline.weight(.bold)).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
                 }
                 if let c = trend.strengthChangeText {
                     (Text(c.number).fontWeight(.heavy) + Text(c.rest).foregroundStyle(Palette.secondary))
@@ -114,7 +119,7 @@ struct ScoreCard: View {
             }
             if let cardio = trend.cardio {
                 if trend.score != nil { Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 10) }
-                Text("Cardio").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary)
+                Text("Cardio").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
                 (Text("\(Int(cardio.current.rounded()))").font(.stamped(mid, weight: .black)) + Text(" min a week").font(.subheadline.weight(.bold)))
                     .foregroundStyle(Palette.text)
                 if let line = trend.cardioSentence {
@@ -123,11 +128,6 @@ struct ScoreCard: View {
                 CardioSparkline(weeks: trend.cardioWeeks, domain: trend.domain).frame(height: 32).padding(.top, 8)
             }
         }
-        .card(padding: 18)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(cardLabel)
-        .accessibilityHint("Shows strength and cardio over time")
-        .accessibilityAddTraits(.isButton)
     }
 
     var cardLabel: String {
@@ -142,30 +142,6 @@ struct ScoreCard: View {
     }
 }
 
-struct RankProgress: View {
-    let score: Score
-    let next: Score.Rank
-
-    var body: some View {
-        let from = score.rank.threshold
-        let f = max(0, min(1, (score.current - from) / (next.threshold - from)))
-        VStack(alignment: .leading, spacing: 6) {
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Palette.raised)
-                    Capsule().fill(Palette.text).frame(width: max(8, g.size.width * f))
-                }
-            }
-            .frame(height: 8)
-            HStack {
-                Text("\(max(0, next.threshold - score.current).scoreText) to \(next.name)")
-                Spacer()
-                if let best = score.best, best.value > score.current + 0.5 { Text("Best \(best.value.scoreText)") }
-            }
-            .font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
-        }
-    }
-}
 
 struct ScoreSparkline: View {
     let points: [Score.Point]
@@ -233,15 +209,9 @@ struct AwardsCard: View {
     let standing: Standing
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Awards").font(.headline.weight(.heavy)).foregroundStyle(Palette.text)
-                Spacer()
-                Text("\(standing.earned) of \(standing.total)").font(.subheadline.weight(.bold)).foregroundStyle(Palette.secondary)
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary)
-            }
+        CardGroup(heading: "Awards", trailing: "\(standing.earned) of \(standing.total)") {
             if standing.recent.isEmpty {
-                Text("Your first one comes with your first workout.").font(.subheadline).foregroundStyle(Palette.secondary)
+                CardRow(title: "Your first one comes with your first workout.", chevron: false)
             } else {
                 HStack(alignment: .bottom) {
                     ForEach(standing.recent) { a in
@@ -249,18 +219,12 @@ struct AwardsCard: View {
                     }
                     ForEach(0..<(4 - standing.recent.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
                 }
+                .padding(.vertical, Metrics.cardPadding).padding(.horizontal, 8)
             }
             if let next = standing.nextUp.first, let tier = next.next {
-                Rectangle().fill(Palette.hairline).frame(height: 1)
-                HStack {
-                    (Text("Closest: ").foregroundStyle(Palette.secondary) + Text(tier.title)).font(.subheadline.weight(.semibold))
-                    Spacer()
-                    Text(progressLine(next)).font(.subheadline.weight(.heavy))
-                }
-                .foregroundStyle(Palette.text)
+                CardRow(title: tier.title, subtitle: "Closest next", value: progressLine(next))
             }
         }
-        .card(padding: 18)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Awards, \(standing.earned) of \(standing.total) earned."
                             + (standing.nextUp.first.flatMap { a in a.next.map { " Closest: \($0.title), \(progressLine(a))." } } ?? ""))
@@ -292,7 +256,7 @@ struct ScoreView: View {
             ScrollView {
                 if let standing {
                     content(TrainingTrend(score: standing.score, cardio: standing.cardio, range: range, today: model.today))
-                        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 32)
+                        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 32)
                     Color.clear.frame(height: 1).id("end")
                 }
             }
@@ -302,106 +266,64 @@ struct ScoreView: View {
         }
         .screenBackground()
         .navigationTitle("Strength and cardio")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(removing: .title)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Picker("Range", selection: $range) { ForEach(ProgressRange.allCases) { Text($0.label).tag($0) } }
-                } label: { Text(range.label).font(.subheadline.weight(.semibold)) }
-                    .accessibilityLabel("Range: \(range.label)")
-            }
+            ToolbarItem(placement: .topBarTrailing) { RangeMenu(range: $range) }
         }
         .task { standing = await model.loadStanding() }
     }
 
     func content(_ t: TrainingTrend) -> some View {
         let since = t.since.map { cal.adding(days: -1, to: $0) }
-        return VStack(alignment: .leading, spacing: 0) {
-            if let score = t.score {
-                Text("Strength").font(.subheadline.weight(.bold)).foregroundStyle(Palette.secondary)
-                HStack(spacing: 16) {
-                    Text(score.current.scoreText).font(.stamped(big, weight: .black)).foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.5)
-                    RankPlate(rank: score.rank, height: 48)
-                }
-                .accessibilityElement(children: .ignore).accessibilityLabel("Strength \(score.current.scoreText), \(score.rank.name)")
-                Text(score.rank.name).font(.headline).foregroundStyle(Palette.text).padding(.top, 2)
-                if let line = t.strengthSentence {
-                    Text(line).font(.body).foregroundStyle(Palette.secondary).padding(.top, 6)
-                }
-            }
-            if let cardio = t.cardio {
-                Text("Cardio").font(.subheadline.weight(.bold)).foregroundStyle(Palette.secondary).padding(.top, t.score == nil ? 0 : 22)
-                (Text("\(Int(cardio.current.rounded()))").font(.stamped(mid, weight: .black)) + Text(" min a week").font(.headline))
-                    .foregroundStyle(Palette.text)
-                    .accessibilityLabel("Cardio \(Int(cardio.current.rounded())) minutes a week, last 4 weeks")
-                if let line = t.cardioSentence {
-                    Text(line).font(.body).foregroundStyle(Palette.secondary).padding(.top, 4)
-                }
-            }
-
-            TrainingChart(trend: t).card(padding: 14, radius: 24).padding(.top, 22)
-
-            if let score = t.score {
-                section("Rank")
-                RankLadder(score: score).padding(.top, 14)
-                if let next = score.rank.next { RankProgress(score: score, next: next).padding(.top, 14) }
-                Text("Ranks stay once you reach them.").font(.footnote).foregroundStyle(Palette.secondary).padding(.top, 4)
-
-                let moved = score.byArea(since: since)
-                if !moved.isEmpty {
-                    HStack(alignment: .firstTextBaseline) {
-                        section("What moved strength")
-                        Spacer()
-                        Text(range.label).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
+        return VStack(alignment: .leading, spacing: Metrics.groupSpacing) {
+            VStack(alignment: .leading, spacing: 12) {
+                HeroTitle("Strength and cardio", size: 34)
+                if let score = t.score {
+                    StateLine(lead: "Strength", rest: score.rank.name)
+                    HStack(spacing: 14) {
+                        Text(score.current.scoreText).font(.stamped(big, weight: .black)).foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.5)
+                        RankDisc(rank: score.rank).frame(width: 48, height: 48)
                     }
-                    MovedRows(rows: moved).padding(.top, 8)
+                    .accessibilityElement(children: .ignore).accessibilityLabel("Strength \(score.current.scoreText), \(score.rank.name)")
+                    if let line = t.strengthSentence { Text(line).font(.body.weight(.medium)).foregroundStyle(Palette.secondary) }
                 }
+                StatsRow {
+                    if let cardio = t.cardio {
+                        Stat(value: "\(Int(cardio.current.rounded()))", label: "cardio min a week")
+                            .accessibilityLabel("Cardio \(Int(cardio.current.rounded())) minutes a week, last 4 weeks")
+                    }
+                    if let s = t.score, let best = s.best, best.value > s.current + 0.5 { Stat(value: best.value.scoreText, label: "best, " + monthYear(best.day)) }
+                }
+                if let line = t.cardioSentence { Text(line).font(.body.weight(.medium)).foregroundStyle(Palette.secondary) }
+            }
+
+            TrainingChart(trend: t).card(padding: Metrics.rowInset)
+
+            if let score = t.score {
+                RankRows(score: score)
+                let moved = score.byArea(since: since)
+                if !moved.isEmpty { MovedRows(rows: moved, heading: "What moved strength", trailing: range.label) }
             }
 
             if let cardio = t.cardio {
                 let kinds = cardio.byKind(since: t.since ?? t.chartStart)
-                if !kinds.isEmpty {
-                    HStack(alignment: .firstTextBaseline) {
-                        section("Cardio by type")
-                        Spacer()
-                        Text(range.label).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
-                    }
-                    MinuteRows(rows: kinds).padding(.top, 8)
-                }
+                if !kinds.isEmpty { MinuteRows(rows: kinds, heading: "Cardio by type", trailing: range.label) }
             }
 
-            if let score = t.score {
-                let ms = score.milestones.reversed()
-                section("Milestones")
-                VStack(spacing: 0) {
-                    ForEach(Array(ms.enumerated()), id: \.offset) { _, m in
-                        HStack {
-                            Text(m.rank == .bar ? "Started" : m.rank.name).font(.body.weight(.bold))
-                            Spacer()
-                            Text("\(m.rank.threshold.scoreText) · \(longDay(m.day))").font(.subheadline).foregroundStyle(Palette.secondary)
-                        }
-                        .foregroundStyle(Palette.text).padding(.vertical, 11)
-                        .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
-                        .accessibilityElement(children: .combine)
-                    }
+            CardGroup(heading: "How it works") {
+                VStack(alignment: .leading, spacing: 10) {
+                    bullet("Strength follows your estimated 1-rep max on every lift, weighted by what you train most. Everyone starts at 1,000; 1,100 means 10% stronger.")
+                    bullet("A lift you haven’t done in 12 weeks stops counting. Time off holds for 3 weeks, then slips at most 1% a week.")
+                    bullet("Cardio is your minutes a week over the last 4 weeks: runs, rides, rows, elliptical, and walks if you bring them in.")
+                    bullet("Runs and rides never change your strength score. Workouts you leave out of a trend don’t count.")
                 }
-                .padding(.top, 6)
+                .padding(Metrics.rowInset)
             }
-
-            section("How it works")
-            VStack(alignment: .leading, spacing: 10) {
-                bullet("Strength follows your estimated 1-rep max on every lift, weighted by what you train most. Everyone starts at 1,000; 1,100 means 10% stronger.")
-                bullet("A lift you haven’t done in 12 weeks stops counting. Time off holds for 3 weeks, then slips at most 1% a week.")
-                bullet("Cardio is your minutes a week over the last 4 weeks: runs, rides, rows, elliptical, and walks if you bring them in.")
-                bullet("Runs and rides never change your strength score. Workouts you leave out of a trend don’t count.")
-            }
-            .padding(.top, 10)
         }
     }
 
-    func section(_ s: String) -> some View {
-        Text(s).font(.title3.bold()).foregroundStyle(Palette.text).padding(.top, 30).accessibilityAddTraits(.isHeader)
-    }
+    func monthYear(_ day: String) -> String { cal.date(day)?.formatted(.dateTime.month(.abbreviated).year()) ?? day }
 
     func bullet(_ s: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -486,11 +408,13 @@ struct CardioDescriptor: AXChartDescriptorRepresentable {
 /// "Elliptical ▬▬▬ 423 min".
 struct MinuteRows: View {
     let rows: [CardioVolume.Kind]
+    var heading: String? = nil
+    var trailing = ""
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let top = max(1, rows.map(\.minutes).max() ?? 1)
-        VStack(spacing: 0) {
+        CardGroup(heading: heading, trailing: trailing) {
             ForEach(rows) { r in
                 let label = Text(r.name).font(.body.weight(.bold)).foregroundStyle(Palette.text)
                 let value = Text("\(Int(r.minutes.rounded()).formatted()) min").font(.body.weight(.heavy)).foregroundStyle(Palette.text).monospacedDigit()
@@ -508,8 +432,7 @@ struct MinuteRows: View {
                         HStack(spacing: 10) { label.frame(width: 96, alignment: .leading); bar; value.frame(width: 84, alignment: .trailing) }
                     }
                 }
-                .padding(.vertical, 10)
-                .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                .cardRowPadding()
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(r.name), \(Int(r.minutes.rounded())) minutes")
             }
@@ -617,36 +540,43 @@ struct ScoreDescriptor: AXChartDescriptorRepresentable {
     }
 }
 
-struct RankLadder: View {
+/// Every rank as a row: reached (when), the next one (how far), the rest (at what score).
+/// Ranks stay once reached.
+struct RankRows: View {
     let score: Score
+    private let cal = LocalCalendar(timeZone: .current)
+
     var body: some View {
-        HStack(alignment: .bottom, spacing: 0) {
-            ForEach(Score.Rank.allCases) { r in
-                let got = (score.best?.value ?? Score.start) >= r.threshold - 0.5
-                let current = r == score.rank
-                VStack(spacing: 6) {
-                    RankPlate(rank: r, height: 52, locked: !got)
-                        .padding(3)
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(current ? Palette.text : .clear, lineWidth: 2.5))
-                    Text(r.short).font(.caption.weight(current ? .heavy : .semibold)).foregroundStyle(got ? Palette.text : Palette.secondary)
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                    Text(r.threshold.scoreText).font(.caption2).foregroundStyle(Palette.secondary).lineLimit(1).minimumScaleFactor(0.7)
+        let reached = Dictionary(score.milestones.map { ($0.rank, $0.day) }, uniquingKeysWith: { a, _ in a })
+        CardGroup(heading: "Ranks", footer: "Ranks stay once you reach them.") {
+            ForEach(Score.Rank.allCases.filter { $0 != .bar }) { r in
+                let day = reached[r]
+                CardRow(title: r.name, subtitle: line(r, day: day), chevron: false) {
+                    RankDisc(rank: r).frame(width: 30, height: 30).opacity(day == nil ? 0.45 : 1)
+                } trailing: {
+                    if day != nil { DoneMark(size: 24) }
                 }
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(r.name), \(r.threshold.scoreText). \(current ? "Your rank" : got ? "Reached" : "Not yet")")
+                .accessibilityElement(children: .combine)
             }
         }
+    }
+
+    func line(_ r: Score.Rank, day: String?) -> String {
+        if let day { return "Reached " + (cal.date(day)?.formatted(.dateTime.month(.abbreviated).year()) ?? day) }
+        if r == score.rank.next { return "At \(r.threshold.scoreText): \(max(0, r.threshold - score.current).scoreText) to go" }
+        return "At \(r.threshold.scoreText)"
     }
 }
 
 struct MovedRows: View {
     let rows: [Score.Change]
+    var heading: String? = nil
+    var trailing = ""
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let top = max(1, rows.map { abs($0.points) }.max() ?? 1)
-        VStack(spacing: 0) {
+        CardGroup(heading: heading, trailing: trailing) {
             ForEach(rows) { r in
                 let label = Text(r.name).font(.body.weight(.bold)).foregroundStyle(Palette.text)
                 let value = Text(r.points >= 0 ? "+\(r.points.scoreText)" : "−\((-r.points).scoreText)").font(.body.weight(.heavy)).foregroundStyle(Palette.text)
@@ -657,8 +587,7 @@ struct MovedRows: View {
                         HStack(spacing: 10) { label.frame(width: 70, alignment: .leading); bar(r.points / top); value.frame(width: 52, alignment: .trailing) }
                     }
                 }
-                .padding(.vertical, 10)
-                .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                .cardRowPadding()
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(r.name), \(r.points >= 0 ? "plus" : "minus") \(abs(r.points).scoreText)")
             }
