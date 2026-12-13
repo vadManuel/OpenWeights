@@ -880,9 +880,12 @@ struct YouView: View {
                 Section {
                     YouHeader(goal: goalName, line: profileLine)
                         .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                    // Two free-standing cards, not list rows: no divider between them.
                     RankCard()
                         .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 4, trailing: 0))
                 }
                 Section("Your training") {
