@@ -330,17 +330,8 @@ extension WorkoutDraft {
         let reps = s.reps.map(String.init) ?? s.targetReps?.label ?? "–"
         let repWord = (s.reps == 1 ? "rep" : "reps") + (it.perSide == true ? " each \(it.sideWord)" : "")
         let weight = { (x: Double) in "\(TrainingMath.number(x)) \(unit)" }
-        let held: (Int) -> String = { $0 < 60 ? "\($0) s" : Duration.seconds($0).formatted(.time(pattern: .minuteSecond)) }
-        // What's in your hands: "10 lb dumbbells", "a 16 kg kettlebell", "185 lb".
-        let gear: String? = s.load.flatMap { l in
-            guard l != 0 else { return nil }
-            switch it.implement {
-            case .dumbbells?: return it.oneDumbbell ? "a \(weight(l)) dumbbell" : "\(weight(l)) dumbbells"
-            case .kettlebells?: return "a \(weight(l)) kettlebell"
-            case .plateLoaded(nil, _)?: return "\(weight(l)) of plates"
-            default: return weight(l)
-            }
-        }
+        let held = Self.heldWords
+        let gear = gearInWords(item: i, set: j, unit: unit)
         var line: String
         switch it.measure(of: s) {
         case .time, .loadTime:
@@ -364,6 +355,24 @@ extension WorkoutDraft {
             line += " · each side " + p.map { TrainingMath.number($0) }.joined(separator: ", ")
         }
         return line
+    }
+
+    /// "40 s", "1:30": a hold's length in words.
+    static func heldWords(_ seconds: Int) -> String {
+        seconds < 60 ? "\(seconds) s" : Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
+    }
+
+    /// What's in your hands: "10 lb dumbbells", "a 16 kg kettlebell", "185 lb". Nil with no load.
+    func gearInWords(item i: Int, set j: Int, unit: String) -> String? {
+        let it = items[i]
+        guard let l = it.sets[j].load, l != 0 else { return nil }
+        let weight = "\(TrainingMath.number(l)) \(unit)"
+        switch it.implement {
+        case .dumbbells?: return it.oneDumbbell ? "a \(weight) dumbbell" : "\(weight) dumbbells"
+        case .kettlebells?: return "a \(weight) kettlebell"
+        case .plateLoaded(nil, _)?: return "\(weight) of plates"
+        default: return weight
+        }
     }
 
     /// What the voice says when a step starts.

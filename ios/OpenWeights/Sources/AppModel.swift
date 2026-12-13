@@ -63,6 +63,8 @@ final class AppModel {
     var restTotal: Double?
     /// The workout shows every set as a list instead of one step at a time.
     var showingList = false
+    /// Adjust is open on a guided step: a get-ready clock waits without the pause sheet.
+    var adjustingStep = false
     /// The workout is on screen (false: minimized to the tab bar accessory, still running).
     var workoutOpen = false
     /// The tab on screen. Other screens switch it: the week strip opens Plan, an import

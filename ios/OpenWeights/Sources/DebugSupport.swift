@@ -20,6 +20,7 @@ import GRDB
 ///   -OpenWeightsDemoPlan treadmill  …or a 30-minute incline walk and a run by distance
 ///   -OpenWeightsDemoRest YES        start a 75 s rest period in the open workout
 ///   -OpenWeightsGuideSteps N        start guided mode and complete N steps
+///   -OpenWeightsAdjust YES          open Adjust on the guided set screen
 ///   -OpenWeightsList YES            show the open workout as the list of all sets
 ///   -OpenWeightsNextInterval YES    tap Next interval once after the guide steps (Undo toast)
 ///   -OpenWeightsDemoGymChange YES   the assistant changes today's gym (toast with Undo; with -OpenWeightsTab you, Gyms)
@@ -112,6 +113,7 @@ extension AppModel {
         // -OpenWeightsGuideSteps N: start guided mode and complete N steps (screenshots).
         let steps = defaults.integer(forKey: "OpenWeightsGuideSteps")
         if steps > 0, var w = activeWorkout, w.guide == nil {
+            intro = nil // straight to the step (the opening words would cover it)
             _ = w.startGuide(now: .now)
             for _ in 0..<steps {
                 if [.rest, .ready, .interval].contains(w.guide?.phase) { _ = w.skipClock(now: .now) } else { _ = w.completeStep(now: .now) }

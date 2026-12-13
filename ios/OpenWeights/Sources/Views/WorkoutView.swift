@@ -247,7 +247,7 @@ struct ExerciseHeader: View {
                     Button { model.removeLastSet(item: index) } label: { Label("Remove last set", systemImage: "minus") }
                 }
                 if item.hasOpenSets {
-                    Button { swapping = true } label: { Label("Swap exercise…", systemImage: "arrow.left.arrow.right") }
+                    Button { swapping = true } label: { Label("Swap exercise", systemImage: "arrow.left.arrow.right") }
                 }
                 if item.canHold == true, item.hasOpenSets {
                     let toHold = item.sets.first { !$0.done }?.hold != true
@@ -546,7 +546,7 @@ struct GroupCard: View {
                             Spacer(minLength: 0)
                             if item.hasOpenSets {
                                 Menu {
-                                    Button { swapIndex = i } label: { Label("Swap exercise…", systemImage: "arrow.left.arrow.right") }
+                                    Button { swapIndex = i } label: { Label("Swap exercise", systemImage: "arrow.left.arrow.right") }
                                 } label: {
                                     Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(Palette.secondary)
                                         .frame(width: 44, height: 44).contentShape(Rectangle())

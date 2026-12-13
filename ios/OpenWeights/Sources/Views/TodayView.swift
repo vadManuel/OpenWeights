@@ -201,7 +201,7 @@ struct GymMenu: View {
                 }
             }
             Divider()
-            Button { model.manageGyms() } label: { Label("Manage gyms…", systemImage: "slider.horizontal.3") }
+            Button { model.manageGyms() } label: { Label("Manage gyms", systemImage: "slider.horizontal.3") }
         } label: {
             HStack(spacing: 8) {
                 Text(selected?.name ?? "Choose gym").foregroundStyle(Palette.text)

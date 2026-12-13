@@ -33,7 +33,7 @@ struct BackupSection: View {
             .disabled(backup.status == .backingUp || backup.status == .restoring || backup.status == .unavailable)
             .listRowBackground(Palette.surface)
             Button { restoring = true } label: {
-                HStack { Text("Restore from a backup…").foregroundStyle(Palette.text); Spacer(); Image(systemName: "chevron.right").foregroundStyle(Palette.tertiary) }
+                HStack { Text("Restore from a backup").foregroundStyle(Palette.text); Spacer(); Image(systemName: "chevron.right").foregroundStyle(Palette.tertiary) }
             }
             .disabled(backup.status == .signedOut || backup.status == .unavailable)
         } header: { Text("Backup") } footer: {

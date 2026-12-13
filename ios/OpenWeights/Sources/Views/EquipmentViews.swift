@@ -33,7 +33,10 @@ enum PlateStyle {
         hue == .blue || (hue == .red && scheme == .light) ? .white : Color(hex: 0x17191C)
     }
 
-    /// Diameter as a share of a full plate; thickness in points at scale 1.
+    /// Every plate's thickness on screen, at scale 1: the same for all, so the numbers fit.
+    static let width: CGFloat = 22
+
+    /// Diameter as a share of a full plate; thickness in points at scale 1 (no longer drawn).
     static func size(_ weight: Double, kg: Bool) -> (height: CGFloat, width: CGFloat) {
         let lb = kg ? weight * 2.2046 : weight
         switch lb {
@@ -56,7 +59,8 @@ struct PlateView: View {
     var marked = false
 
     var body: some View {
-        let (h, w) = PlateStyle.size(weight, kg: kg)
+        let h = PlateStyle.size(weight, kg: kg).height
+        let w = PlateStyle.width // every plate the same width, so every number fits
         let hue = PlateStyle.hue(weight, kg: kg)
         let light = hue == .white || hue == .steel
         RoundedRectangle(cornerRadius: 3 * scale)
@@ -65,7 +69,7 @@ struct PlateView: View {
             .overlay { RoundedRectangle(cornerRadius: 3 * scale).strokeBorder(light ? Palette.edge : scheme == .dark ? Palette.stroke : Color.black.opacity(0.55), lineWidth: 1.5) }
             .frame(width: w * scale, height: 130 * h * scale)
             .overlay {
-                if h >= 0.8 && scale >= 0.6 {
+                if scale >= 0.6 {
                     Text(TrainingMath.number(weight))
                         .font(.stamped(scale >= 1 ? 15 : 11 * scale, weight: .black))
                         .foregroundStyle(PlateStyle.numeral(hue, scheme: scheme))
@@ -391,13 +395,99 @@ struct EquipmentHero: View {
     var marked: Set<Int> = []
     var body: some View {
         switch picture.kind {
-        case let .barbell(plates, bar): BarbellView(plates: plates, kg: kg, scale: 1.1, marked: marked, kind: bar).accessibilityHidden(true) // "Each side" is in words below
-        case let .plateLoaded(plates, _): BarbellView(plates: plates, kg: kg, scale: 1.1, kind: "horn").accessibilityHidden(true)
+        case let .barbell(plates, bar) where bar == "barbell" || bar == "smith_machine":
+            EdgeBarView(plates: plates, kg: kg, unit: unit, marked: marked)
+        case let .barbell(plates, bar): BarbellView(plates: plates, kg: kg, scale: 1.1, marked: marked, kind: bar)
+        case let .plateLoaded(plates, _): EdgeBarView(plates: plates, kg: kg, unit: unit, machine: true)
         case let .belt(w): BeltView(weight: w, kg: kg, scale: 1.1)
-        case let .dumbbells(w, pair): DumbbellPairView(weight: w, unit: unit, scale: 1.1, pair: pair)
+        case let .dumbbells(w, pair): DumbbellSideView(weight: w, unit: unit, pair: pair)
         case let .kettlebell(w): KettlebellView(label: "\(TrainingMath.number(w)) \(unit)", scale: 1.1)
         case let .stack(pin, step): WeightStackView(pin: pin, step: step, rows: 9, scale: 0.9).frame(width: 190)
         case .none: EmptyView()
         }
+    }
+}
+
+/// A bar seen from the side, coming in from the screen's left edge, its plates centred on
+/// the screen. A plate-loaded machine draws its frame at the edge and a short horn instead.
+struct EdgeBarView: View {
+    let plates: [Double]
+    let kg: Bool
+    let unit: String
+    var machine = false
+    var marked: Set<Int> = []
+    private let scale: CGFloat = 1.1
+
+    var body: some View {
+        let pw = PlateStyle.width * scale, gap = 2 * scale
+        let group = CGFloat(plates.count) * pw + CGFloat(max(0, plates.count - 1)) * gap
+        let height = 130 * scale + 8
+        GeometryReader { geo in
+            let w = geo.size.width, mid = height / 2
+            let x0 = (w - group) / 2
+            ZStack(alignment: .topLeading) {
+                if machine {
+                    RoundedRectangle(cornerRadius: 8).fill(Palette.surface)
+                        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.stroke, lineWidth: 1.5) }
+                        .frame(width: max(0, x0 - 44), height: 100 * scale)
+                        .offset(x: -8, y: mid - 50 * scale)
+                    steel(width: group + 82, height: 16 * scale).offset(x: x0 - 52, y: mid - 8 * scale)
+                } else {
+                    steel(width: max(0, x0 - 8), height: 12 * scale).offset(x: -10, y: mid - 6 * scale)
+                    steel(width: 22 * scale, height: 16 * scale).offset(x: x0 + group + 2, y: mid - 8 * scale)
+                }
+                steel(width: 8 * scale, height: 28 * scale).offset(x: x0 - 10 * scale, y: mid - 14 * scale)
+                HStack(spacing: gap) {
+                    ForEach(Array(plates.enumerated()), id: \.offset) { i, p in
+                        PlateView(weight: p, kg: kg, scale: scale, marked: marked.contains(i))
+                    }
+                }
+                .frame(width: group, height: height)
+                .offset(x: x0)
+            }
+        }
+        .frame(height: height)
+        .accessibilityElement()
+        .accessibilityLabel(plates.isEmpty ? (machine ? "No plates" : "Empty bar")
+                            : (machine ? "Each horn: " : "Each side: ") + plates.map { TrainingMath.number($0) }.joined(separator: ", ") + (kg ? " kilograms" : " pounds"))
+    }
+
+    func steel(width: CGFloat, height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 3).fill(Palette.steel)
+            .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(Palette.edge, lineWidth: 1) }
+            .frame(width: width, height: height)
+    }
+}
+
+/// One dumbbell, side-on and centred: a knurled handle and an iron head each end with its
+/// number running up it. "lb each" under the big number says it's a pair.
+struct DumbbellSideView: View {
+    let weight: Double
+    var unit = "lb"
+    var pair = true
+
+    var body: some View {
+        HStack(spacing: 0) {
+            head
+            collar
+            Capsule().fill(Palette.steel).overlay { Capsule().strokeBorder(Palette.edge, lineWidth: 1) }
+                .frame(width: 84, height: 16)
+            collar
+            head
+        }
+        .frame(height: 112)
+        .accessibilityElement()
+        .accessibilityLabel("\(pair ? "A pair of" : "One") \(TrainingMath.number(weight)) \(unit) dumbbell\(pair ? "s" : "")")
+    }
+
+    var collar: some View { RoundedRectangle(cornerRadius: 2).fill(Palette.steel).frame(width: 6, height: 30) }
+
+    var head: some View {
+        RoundedRectangle(cornerRadius: 9).fill(Palette.iron)
+            .frame(width: 40, height: 104)
+            .overlay {
+                Text(TrainingMath.number(weight)).font(.stamped(19, weight: .black))
+                    .foregroundStyle(Palette.onIron).fixedSize().rotationEffect(.degrees(-90))
+            }
     }
 }

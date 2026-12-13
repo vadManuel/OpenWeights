@@ -25,7 +25,7 @@ struct GuidedView: View {
                     default: GuideDoneView(finish: finish)
                     }
                 }
-                .disabled(g.isPaused)
+                .disabled(g.isPaused && !model.adjustingStep)
             } else {
                 // Only for an instant: with no opening words on screen, start the guide now, so
                 // the screen can never stay on this circle (it did after the intro on a phone).
@@ -40,8 +40,8 @@ struct GuidedView: View {
         // Paused: a system sheet at half height, which iOS draws as Liquid Glass.
         // Swiping it away resumes.
         .sheet(isPresented: Binding(
-            get: { model.activeWorkout?.guide?.isPaused == true && !confirmEnd },
-            set: { shown in if !shown && !confirmEnd && model.activeWorkout?.guide?.isPaused == true {
+            get: { model.activeWorkout?.guide?.isPaused == true && !confirmEnd && !model.adjustingStep },
+            set: { shown in if !shown && !confirmEnd && !model.adjustingStep && model.activeWorkout?.guide?.isPaused == true {
                 model.guide { w, now in w.resumeGuide(now: now); return [] } } })) {
             pauseSheet.presentationDetents([.medium])
         }
@@ -147,7 +147,7 @@ struct GuidedView: View {
                 .buttonStyle(PrimaryButtonStyle(height: 64))
             Button { model.showingList = true } label: { Text("All sets").frame(maxWidth: .infinity) }
                 .buttonStyle(.glass).controlSize(.extraLarge)
-            Button { confirmEnd = true } label: { Text("Finish early…").frame(maxWidth: .infinity) }
+            Button { confirmEnd = true } label: { Text("Finish early").frame(maxWidth: .infinity) }
                 .buttonStyle(.glass).controlSize(.extraLarge)
         }
         .padding(24)
@@ -162,6 +162,8 @@ struct SetStepView: View {
     let item: Int
     let set: Int
     @State private var adjusting = false
+    /// The set as it was when Adjust opened: the back arrow puts it back.
+    @State private var before: WorkoutDraft.PlannedSet?
     @State private var editingSetup = false
 
     var body: some View {
@@ -170,77 +172,208 @@ struct SetStepView: View {
             let unit = model.units.load.rawValue
             let picture = LoadPicture(implement: it.implement, load: it.assisted == true ? s.load.map(abs) : s.load, unit: unit,
                                       barKind: it.barKind, bodyweight: it.measure == .bodyweight && it.assisted != true, oneDumbbell: it.oneDumbbell)
-            StepLayout(spacing: 12) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    TapeTag(w.setLabel(item: item, set: set))
-                    Text(it.name).font(.headline).foregroundStyle(Palette.text).lineLimit(2)
-                    Spacer(minLength: 0)
+            StepLayout(spacing: 0) {
+                StepStateLine(w.setLabel(item: item, set: set)) {
+                    if s.done { Label("Logged", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.done) }
                 }
-                .accessibilityElement(children: .combine)
-                if run.count > 1 { SupersetChain(run: run, current: item, round: set) }
-                SetHero(item: it, set: s, unit: unit, hero: w.hero(item: item, set: set))
+                if run.count > 1 { SupersetChain(run: run, current: item, round: set).padding(.top, 4) }
+                SetHero(item: it, set: s, unit: unit, hero: w.hero(item: item, set: set), centered: true)
+                    .padding(.top, 8)
+                // The bar comes in from the screen's edge, so the drawing runs edge to edge.
+                EquipmentHero(picture: picture, kg: unit == "kg", unit: unit)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, -20)
+                    .padding(.top, 18)
+                NameBlock(name: it.name, note: adjusting ? nil : note(it, s, picture, unit: unit))
+                    .padding(.top, 16)
                 if adjusting {
-                    Steppers(item: item, set: set).transition(.opacity)
-                } else {
-                    VStack(alignment: .leading, spacing: 10) {
-                        EquipmentHero(picture: picture, kg: unit == "kg", unit: unit)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                        if let words = picture.words {
-                            switch picture.kind {
-                            case .barbell, .plateLoaded:
-                                Text(words).font(.title2.weight(.bold)).monospacedDigit().foregroundStyle(Palette.text)
-                            default: EmptyView()
-                            }
-                        }
-                        if case let .plateLoaded(_, sled) = picture.kind {
-                            Text(sled == nil ? "Sled not counted. Add its weight in Setup to count it."
-                                 : "Includes the \(TrainingMath.number(sled!)) \(unit) sled.")
-                                .font(.subheadline).foregroundStyle(Palette.secondary)
-                        }
-                        if it.assisted == true {
-                            Text(s.load == nil ? "Pick a counterweight in Adjust: enough help to finish the reps with a couple left."
-                                 : "Set the counterweight to \(TrainingMath.number(abs(s.load ?? 0))). More help is easier; less help is progress.")
-                                .font(.subheadline.weight(.medium)).foregroundStyle(Palette.text)
-                        }
-                        if it.hasSetup { SetupCard(item: it) { editingSetup = true } }
-                    }
-                    .frame(maxHeight: .infinity)
+                    Steppers(item: item, set: set).padding(.top, 16).transition(.opacity)
+                } else if it.hasSetup {
+                    SetupCard(item: it) { editingSetup = true }.padding(.top, 14)
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    if s.done { Label("Logged", systemImage: "checkmark.circle.fill").foregroundStyle(Palette.done) }
-                    if let last = it.lastTime { Text("Last time: \(last)").foregroundStyle(Palette.secondary).lineLimit(1) }
-                    if let cue = it.cue { Text(cue).foregroundStyle(Palette.secondary) }
-                    if it.calibrate { Text("New exercise: start light and work up to the target effort.").foregroundStyle(Palette.secondary) }
-                }
-                .font(.subheadline)
             } bottom: {
-                TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                    let rested: String? = w.guide?.lastLoggedAt.flatMap { since in
-                        w.guide?.lastLogged != w.guide?.current
-                            ? "Rested \(Duration.seconds(max(0, ctx.date.timeIntervalSince(since))).formatted(.time(pattern: .minuteSecond)))." : nil
-                    }
-                    let line = [rested, w.restAfterLine(item: item, set: set).map { $0 + "." }]
-                        .compactMap { $0 }.joined(separator: " ")
-                    if !line.isEmpty {
-                        Text(line).font(.subheadline).monospacedDigit().foregroundStyle(Palette.secondary).frame(maxWidth: .infinity)
+                if adjusting {
+                    AdjustButtons(height: 72) {
+                        if let before { model.binding(item: item, set: set).wrappedValue = before }
+                        adjusting = false
+                    } apply: { adjusting = false }
+                } else {
+                    HStack(spacing: 10) {
+                        Button {
+                            guard !model.guideGuarded else { return }
+                            model.guide { w, now in w.completeStep(now: now) }
+                        } label: {
+                            Text("Set done").font(.title3.weight(.bold))
+                        }
+                        .buttonStyle(PrimaryButtonStyle(height: 72))
+                        .opacity(model.guideGuarded ? 0.55 : 1)
+                        StepOptions(kind: .set, size: 72) { before = s; adjusting = true }
                     }
                 }
-                Button {
-                    guard !model.guideGuarded else { return }
-                    model.guide { w, now in w.completeStep(now: now) }
-                } label: {
-                    Text(adjusting ? "Save and set done" : "Set done").font(.title3.weight(.bold))
-                }
-                .buttonStyle(PrimaryButtonStyle(height: 72))
-                .opacity(model.guideGuarded ? 0.55 : 1)
-                StepFooter(adjusting: $adjusting)
             }
             .animation(.snappy, value: adjusting)
             .onChange(of: set) { _, _ in adjusting = false }
             .onChange(of: item) { _, _ in adjusting = false }
             .task(id: w.gymId ?? "") { model.loadSetups() }
             .sheet(isPresented: $editingSetup) { SetupSheet(item: it) }
+            #if DEBUG
+            .task(id: set) { // simulator checks
+                try? await Task.sleep(for: .milliseconds(300))
+                if UserDefaults.standard.bool(forKey: "OpenWeightsAdjust") { before = s; adjusting = true }
+            }
+            #endif
         }
+    }
+
+    /// One grey line under the name, only what's needed: the counterweight, the sled, the
+    /// assistant's cue, a first try at a new exercise.
+    func note(_ it: WorkoutDraft.Item, _ s: WorkoutDraft.PlannedSet, _ picture: LoadPicture, unit: String) -> String? {
+        var parts: [String] = []
+        if it.assisted == true, s.load == nil { parts.append("Pick a counterweight in Adjust: enough help to finish the reps with a couple left.") }
+        if case let .plateLoaded(_, sled) = picture.kind {
+            parts.append(sled.map { "Includes the \(TrainingMath.number($0)) \(unit) sled." } ?? "Sled not counted. Add its weight in Setup to count it.")
+        }
+        if let cue = it.cue { parts.append(cue) }
+        if it.calibrate { parts.append("New exercise: start light and work up to the target effort.") }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+}
+
+/// The line under the header on every step: what's happening on the left, and an action
+/// or a mark on the right when there is one.
+struct StepStateLine<Trailing: View>: View {
+    let text: String
+    let trailing: Trailing
+
+    init(_ text: String, @ViewBuilder trailing: () -> Trailing) {
+        self.text = text
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        HStack {
+            Text(text).font(.headline).foregroundStyle(Palette.text).lineLimit(2)
+            Spacer(minLength: 8)
+            trailing
+        }
+        .frame(minHeight: 44)
+    }
+}
+
+extension StepStateLine where Trailing == EmptyView {
+    init(_ text: String) { self.init(text) { EmptyView() } }
+}
+
+/// Under the big number: a small grey label when it helps, the name in white, what to do
+/// in grey, and a quieter note.
+struct NameBlock: View {
+    var label: String? = nil
+    let name: String
+    var detail: String? = nil
+    var note: String? = nil
+
+    var body: some View {
+        VStack(spacing: 4) {
+            if let label { Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary) }
+            Text(name).font(.title2.weight(.bold)).foregroundStyle(Palette.text).lineLimit(2)
+            if let detail, !detail.isEmpty {
+                Text(detail).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.secondary).lineLimit(3)
+            }
+            if let note, !note.isEmpty {
+                Text(note).font(.subheadline).foregroundStyle(Palette.secondary).padding(.top, 2)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// While Adjust is open: a round back arrow (leave it as it was) and Apply.
+struct AdjustButtons: View {
+    var height: CGFloat = 72
+    let back: () -> Void
+    let apply: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: back) {
+                Image(systemName: "arrow.left").font(.title3.weight(.bold)).foregroundStyle(Palette.text)
+                    .frame(width: height, height: height).contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .accessibilityLabel("Back, without changes")
+            Button("Apply", action: apply).buttonStyle(PrimaryButtonStyle(height: height))
+        }
+    }
+}
+
+/// The one Options button on a guided step: a round glass button with a short menu of what's
+/// useful mid-set. Everything else is in the list.
+struct StepOptions: View {
+    enum Kind { case set, hold, cardio, intervals(many: Bool) }
+    @Environment(AppModel.self) private var model
+    let kind: Kind
+    var size: CGFloat = 72
+    var adjust: (() -> Void)? = nil
+    @State private var swapping: Int?
+
+    init(kind: Kind, size: CGFloat = 72, adjust: (() -> Void)? = nil) {
+        self.kind = kind
+        self.size = size
+        self.adjust = adjust
+    }
+
+    /// The exercise on screen, if it can be swapped.
+    var swapIndex: Int? {
+        guard let w = model.activeWorkout, case .set(let i, _)? = w.guideStep, w.items[safe: i]?.hasOpenSets == true else { return nil }
+        return i
+    }
+
+    /// "Warm-up" or "Cool-down" while in one of the optional rounds.
+    var round: String? { model.activeWorkout.flatMap { $0.roundName(of: $0.guideStep) } }
+
+    var body: some View {
+        Menu {
+            switch kind {
+            case .set:
+                if let adjust { Button(action: adjust) { Label("Adjust", systemImage: "slider.horizontal.3") } }
+                if let i = swapIndex { Button { swapping = i } label: { Label("Swap exercise", systemImage: "arrow.left.arrow.right") } }
+                skip("Skip this set")
+            case .hold:
+                skip("Skip this set")
+            case .cardio:
+                skip("Skip this cardio")
+            case let .intervals(many):
+                if many {
+                    Button { guard !model.guideGuarded else { return }; model.nextInterval() } label: { Label("End this interval", systemImage: "forward") }
+                }
+                Button { model.guide { w, now in w.endIntervals(now: now) } } label: {
+                    Label(many ? "End intervals now" : "End now", systemImage: "stop.fill")
+                }
+                skip("Skip this cardio")
+            }
+            // Skipping the rest of a warm-up or cool-down: in the menu, never one tap.
+            if let round {
+                Button { model.guide { w, now in w.skipRound(now: now) } } label: {
+                    Label("Skip the \(round.lowercased())", systemImage: "forward.end")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis").font(.title3.weight(.bold)).foregroundStyle(Palette.text)
+                .frame(width: size, height: size).contentShape(Circle())
+        }
+        .menuOrder(.fixed)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel("Options")
+        .sheet(isPresented: .init(get: { swapping != nil }, set: { if !$0 { swapping = nil } })) {
+            if let i = swapping { SwapSheet(index: i) }
+        }
+    }
+
+    func skip(_ title: String) -> some View {
+        Button { model.guide { w, now in w.skipStep(now: now) } } label: { Label(title, systemImage: "forward") }
     }
 }
 
@@ -380,6 +513,7 @@ struct SetHero: View {
     let set: WorkoutDraft.PlannedSet
     let unit: String
     let hero: (main: String, unit: String?)
+    var centered = false
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 104
     @ScaledMetric(relativeTo: .title2) private var mid: CGFloat = 44
 
@@ -410,11 +544,11 @@ struct SetHero: View {
     var body: some View {
         Group {
             if let parts {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: centered ? .center : .leading, spacing: 0) {
                     Text(parts.number).font(.stamped(min(big, 150))).lineLimit(1).minimumScaleFactor(0.4)
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) { words(parts.words); repsNumber; repsWord }
-                        VStack(alignment: .leading, spacing: 0) { words(parts.words); HStack(alignment: .firstTextBaseline, spacing: 8) { repsNumber; repsWord } }
+                        VStack(alignment: centered ? .center : .leading, spacing: 0) { words(parts.words); HStack(alignment: .firstTextBaseline, spacing: 8) { repsNumber; repsWord } }
                     }
                 }
             } else {
@@ -425,7 +559,7 @@ struct SetHero: View {
             }
         }
         .foregroundStyle(Palette.text)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
     }
@@ -519,7 +653,12 @@ struct Steppers: View {
                     row("distance", value: "\(TrainingMath.number(s.distanceM ?? 0)) m") { up in
                         binding.wrappedValue.distanceM = max(0, (s.distanceM ?? 0) + (up ? 5 : -5))
                     }
-                } else if !measure.isTimed {
+                } else if measure.isTimed {
+                    let t = s.targetTimeS ?? s.timeS ?? 30
+                    row("time", value: "Hold " + WorkoutDraft.heldWords(t)) { up in
+                        binding.wrappedValue.targetTimeS = max(5, t + (up ? 5 : -5))
+                    }
+                } else {
                     row("reps", value: "\(s.reps ?? 0) reps") { up in binding.wrappedValue.reps = max(0, (s.reps ?? 0) + (up ? 1 : -1)) }
                 }
             }
@@ -544,205 +683,6 @@ struct Steppers: View {
             }
         }
         .accessibilityElement(children: .contain)
-    }
-}
-
-struct StepFooter: View {
-    enum Options { case set, cardio, intervals(many: Bool), none }
-    @Environment(AppModel.self) private var model
-    var options: Options = .set
-    /// The set screen's Adjust toggle; nil where there's nothing to adjust.
-    var adjusting: Binding<Bool>? = nil
-    @State private var swapping: Int?
-
-    init(options: Options = .set, adjusting: Binding<Bool>? = nil) {
-        self.options = options
-        self.adjusting = adjusting
-    }
-
-    /// The exercise of the step on screen (or coming up, during a rest), if it can be swapped.
-    var swapIndex: Int? {
-        guard let w = model.activeWorkout, case .set(let i, _)? = w.guideStep, w.items[safe: i]?.hasOpenSets == true else { return nil }
-        return i
-    }
-
-    /// Sets of the exercise on screen still to do (this one included).
-    var setsLeftHere: Int? {
-        guard let w = model.activeWorkout, case .set(let i, _)? = w.guideStep, let item = w.items[safe: i] else { return nil }
-        return item.sets.indices.filter { w.isPending(.set(item: i, set: $0)) }.count
-    }
-
-    /// The set on screen, if it can switch to a hold.
-    var holdable: (Int, Int)? {
-        guard let w = model.activeWorkout, case let .set(i, j)? = w.guideStep, w.guide?.phase == .set,
-              w.items[safe: i]?.canHold == true, w.items[i].sets[safe: j]?.hold != true else { return nil }
-        return (i, j)
-    }
-
-    @Environment(\.dynamicTypeSize) private var type
-
-    var body: some View {
-        Group {
-            if type.isAccessibilitySize {
-                // Big text: two rows, so nothing truncates and Swap or skip… stays.
-                VStack(spacing: 8) {
-                    HStack(spacing: 0) {
-                        previous
-                        if adjusting != nil { divider; middle }
-                    }
-                    .padding(.horizontal, 8)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    if hasRight {
-                        right.padding(.horizontal, 8).glassEffect(.regular.interactive(), in: .capsule)
-                    }
-                }
-                .lineLimit(1).minimumScaleFactor(0.6)
-            } else {
-                HStack(spacing: 0) {
-                    previous
-                    divider
-                    if adjusting != nil { middle; divider }
-                    right
-                }
-                .lineLimit(1).minimumScaleFactor(0.75)
-                .padding(.horizontal, 8)
-                .glassEffect(.regular.interactive(), in: .capsule)
-            }
-        }
-        .font(.subheadline.weight(.semibold))
-        .foregroundStyle(Palette.text)
-        .buttonStyle(.plain)
-        .sheet(isPresented: .init(get: { swapping != nil }, set: { if !$0 { swapping = nil } })) {
-            if let i = swapping { SwapSheet(index: i) }
-        }
-    }
-
-    var previous: some View {
-        Button { model.guide { w, now in w.previousStep(now: now) } } label: {
-            Label("Previous", systemImage: "chevron.left").labelStyle(.titleAndIcon).frame(maxWidth: .infinity, minHeight: 52)
-        }
-        .disabled((model.activeWorkout?.guideIndex ?? 0) == 0)
-    }
-
-    @ViewBuilder var middle: some View {
-        if let adjusting {
-            Button(adjusting.wrappedValue ? "Done" : "Adjust") { adjusting.wrappedValue.toggle() }
-                .frame(maxWidth: .infinity, minHeight: 52)
-        }
-    }
-
-    var hasRight: Bool {
-        if case .none = options { return round != nil }
-        return true
-    }
-
-    @ViewBuilder var right: some View {
-        switch options {
-        case .set: setMenu
-        case .cardio: cardioMenu
-        case let .intervals(many): intervalsMenu(many: many)
-        case .none:
-            if round != nil { roundOnlyMenu } else { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
-        }
-    }
-
-    var divider: some View { Rectangle().fill(Palette.hairline).frame(width: 1, height: 22) }
-
-    /// "Warm-up" or "Cool-down" while in one of the optional rounds.
-    var round: String? { model.activeWorkout.flatMap { $0.roundName(of: $0.guideStep) } }
-
-    /// Warm-up and cool-down are optional, but skipping the rest of one is never a single
-    /// tap: it sits in the skip menu, after skipping just this step.
-    @ViewBuilder var roundSection: some View {
-        if let round {
-            Section {
-                Button { model.guide { w, now in w.skipRound(now: now) } } label: {
-                    Label("Skip the rest of the \(round.lowercased())", systemImage: "forward.end")
-                    Text("Goes straight to the \(round == "Warm-up" ? "workout" : "end")")
-                }
-            }
-        }
-    }
-
-    var roundOnlyMenu: some View {
-        Menu { roundSection } label: { Text("Skip…").frame(maxWidth: .infinity, minHeight: 52) }
-            .menuOrder(.fixed)
-            .foregroundStyle(Palette.text)
-            .accessibilityLabel("Skip")
-            .accessibilityHint("Opens options")
-    }
-
-    var setMenu: some View {
-        let canSwap = swapIndex != nil || holdable != nil
-        return Menu {
-            Section {
-                Button { model.guide { w, now in w.skipStep(now: now) } } label: {
-                    Label("Skip this set", systemImage: "forward")
-                }
-                if let n = setsLeftHere, n > 1 {
-                    Button { model.guide { w, now in w.skipExercise(now: now) } } label: {
-                        Label("Skip this exercise", systemImage: "forward.end")
-                    }
-                }
-            }
-            roundSection
-            if let i = swapIndex {
-                Button { swapping = i } label: { Label("Swap exercise…", systemImage: "arrow.left.arrow.right") }
-            }
-            if let (i, j) = holdable {
-                Button { model.setHold(true, item: i, set: j) } label: { Label("Do a hold instead", systemImage: "timer") }
-            }
-        } label: {
-            Text(canSwap ? "Swap or skip…" : "Skip…").frame(maxWidth: .infinity, minHeight: 52)
-        }
-        .menuOrder(.fixed)
-        .foregroundStyle(Palette.text)
-        .accessibilityLabel(canSwap ? "Swap or skip" : "Skip")
-        .accessibilityHint("Opens options")
-    }
-
-    /// Running intervals: ending this one, ending them all, or skipping the cardio, all a
-    /// menu away (skipping is never one tap).
-    func intervalsMenu(many: Bool) -> some View {
-        Menu {
-            if many {
-                Section {
-                    Button { guard !model.guideGuarded else { return }; model.nextInterval() } label: {
-                        Label("End this interval", systemImage: "forward")
-                    }
-                }
-            }
-            Section {
-                Button { model.guide { w, now in w.endIntervals(now: now) } } label: {
-                    Label(many ? "End intervals now" : "End now", systemImage: "stop.fill")
-                }
-            }
-            Section {
-                Button { model.guide { w, now in w.skipStep(now: now) } } label: {
-                    Label("Skip this cardio", systemImage: "xmark")
-                }
-            }
-            roundSection
-        } label: { Text("Skip…").frame(maxWidth: .infinity, minHeight: 52) }
-            .menuOrder(.fixed)
-            .foregroundStyle(Palette.text)
-            .accessibilityLabel("Skip or end")
-            .accessibilityHint("Opens options")
-    }
-
-    var cardioMenu: some View {
-        Menu {
-            Button { model.guide { w, now in w.skipStep(now: now) } } label: {
-                Label("Skip this cardio", systemImage: "forward")
-            }
-            roundSection
-        } label: {
-            Text("Skip…").frame(maxWidth: .infinity, minHeight: 52)
-        }
-        .menuOrder(.fixed)
-        .foregroundStyle(Palette.text)
-        .accessibilityLabel("Skip")
-        .accessibilityHint("Opens options")
     }
 }
 
@@ -819,17 +759,7 @@ struct RestStepView: View {
     }
 
     func next(name: String, detail: String?) -> some View {
-        VStack(spacing: 4) {
-            Text("Next").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
-            Text(name).font(.title2.weight(.bold)).foregroundStyle(Palette.text).lineLimit(2)
-            if let detail, !detail.isEmpty {
-                Text(detail).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.secondary).lineLimit(3)
-            }
-        }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(.bottom, 20)
-        .accessibilityElement(children: .combine)
+        NameBlock(label: "Next", name: name, detail: detail).padding(.bottom, 20)
     }
 
     /// "Warm-up · Hold 40 s with 10 lb dumbbells"; plates only when the load changes.
@@ -881,9 +811,15 @@ struct RestStepView: View {
             .accessibilityLabel("15 seconds more")
     }
 
+    /// "Start set 2"; in a superset, the partner by its letter: "Start A2".
     func startLabel(_ w: WorkoutDraft) -> String {
-        guard case let .set(i, j)? = w.guideStep, case let .set(k, _)? = w.lastLoggedStep, k == i else { return "Start" }
-        return "Start set \(j + 1)"
+        guard case let .set(i, j)? = w.guideStep, case let .set(k, _)? = w.lastLoggedStep else { return "Start" }
+        if k == i { return "Start set \(j + 1)" }
+        let groups = w.displayGroups
+        if let run = groups.first(where: { $0.contains(i) }), run.count > 1, run.contains(k), let pos = run.firstIndex(of: i) {
+            return "Start \(WorkoutView.letter(for: run, in: groups))\(pos + 1)"
+        }
+        return "Start"
     }
 }
 
@@ -1017,14 +953,18 @@ struct RestClock: View {
     let total: Double?
     let pausedLeft: Double?
     var size: CGFloat = 150
+    /// What's counting, for VoiceOver: "Rest", "Get ready", "Hold", "Interval".
+    var what = "Rest"
+    /// Intervals draw their strip instead.
+    var showsBar = true
 
     var body: some View {
         TimelineView(.countdown(to: endsAt, total: total)) { ctx in
             let left = pausedLeft ?? endsAt.map { max(0, $0.timeIntervalSince(ctx.date)) } ?? 0
             let whole = Int(left.rounded(.up))
-            ClockFace(seconds: whole, fraction: total.map { $0 > 0 ? min(1, left / $0) : 0 } ?? 0, size: size)
+            ClockFace(seconds: whole, fraction: showsBar ? total.map { $0 > 0 ? min(1, left / $0) : 0 } ?? 0 : nil, size: size)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Rest, \(Duration.seconds(whole).formatted(.units(allowed: [.minutes, .seconds], width: .wide))) left"
+                .accessibilityLabel("\(what), \(Duration.seconds(whole).formatted(.units(allowed: [.minutes, .seconds], width: .wide))) left"
                                     + (total.map { " of \(Duration.seconds(Int($0)).formatted(.units(allowed: [.minutes, .seconds], width: .wide)))" } ?? ""))
         }
     }
@@ -1051,42 +991,35 @@ struct ClockStepView: View {
     @Environment(AppModel.self) private var model
     let item: Int
     let set: Int
+    @State private var adjusting = false
+    @State private var before: WorkoutDraft.PlannedSet?
 
     var body: some View {
         if let w = model.activeWorkout, let g = w.guide, let it = w.items[safe: item], let s = it.sets[safe: set] {
             let ready = g.phase == .ready
-            let seconds = s.targetTimeS ?? s.timeS ?? 30
             let unit = model.units.load.rawValue
-            let total = Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
-            let holding = s.load.flatMap { $0 > 0 ? "holding \(TrainingMath.number($0))\u{00A0}\(unit)\(isPair(it) ? "\u{00A0}each" : "")" : nil }
+            let seconds = s.targetTimeS ?? s.timeS ?? 30
             let switchAt = Duration.seconds((seconds + 1) / 2).formatted(.time(pattern: .minuteSecond))
-            StepLayout(spacing: 12) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    TapeTag((ready ? "Get ready: " : "Hold: ") + w.setLabel(item: item, set: set).lowercasedFirst)
-                    Text(it.name).font(.headline).foregroundStyle(Palette.text).lineLimit(2)
-                }
-                .accessibilityElement(children: .combine)
-                CountdownHero(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft, secondsOnly: ready,
-                              under: ready ? "to get set. Then \(total)\(holding.map { ", " + $0 } ?? "")."
-                                           : "left of \(total)\(holding.map { ", " + $0 } ?? "")")
-                EquipmentHero(picture: LoadPicture(implement: it.implement, load: s.load, unit: unit, barKind: it.barKind,
-                                                   bodyweight: it.measure == .bodyweight),
-                              kg: unit == "kg", unit: unit)
-                    .scaleEffect(0.85)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Text(ready ? (it.perSide == true ? "\(total) in all: switch sides at \(switchAt)." : "It starts by itself.")
-                     : [it.cue, it.perSide == true ? "Switch sides at \(switchAt)." : nil, "Ending early logs the time you held."].compactMap { $0 }.joined(separator: " "))
-                    .font(.subheadline).foregroundStyle(Palette.secondary).frame(maxWidth: .infinity)
-                if ready, it.canHold == true, s.hold == true {
-                    // Offered only before the hold starts: once it runs, ending it logs the time held.
-                    Button { model.setHold(false, item: item, set: set) } label: { Label("Do reps instead", systemImage: "arrow.left.arrow.right") }
-                        .buttonStyle(CaptionButtonStyle())
-                        .frame(maxWidth: .infinity)
-                }
+            StepLayout(spacing: 0) {
+                StepStateLine(ready ? "Get ready" : "Hold")
+                RestClock(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft, what: ready ? "Get ready" : "Hold")
+                    .padding(.top, 16)
+                Spacer(minLength: 24)
+                NameBlock(label: w.setLabel(item: item, set: set), name: it.name,
+                          detail: ready ? w.setInWords(item: item, set: set, unit: unit, plates: false)
+                                        : w.gearInWords(item: item, set: set, unit: unit).map { "with " + $0 },
+                          note: adjusting ? nil : [it.perSide == true ? "Switch sides at \(switchAt)." : nil, ready ? nil : it.cue].compactMap { $0 }.joined(separator: " "))
+                    .padding(.bottom, adjusting ? 0 : 20)
+                if adjusting { Steppers(item: item, set: set).padding(.top, 16).padding(.bottom, 12).transition(.opacity) }
             } bottom: {
-                if ready {
+                if adjusting {
+                    AdjustButtons(height: 60) {
+                        if let before { model.binding(item: item, set: set).wrappedValue = before }
+                        endAdjust()
+                    } apply: { endAdjust() }
+                } else if ready {
                     HStack(spacing: 8) {
-                        Button("+10 s") { model.guide { w, now in w.extendClock(by: 10, now: now); return [] } }
+                        Button("+10") { model.guide { w, now in w.extendClock(by: 10, now: now); return [] } }
                             .buttonStyle(InkOutlineButtonStyle())
                             .accessibilityLabel("10 seconds more")
                         Button("Start now") {
@@ -1094,16 +1027,33 @@ struct ClockStepView: View {
                             model.guide { w, now in w.skipClock(now: now) }
                         }
                         .buttonStyle(PrimaryButtonStyle(height: 60))
+                        StepOptions(kind: .set, size: 60) { startAdjust(s) }
                     }
+                    .lineLimit(1).minimumScaleFactor(0.6)
                 } else {
-                    HoldToStop { model.guide { w, now in w.stopHold(now: now) } }
+                    // A shorter hold is an edit, made in the list: nothing here ends it early.
+                    HStack { Spacer(); StepOptions(kind: .hold, size: 60) }
                 }
-                StepFooter()
             }
+            .animation(.snappy, value: adjusting)
+            .onChange(of: set) { _, _ in if adjusting { endAdjust() } }
+            .onDisappear { if adjusting { endAdjust() } }
         }
     }
 
-    func isPair(_ it: WorkoutDraft.Item) -> Bool { if case .dumbbells? = it.implement { true } else { false } }
+    /// Adjust before a hold: the get-ready clock waits until Apply or back.
+    func startAdjust(_ s: WorkoutDraft.PlannedSet) {
+        before = s
+        adjusting = true
+        model.adjustingStep = true
+        model.guide { w, now in w.pauseGuide(now: now); return [] }
+    }
+
+    func endAdjust() {
+        adjusting = false
+        model.guide { w, now in w.resumeGuide(now: now); return [] }
+        model.adjustingStep = false
+    }
 }
 
 extension TimelineSchedule where Self == PeriodicTimelineSchedule {
@@ -1111,110 +1061,6 @@ extension TimelineSchedule where Self == PeriodicTimelineSchedule {
     /// same beat as its pip (the guide ticks on the same quarters).
     static func countdown(to end: Date?, total: Double?) -> PeriodicTimelineSchedule {
         .periodic(from: (end ?? .now).addingTimeInterval(-((total ?? 600).rounded(.up) + 1)), by: 0.25)
-    }
-}
-
-/// A countdown stamped big, a line under it, and a bar that empties.
-struct CountdownHero: View {
-    let endsAt: Date?
-    let total: Double?
-    let pausedLeft: Double?
-    var secondsOnly = false
-    let under: String
-    @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 104
-
-    var body: some View {
-        TimelineView(.countdown(to: endsAt, total: total)) { ctx in
-            let left = pausedLeft ?? endsAt.map { max(0, $0.timeIntervalSince(ctx.date)) } ?? 0
-            let whole = Int(left.rounded(.up))
-            let fraction = total.map { $0 > 0 ? min(1, left / $0) : 0 } ?? 0
-            VStack(alignment: .leading, spacing: 6) {
-                Text(secondsOnly ? "\(whole)" : Duration.seconds(whole).formatted(.time(pattern: .minuteSecond)))
-                    .font(.stamped(min(big, 150))).monospacedDigit().foregroundStyle(Palette.text)
-                    .lineLimit(1).minimumScaleFactor(0.5)
-                    .contentTransition(.numericText(countsDown: true))
-                Text(under).font(.title3.weight(.medium)).foregroundStyle(Palette.secondary)
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Palette.well)
-                        Capsule().fill(secondsOnly ? Palette.text : Palette.accent).frame(width: geo.size.width * fraction)
-                    }
-                }
-                .frame(height: 10)
-                .padding(.top, 6)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(Duration.seconds(whole).formatted(.units(allowed: [.minutes, .seconds], width: .wide))) \(under)")
-        }
-    }
-}
-
-/// Ends a timed set only after a deliberate press-and-hold; what was held is logged.
-struct HoldToStop: View {
-    let action: () -> Void
-    @State private var pressing = false
-
-    var body: some View {
-        ZStack(alignment: .leading) {
-            GeometryReader { geo in
-                Capsule().fill(Palette.well)
-                    .frame(width: pressing ? geo.size.width : 0)
-                    .animation(pressing ? .linear(duration: 0.7) : .easeOut(duration: 0.15), value: pressing)
-            }
-            Text("Hold to end").font(.headline).foregroundStyle(Palette.text)
-                .lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 16).frame(maxWidth: .infinity)
-        }
-        .frame(height: 72)
-        .overlay { Capsule().strokeBorder(Palette.text, lineWidth: 2) }
-        .clipShape(Capsule())
-        .contentShape(Capsule())
-        .onLongPressGesture(minimumDuration: 0.7, perform: {
-            pressing = false
-            action()
-        }, onPressingChanged: { pressing = $0 })
-        .accessibilityElement()
-        .accessibilityLabel("End the set early")
-        .accessibilityHint("Logs the time held")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { action() }
-    }
-}
-
-/// A countdown ring that keeps time from the end date, so it's right after a relaunch.
-struct ClockRing: View {
-    let endsAt: Date?
-    let total: Double?
-    let pausedLeft: Double?
-    let size: CGFloat
-    let tint: Color
-    var label: String?
-    var secondsOnly = false
-    /// Under the time: "left of 25:00", "of 1:00".
-    var under: String? = nil
-
-    var body: some View {
-        TimelineView(.countdown(to: endsAt, total: total)) { ctx in
-            let left = pausedLeft ?? endsAt.map { max(0, $0.timeIntervalSince(ctx.date)) } ?? 0
-            let whole = Int(left.rounded(.up))
-            let fraction = total.map { $0 > 0 ? min(1, left / $0) : 0 } ?? 0
-            ZStack {
-                Circle().stroke(Palette.well, lineWidth: size / 16)
-                Circle().trim(from: 0, to: fraction)
-                    .stroke(tint, style: StrokeStyle(lineWidth: size / 16, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                VStack(spacing: 2) {
-                    if let label { Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary) }
-                    Text(secondsOnly ? "\(whole)" : Duration.seconds(whole).formatted(.time(pattern: .minuteSecond)))
-                        .font(.system(size: size * (secondsOnly ? 0.36 : 0.28), weight: .heavy)).monospacedDigit()
-                        .foregroundStyle(Palette.text)
-                        .contentTransition(.numericText(countsDown: true))
-                    if let under { Text(under).font(.subheadline).foregroundStyle(Palette.secondary) }
-                }
-            }
-            .frame(width: size, height: size)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(whole) seconds left")
-        }
     }
 }
 
@@ -1231,7 +1077,7 @@ struct CardioStepView: View {
             let unit = CardioUnits.unit(c.modality, model.units)
             StepLayout(spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    TapeTag("Cardio")
+                    StepStateLine([model.activeWorkout?.roundName(of: .cardio(index)), "Cardio"].compactMap { $0 }.joined(separator: " · "))
                     Label(CardioSection.label(c.modality), systemImage: CardioSection.symbol(c.modality))
                         .font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
                     if let plan = c.plan { Text(plan).font(.headline).foregroundStyle(Palette.text.opacity(0.85)) }
@@ -1249,9 +1095,11 @@ struct CardioStepView: View {
                     }
                 }
             } bottom: {
-                Button { model.guide { w, now in w.completeStep(now: now) } } label: { Label("Done", systemImage: "checkmark").font(.title3.weight(.heavy)) }
-                    .buttonStyle(PrimaryButtonStyle(height: 72))
-                StepFooter(options: .cardio)
+                HStack(spacing: 10) {
+                    Button { model.guide { w, now in w.completeStep(now: now) } } label: { Label("Done", systemImage: "checkmark").font(.title3.weight(.heavy)) }
+                        .buttonStyle(PrimaryButtonStyle(height: 72))
+                    StepOptions(kind: .cardio, size: 72)
+                }
             }
         }
     }
@@ -1294,9 +1142,6 @@ struct GuideDoneView: View {
 
 // MARK: Cardio intervals
 
-/// Get ready, then each interval on its own clock: push or ease off, with the target. The
-/// interval UI (strip, "Interval n of N", Next) only for 2 or more; one timed segment is a
-/// countdown with End (#7).
 struct IntervalStepView: View {
     @Environment(AppModel.self) private var model
     let index: Int
@@ -1306,37 +1151,31 @@ struct IntervalStepView: View {
             let ready = g.phase == .ready
             let many = list.count > 1
             let n = g.interval ?? 0
-            let now = list[safe: n]
+            let shown = ready ? list.first : list[safe: n]
             let modality = CardioSection.label(c.modality)
-            StepLayout(spacing: 12) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    TapeTag(ready || !many ? eyebrow(w, list: list, ready: ready) : "Interval \(n + 1) of \(list.count)")
-                    Text(modality).font(.headline).foregroundStyle(Palette.text)
-                }
-                .accessibilityElement(children: .combine)
-                if let shown = ready ? list.first : now {
-                    Text((ready && many ? "First: " : "") + [shown.label, shown.targetText].compactMap { $0 }.joined(separator: ", "))
-                        .font(.title.weight(.heavy)).foregroundStyle(Palette.text)
-                }
-                CountdownHero(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft, secondsOnly: ready,
-                              under: ready ? "to get set" : now.map { "left of " + Duration.seconds($0.seconds).formatted(.time(pattern: .minuteSecond)) } ?? "")
+            StepLayout(spacing: 0) {
+                StepStateLine(state(w, list: list, ready: ready, n: n))
+                RestClock(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft, what: ready ? "Get ready" : "Interval", showsBar: !many)
+                    .padding(.top, 16)
                 if many {
+                    // The strip is the bar: where you are in the whole block.
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
                         IntervalStrip(intervals: list, current: ready ? -1 : n,
                                       toGo: toGo(list, current: ready ? 0 : n, left: g.pausedLeft ?? g.endsAt.map { max(0, $0.timeIntervalSince(ctx.date)) }, ready: ready))
                     }
-                    .padding(.top, 8)
+                    .padding(.top, 18).padding(.horizontal, 8)
                 }
-                if many, !ready, let next = list[safe: n + 1] {
-                    Text("Next: " + [next.label, Duration.seconds(next.seconds).formatted(.time(pattern: .minuteSecond)), next.targetText]
-                        .compactMap { $0 }.joined(separator: ", "))
-                        .font(.headline).foregroundStyle(Palette.text)
-                        .padding(.top, 6)
-                }
+                Spacer(minLength: 24)
+                // What you're doing now leads; what comes next is one quiet line.
+                NameBlock(label: ready && many ? "First" : nil,
+                          name: many ? (shown?.label ?? modality) : modality,
+                          detail: shown?.targetText ?? (many ? nil : shown?.label),
+                          note: many && !ready ? list[safe: n + 1].map { "Next: \($0.label) · " + Duration.seconds($0.seconds).formatted(.time(pattern: .minuteSecond)) } : nil)
+                    .padding(.bottom, 20)
             } bottom: {
                 if ready {
                     HStack(spacing: 8) {
-                        Button("+10 s") { model.guide { w, now in w.extendClock(by: 10, now: now); return [] } }
+                        Button("+10") { model.guide { w, now in w.extendClock(by: 10, now: now); return [] } }
                             .buttonStyle(InkOutlineButtonStyle())
                             .accessibilityLabel("10 seconds more")
                         Button("Start now") {
@@ -1344,18 +1183,20 @@ struct IntervalStepView: View {
                             model.guide { w, now in w.skipClock(now: now) }
                         }
                         .buttonStyle(PrimaryButtonStyle(height: 60))
+                        StepOptions(kind: .intervals(many: many), size: 60)
                     }
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                } else {
+                    HStack { Spacer(); StepOptions(kind: .intervals(many: many), size: 60) }
                 }
-                StepFooter(options: .intervals(many: many))
             }
         }
     }
 
-    func eyebrow(_ w: WorkoutDraft, list: [CardioInterval], ready: Bool) -> String {
-        let round = w.roundName(of: .cardio(index)).map { $0 + ": " } ?? ""
-        if list.count > 1 { return round + (ready ? "get ready, \(list.count) intervals" : "intervals").capitalizedIf(round.isEmpty) }
-        let minutes = Int((Double(list[0].seconds) / 60).rounded())
-        return round + (ready ? "get ready" : "cardio, \(minutes) min").capitalizedIf(round.isEmpty)
+    /// "Get ready", "Interval 2 of 10", "Cardio", with the round in front in a warm-up.
+    func state(_ w: WorkoutDraft, list: [CardioInterval], ready: Bool, n: Int) -> String {
+        let main = ready ? "Get ready" : list.count > 1 ? "Interval \(n + 1) of \(list.count)" : "Cardio"
+        return [w.roundName(of: .cardio(index)), main].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// Seconds left in the whole block: what's left of this interval and all after it.
@@ -1365,39 +1206,29 @@ struct IntervalStepView: View {
     }
 }
 
-/// Every interval as a block, width by time: done ones grey, the current one solid ink, the rest
-/// outlined; hard ones taller. A caption says where you are and what's left (#7).
+/// Every interval as a block, width by time: done ones grey, the current one solid, the rest
+/// outlined; hard ones taller (#7). VoiceOver hears where you are and what's left.
 struct IntervalStrip: View {
     let intervals: [CardioInterval]
     let current: Int
     var toGo: Int = 0
 
     var body: some View {
-        VStack(spacing: 8) {
-            GeometryReader { geo in
-                let total = Double(intervals.reduce(0) { $0 + $1.seconds })
-                let gaps = CGFloat(max(0, intervals.count - 1)) * 3
-                HStack(spacing: 3) {
-                    ForEach(Array(intervals.enumerated()), id: \.offset) { k, it in
-                        let w = max(4, (geo.size.width - gaps) * CGFloat(Double(it.seconds) / max(total, 1)))
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(k < current ? Palette.chartMark : k == current ? Palette.accent : Color.clear)
-                            .overlay { if k > current { RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.stroke, lineWidth: 1.5) } }
-                            .frame(width: w, height: it.kind == "work" ? 28 : 18)
-                            .frame(height: 28, alignment: .bottom)
-                    }
+        GeometryReader { geo in
+            let total = Double(intervals.reduce(0) { $0 + $1.seconds })
+            let gaps = CGFloat(max(0, intervals.count - 1)) * 3
+            HStack(spacing: 3) {
+                ForEach(Array(intervals.enumerated()), id: \.offset) { k, it in
+                    let w = max(4, (geo.size.width - gaps) * CGFloat(Double(it.seconds) / max(total, 1)))
+                    RoundedRectangle(cornerRadius: 5)
+                        .fill(k < current ? Palette.chartMark : k == current ? Palette.accent : Color.clear)
+                        .overlay { if k > current { RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.stroke, lineWidth: 1.5) } }
+                        .frame(width: w, height: it.kind == "work" ? 28 : 18)
+                        .frame(height: 28, alignment: .bottom)
                 }
             }
-            .frame(height: 28)
-            HStack {
-                // The tag above says which interval; the strip says what's left.
-                if current < 0 { Text("\(intervals.count) intervals") }
-                Spacer()
-                Text(Duration.seconds(toGo).formatted(.time(pattern: .minuteSecond)) + (current < 0 ? " in all" : " to go"))
-                    .foregroundStyle(Palette.secondary).monospacedDigit()
-            }
-            .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
         }
+        .frame(height: 28)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(current < 0 ? "\(intervals.count) intervals" : "Interval \(current + 1) of \(intervals.count), \(intervals[safe: current]?.label ?? "")")
         .accessibilityValue("\(toGo / 60) minutes \(toGo % 60) seconds to go")
