@@ -39,8 +39,6 @@ struct ProgramDetail: View {
     let schedule: ProgramSchedule
     @State private var preview: Startable?
     @State private var opened: Set<String> = []
-    @State private var noteOpen = false
-    @ScaledMetric(relativeTo: .title) private var titleSize: CGFloat = 28
 
     /// The Mondays of the calendar weeks the program's sessions fall in.
     var mondays: [String] {
@@ -56,18 +54,20 @@ struct ProgramDetail: View {
         let nextMonday = model.calendar.adding(days: 7, to: thisMonday)
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(program.name).font(.stamped(titleSize)).foregroundStyle(Palette.text)
-                        .lineLimit(3).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
-                    if !program.intent.isEmpty { note.padding(.top, 18) }
-                    stats(done: done).padding(.top, 20)
-                    ForEach(mondays, id: \.self) { monday in
-                        let open = monday == thisMonday || monday == nextMonday || opened.contains(monday)
-                        Group {
-                            if open { week(monday, current: monday == thisMonday).padding(.top, 28).padding(.bottom, 6) }
-                            else { collapsed(monday) }
+                VStack(alignment: .leading, spacing: Metrics.groupSpacing) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        HeroTitle(program.name, size: 32)
+                        if !program.intent.isEmpty { AssistantNote(text: program.intent, expandable: true) }
+                        stats(done: done)
+                    }
+                    ForEach(sections(thisMonday: thisMonday, nextMonday: nextMonday), id: \.first) { run in
+                        if run.count == 1, isOpen(run[0], thisMonday, nextMonday) {
+                            week(run[0], current: run[0] == thisMonday).id(run[0])
+                        } else {
+                            CardGroup {
+                                ForEach(run, id: \.self) { collapsed($0).id($0) }
+                            }
                         }
-                        .id(monday)
                     }
                 }
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 30)
@@ -82,54 +82,22 @@ struct ProgramDetail: View {
         .sheet(item: $preview) { SessionPreview(item: $0) }
     }
 
-    /// The assistant's note: three lines, More for the rest.
-    var note: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "text.bubble").font(.body.weight(.semibold)).foregroundStyle(Palette.text).padding(.top, 2)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Assistant").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary)
-                Text(program.intent).font(.callout.weight(.medium)).foregroundStyle(Palette.text)
-                    .lineLimit(noteOpen ? nil : 3)
-                if !noteOpen && program.intent.count > 110 {
-                    Button("More") { withAnimation(.snappy) { noteOpen = true } }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text).underline()
-                        .frame(minHeight: 44)
-                        .padding(.vertical, -8)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .card(padding: 18, radius: 22)
-    }
-
-    /// Sessions done, week, last day: one size, side by side.
+    /// Sessions done, week, last day.
     func stats(done: Int) -> some View {
         let started = model.today >= (schedule.entries.first?.date ?? model.today)
         let week = started ? (schedule.week(containing: model.today) ?? schedule.weeks) : 0
         let end = schedule.lastDate.flatMap { model.calendar.date($0) }?.formatted(.dateTime.month(.abbreviated).day())
-        return HStack(alignment: .top, spacing: 8) {
-            stat("\(done) of \(schedule.entries.count)", "sessions done")
-            stat(started ? "\(week) of \(schedule.weeks)" : "\(schedule.weeks)", "weeks")
-            if let end { stat(end, "last day") }
+        return StatsRow {
+            Stat(value: "\(done) of \(schedule.entries.count)", label: "sessions done")
+            Stat(value: started ? "\(week) of \(schedule.weeks)" : "\(schedule.weeks)", label: "weeks")
+            if let end { Stat(value: end, label: "last day") }
         }
-    }
-
-    func stat(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.title2.weight(.heavy)).monospacedDigit().foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
     }
 
     func week(_ monday: String, current: Bool) -> some View {
         let days = model.planDays(from: monday)
-        return VStack(alignment: .leading, spacing: 8) {
-            GroupHeading(current ? "This week, " + WeekDetail.range(model, monday) : WeekDetail.range(model, monday), trailing: WeekList.count(days))
-            PlanDayRows(days: days) { preview = $0 }
-        }
+        return PlanDayRows(heading: current ? "This week, " + WeekDetail.range(model, monday) : WeekDetail.range(model, monday),
+                           trailing: WeekList.count(days), days: days) { preview = $0 }
     }
 
     /// "Dec 28 to Jan 3      6 planned ›": opens in place.
@@ -140,18 +108,26 @@ struct ProgramDetail: View {
         let past = model.calendar.adding(days: 6, to: monday) < model.today
         let line = past ? "\(done) done" + (planned > 0 ? ", \(planned) missed" : "") : planned > 0 ? "\(planned) planned" : "\(done) done"
         return Button { withAnimation(.snappy) { _ = opened.insert(monday) } } label: {
-            HStack(spacing: 12) {
-                Text(WeekDetail.range(model, monday)).font(.headline).foregroundStyle(Palette.text)
-                Spacer(minLength: 8)
-                Text(line).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
+            CardRow(title: WeekDetail.range(model, monday), value: line, chevron: false) {
                 Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
             }
-            .padding(.horizontal, 16).frame(minHeight: 52)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.top, 8)
         .accessibilityHint("Shows the week")
+    }
+
+    func isOpen(_ monday: String, _ thisMonday: String, _ nextMonday: String) -> Bool {
+        monday == thisMonday || monday == nextMonday || opened.contains(monday)
+    }
+
+    /// Weeks in order: each open week on its own, folded weeks in a row together on one card.
+    func sections(thisMonday: String, nextMonday: String) -> [[String]] {
+        var out: [[String]] = []
+        for m in mondays {
+            if isOpen(m, thisMonday, nextMonday) { out.append([m]) }
+            else if let last = out.last, !isOpen(last[0], thisMonday, nextMonday) { out[out.count - 1].append(m) }
+            else { out.append([m]) }
+        }
+        return out
     }
 }

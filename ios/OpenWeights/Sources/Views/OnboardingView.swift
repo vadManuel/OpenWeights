@@ -121,7 +121,7 @@ struct OnboardingView: View {
                 .font(.body).foregroundStyle(Palette.secondary)
         }
         VStack(alignment: .leading, spacing: 10) {
-            Eyebrow("Main goal")
+            GroupHeading("Main goal", inset: false)
             FlowLayout(spacing: 8) {
                 ForEach(goals, id: \.0) { id, label in
                     Toggle(label, isOn: Binding(get: { goal == id }, set: { if $0 { goal = id } })).toggleStyle(ChipToggleStyle())
@@ -129,7 +129,7 @@ struct OnboardingView: View {
             }
         }
         VStack(alignment: .leading, spacing: 10) {
-            Eyebrow("Experience")
+            GroupHeading("Experience", inset: false)
             Picker("Experience", selection: $experience) {
                 Text("Beginner").tag("beginner")
                 Text("Intermediate").tag("intermediate")
@@ -138,7 +138,7 @@ struct OnboardingView: View {
             .pickerStyle(.segmented).controlSize(.large)
         }
         VStack(alignment: .leading, spacing: 10) {
-            Eyebrow("Units")
+            GroupHeading("Units", inset: false)
             Picker("Units", selection: $metric) {
                 Text("kg and km").tag(true)
                 Text("lb and mi").tag(false)
@@ -151,7 +151,7 @@ struct OnboardingView: View {
     @ViewBuilder var yourBody: some View {
         let units: Units = metric ? .metric : .imperial
         VStack(alignment: .leading, spacing: 6) {
-            Eyebrow("Optional")
+            GroupHeading("Optional", inset: false)
             Text("About your body").font(.stamped(titleSize)).foregroundStyle(Palette.text)
             Text("For calorie estimates. Without sex, birth year, height and weight, the app won't guess them.")
                 .font(.body).foregroundStyle(Palette.secondary)
@@ -167,7 +167,7 @@ struct OnboardingView: View {
             .padding(.horizontal, 16).padding(.vertical, 6)
         }
         .tint(Palette.text)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .card(padding: 0)
         VStack(alignment: .leading, spacing: 10) {
             Text("Have a tape measure? Neck and waist give a body-fat estimate, for closer numbers. Also optional.")
                 .font(.footnote).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
@@ -177,7 +177,7 @@ struct OnboardingView: View {
                 if sex == "female" { MeasureRow(label: "Hips", how: TapeGuide.hips, unit: units.lengthUnit, value: $hips) }
             }
             .padding(.horizontal, 16).padding(.vertical, 8)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .card(padding: 0)
             DisclosureGroup(isExpanded: $calipers) {
                 VStack(spacing: 4) {
                     CaliperRows(sex: sex, values: $skinfolds)
@@ -189,7 +189,7 @@ struct OnboardingView: View {
             }
             .tint(Palette.secondary)
             .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .card(padding: 0)
             Text(BodyView.privacy).font(.footnote).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
         }
     }
@@ -198,39 +198,26 @@ struct OnboardingView: View {
 
     @ViewBuilder var yourWeek: some View {
         Text("Your week").font(.stamped(titleSize)).foregroundStyle(Palette.text)
-        VStack(spacing: 0) {
+        CardGroup {
             Stepper(value: $sessions, in: 1...7) {
                 Text("\(sessions) workouts a week").monospacedDigit().foregroundStyle(Palette.text)
             }
-            .padding(.horizontal, 16).frame(minHeight: 56)
-            Divider().overlay(Palette.hairline).padding(.leading, 16)
+            .cardRowPadding()
             Stepper(value: $minutes, in: 15...150, step: 15) {
                 Text("\(minutes) minutes each").monospacedDigit().foregroundStyle(Palette.text)
             }
-            .padding(.horizontal, 16).frame(minHeight: 56)
+            .cardRowPadding()
         }
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        VStack(alignment: .leading, spacing: 10) {
-            Eyebrow("Where you train")
-            VStack(spacing: 0) {
-                ForEach(Catalog.shared.presets) { p in
-                    Button { presetId = p.id } label: {
-                        HStack {
-                            Text(p.name).foregroundStyle(Palette.text)
-                            Spacer()
-                            if p.id == presetId { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Palette.accentText) }
-                        }
-                        .padding(.horizontal, 16).frame(minHeight: 50)
-                        .contentShape(Rectangle())
+        CardGroup(heading: "Where you train", footer: "You can edit equipment and add gyms later, or ask your assistant to.") {
+            ForEach(Catalog.shared.presets) { p in
+                Button { presetId = p.id } label: {
+                    CardRow(title: p.name, chevron: false) {
+                        if p.id == presetId { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Palette.accentText) }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(p.id == presetId ? .isSelected : [])
-                    if p.id != Catalog.shared.presets.last?.id { Divider().overlay(Palette.hairline).padding(.leading, 16) }
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(p.id == presetId ? .isSelected : [])
             }
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            Text("You can edit equipment and add gyms later, or ask your assistant to.")
-                .font(.footnote).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
         }
     }
 
@@ -305,8 +292,7 @@ struct OnboardingView: View {
                 }
             }
             .tint(Palette.secondary)
-            .padding(16)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .card(padding: Metrics.rowInset)
             Text("Where your encrypted summary syncs. Change this only if you run your own.")
                 .font(.footnote).foregroundStyle(Palette.secondary).padding(.horizontal, 4)
         }

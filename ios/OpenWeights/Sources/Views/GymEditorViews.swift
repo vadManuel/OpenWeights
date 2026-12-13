@@ -125,17 +125,15 @@ struct GymEditor: View {
                     // The change was undone or redone underneath this screen: show what's saved now.
                     if let saved = model.gyms.first(where: { $0.id == gym.id }) { gym = saved }
                 }
-                VStack(spacing: 0) {
+                CardGroup {
                     LabeledField(label: "Name") { TextField("Name", text: $gym.name) }
-                    Divider().overlay(Palette.hairline).padding(.leading, 16)
                     LabeledField(label: "Notes") {
                         TextField("e.g. racks busy 5–6pm", text: Binding(get: { gym.notes ?? "" }, set: { gym.notes = $0.isEmpty ? nil : $0 }), axis: .vertical)
                     }
                 }
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Eyebrow("Train here on").padding(.horizontal, 4)
+                    GroupHeading("Train here on", inset: false)
                     HStack(spacing: 6) {
                         ForEach(AppModel.weekdayKeys, id: \.self) { key in
                             Toggle(String(key.prefix(1)).uppercased(), isOn: Binding(
@@ -189,8 +187,7 @@ struct MachinesChoiceCard: View {
             .buttonStyle(.plain)
             .padding(.top, 8)
         }
-        .padding(16)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .card()
     }
 }
 
@@ -212,11 +209,11 @@ struct GymTile: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: 156, alignment: .topLeading)
-        .background(empty ? Color.clear : Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(empty ? Color.clear : Palette.surface, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
         .overlay {
-            if empty { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Palette.stroke, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])) }
+            if empty { RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).strokeBorder(Palette.stroke, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])) }
         }
-        .contentShape(RoundedRectangle(cornerRadius: 18))
+        .contentShape(RoundedRectangle(cornerRadius: Metrics.cardRadius))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(area.title), \(detail ?? "none yet")")
         .accessibilityAddTraits(.isButton)
@@ -349,7 +346,7 @@ struct GymAreaView: View {
             }
             ForEach(Array(area.sections.enumerated()), id: \.offset) { _, section in
                 VStack(alignment: .leading, spacing: 6) {
-                    if let h = section.0 { Eyebrow(h) }
+                    if let h = section.0 { GroupHeading(h, inset: false) }
                     ItemList(rows: section.1.map { id in GymCheckRow.item(id, gym: $gym) })
                 }
             }
@@ -357,16 +354,14 @@ struct GymAreaView: View {
     }
 }
 
-/// Rows with hairlines between them, on solid ground.
+/// Rows on one card.
 struct ItemList<Row: View>: View {
     let rows: [Row]
     var body: some View {
-        VStack(spacing: 0) {
+        CardGroup {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                Divider().overlay(Palette.hairline)
-                row
+                row.padding(.horizontal, Metrics.rowInset)
             }
-            Divider().overlay(Palette.hairline)
         }
     }
 }
@@ -460,7 +455,7 @@ struct ChoiceRow<T: Hashable>: View {
     @Binding var selection: T
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Eyebrow(label)
+            GroupHeading(label, inset: false)
             HStack(spacing: 6) {
                 ForEach(Array(options.enumerated()), id: \.offset) { _, o in
                     let on = o.1 == selection
@@ -557,7 +552,7 @@ struct DumbbellsEditor: View {
                     LabeledWell(label: "Every", unit: unit, value: Binding(get: { r.step }, set: { setRange(min: r.min, max: r.max, step: $0) }))
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    SectionTitle("On the rack")
+                    GroupHeading("On the rack", inset: false)
                     Text("Tap a pair that’s missing.").font(.subheadline).foregroundStyle(Palette.secondary)
                     let have = Set(available)
                     let shown = Array(Set(full).union(have)).sorted()
@@ -667,12 +662,11 @@ struct BarbellEditor: View {
                 }
             }
             if gym.items.contains("barbell") || gym.items.contains("weight_plates") || gym.items.contains("ez_bar") || gym.items.contains("trap_bar") {
-                VStack(alignment: .leading, spacing: 0) {
-                    SectionTitle("Plates, each side").padding(.bottom, 6)
+                VStack(alignment: .leading, spacing: Metrics.headingSpacing) {
                     let plates = gym.weights?.plates ?? []
                     let sizes = Array(Set((lb ? [55, 45, 35, 25, 15, 10, 5, 2.5] : [25, 20, 15, 10, 5, 2.5, 1.25]) + plates)).sorted(by: >)
+                    CardGroup(heading: "Plates, each side") {
                     ForEach(sizes, id: \.self) { size in
-                        Divider().overlay(Palette.hairline)
                         HStack(spacing: 14) {
                             PlateView(weight: size, kg: !lb, scale: 0.36).frame(width: 22)
                             Text("\(TrainingMath.number(size)) \(unit)").font(.title3.weight(.bold)).monospacedDigit()
@@ -685,9 +679,9 @@ struct BarbellEditor: View {
                                     $gym.weights.wrappedValue.plates = p.sorted(by: >)
                                 }))
                         }
-                        .frame(minHeight: 60)
+                        .padding(.horizontal, Metrics.rowInset).frame(minHeight: 60)
                     }
-                    Divider().overlay(Palette.hairline)
+                    }
                     let bar = gym.weights?.barbell ?? (lb ? 45 : 20)
                     if gym.items.contains("barbell"), !plates.isEmpty {
                         HStack(alignment: .firstTextBaseline) {
@@ -714,7 +708,7 @@ struct KettlebellsEditor: View {
             ItemList(rows: GymArea.kettlebells.items.map { GymCheckRow.item($0, gym: $gym) })
             if gym.items.contains("kettlebells") {
                 VStack(alignment: .leading, spacing: 8) {
-                    SectionTitle("Bells here")
+                    GroupHeading("Bells here", inset: false)
                     Text("Tap one to take it off.").font(.subheadline).foregroundStyle(Palette.secondary)
                     NumberChips(unit: model.units.load.rawValue, values: Binding(
                         get: { gym.weights?.kettlebells ?? [] },
@@ -738,19 +732,20 @@ struct MachinesEditor: View {
                 Text("“Gym machines” is now this list. Until you tick one, plans can still pick any of them.")
                     .font(.subheadline).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
             }
+            CardGroup {
             HStack {
-                Text("Step for new machines").font(.body.weight(.semibold))
-                Spacer()
-                NumberWell(unit: unit, value: Binding(
-                    get: { gym.weights?.machine_step ?? (unit == "kg" ? 5 : 10) },
-                    set: { v in $gym.weights.wrappedValue.machine_step = v.flatMap { $0 > 0 ? $0 : nil } }), height: 48)
-                    .frame(width: 120)
+                    Text("Step for new machines").font(.body.weight(.semibold))
+                    Spacer()
+                    NumberWell(unit: unit, value: Binding(
+                        get: { gym.weights?.machine_step ?? (unit == "kg" ? 5 : 10) },
+                        set: { v in $gym.weights.wrappedValue.machine_step = v.flatMap { $0 > 0 ? $0 : nil } }), height: 48)
+                        .frame(width: 120)
+                }
+    .padding(.horizontal, Metrics.rowInset).frame(minHeight: 60)
             }
-            .padding(.horizontal, 16).frame(minHeight: 60)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             ForEach(GymArea.machineSections, id: \.0) { section in
                 VStack(alignment: .leading, spacing: 6) {
-                    Eyebrow(section.0)
+                    GroupHeading(section.0, inset: false)
                     ItemList(rows: section.1.map { id in
                         let d = MachineSummary.detail(id, gym: gym, unit: unit)
                         var row = GymCheckRow.item(id, gym: $gym, detail: d.text, detailDimmed: d.isDefault,
@@ -862,7 +857,7 @@ struct MachineEditor: View {
             }))
         if w.values != nil {
             VStack(alignment: .leading, spacing: 8) {
-                Eyebrow("Stack, lightest first (\(unit))")
+                GroupHeading("Stack, lightest first (\(unit))", inset: false)
                 NumberChips(unit: unit, values: Binding(get: { w.values ?? [] }, set: { m.wrappedValue.values = $0 }), addLabel: "+ Number")
             }
         } else {
@@ -880,7 +875,7 @@ struct MachineEditor: View {
         let options = (unit == "kg" ? [1.25, 2.5, 5] : [2.5, 5, 10]).filter { $0 < gap - 0.001 }
         if !options.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Eyebrow("Add-on weights, \(unit)")
+                GroupHeading("Add-on weights, \(unit)", inset: false)
                 HStack(spacing: 8) {
                     ForEach(options, id: \.self) { a in
                         Toggle(TrainingMath.number(a), isOn: Binding(
@@ -899,11 +894,9 @@ struct MachineEditor: View {
 
     @ViewBuilder func plateSettings(userUnit: String, unit: String) -> some View {
         let w = m.wrappedValue
-        VStack(spacing: 0) {
-            Divider().overlay(Palette.hairline)
+        CardGroup {
             Toggle("Count the sled", isOn: Binding(get: { w.sled != nil }, set: { m.wrappedValue.sled = $0 ? (w.sled ?? 0) : nil }))
-                .font(.body.weight(.semibold)).tint(Palette.accent).frame(minHeight: 52)
-            Divider().overlay(Palette.hairline)
+                .font(.body.weight(.semibold)).toggleStyle(ChalkToggleStyle()).cardRowPadding()
         }
         if w.sled != nil {
             LabeledWell(label: "The sled weighs", unit: unit, value: Binding(get: { w.sled }, set: { m.wrappedValue.sled = $0 ?? 0 }))
@@ -927,14 +920,9 @@ struct CablesEditor: View {
         VStack(alignment: .leading, spacing: 18) {
             ItemList(rows: GymArea.cables.items.map { GymCheckRow.item($0, gym: $gym) })
             if gym.items.contains("cable_machine") {
-                NavigationLink { MachineEditor(id: "cable_machine", gym: $gym) } label: {
-                    HStack {
-                        Text("Stacks and weights").font(.body.weight(.semibold)).foregroundStyle(Palette.text)
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
-                    }
-                    .padding(.horizontal, 16).frame(minHeight: 56)
-                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                CardGroup {
+                    NavigationLink { MachineEditor(id: "cable_machine", gym: $gym) } label: { CardRow(title: "Stacks and weights") }
+                        .buttonStyle(.plain)
                 }
             }
         }

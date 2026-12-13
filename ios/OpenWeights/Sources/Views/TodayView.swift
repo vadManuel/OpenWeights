@@ -101,28 +101,7 @@ struct TodayView: View {
     }
 }
 
-/// A glass bar floating over the content, holding the screen's main button.
-struct GlassFooter<Content: View>: View {
-    @ViewBuilder var content: Content
-    var body: some View {
-        HStack(spacing: 8) { content }
-            .padding(10)
-            .glassEffect(.regular, in: .rect(cornerRadius: 40))
-            .padding(.horizontal, 14).padding(.bottom, 6)
-    }
-}
 
-/// "Today, week 1 of 8": what the screen is about, bold, then where in the program, grey.
-struct StateLine: View {
-    let lead: String
-    var rest: String? = nil
-    var color: Color = Palette.text
-    var body: some View {
-        (Text(lead).foregroundStyle(color) + Text(rest.map { ", \($0)" } ?? "").fontWeight(.medium).foregroundStyle(Palette.secondary))
-            .font(.headline)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
 
 extension AppModel {
     /// "week 1 of 8" for a program session; nil for a one-off plan.
@@ -140,17 +119,14 @@ struct PlannedToday: View {
     @Environment(AppModel.self) private var model
     let item: Startable
     let open: () -> Void
-    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 52
 
     var body: some View {
         let date = item.entry?.date ?? item.session.date
-        let lead = date.map { model.relativeDay($0) } ?? "Up next"
         VStack(alignment: .leading, spacing: 0) {
-            StateLine(lead: lead, rest: model.weekPart(item))
+            StateLine(lead: date.map { model.relativeDay($0) } ?? "Up next", rest: model.weekPart(item))
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(item.session.name).font(.stamped(titleSize)).foregroundStyle(Palette.text)
-                        .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.leading)
+                    HeroTitle(item.session.name)
                     Text(item.session.glance).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -159,10 +135,7 @@ struct PlannedToday: View {
             .buttonStyle(.plain)
             .accessibilityHint("Shows the exercises")
             .padding(.top, 14)
-            Button(action: open) { Label("See the exercises", systemImage: "chevron.right").labelStyle(TrailingIcon()) }
-                .font(.body.weight(.semibold)).foregroundStyle(Palette.text)
-                .frame(minHeight: 44)
-                .padding(.top, 8)
+            Button(action: open) { LinkLabel("See the exercises") }.buttonStyle(.plain).padding(.top, 8)
             TodayWeek().padding(.top, 44)
         }
     }
@@ -175,8 +148,6 @@ struct RestToday: View {
     @Environment(AppModel.self) private var model
     let next: Startable
     let open: () -> Void
-    @ScaledMetric(relativeTo: .largeTitle) private var restSize: CGFloat = 64
-    @ScaledMetric(relativeTo: .largeTitle) private var doneSize: CGFloat = 40
 
     /// Today's latest workout, if there is one.
     var doneToday: WorkoutSession? { model.history.first { $0.localDate == model.today } }
@@ -185,8 +156,7 @@ struct RestToday: View {
         VStack(alignment: .leading, spacing: 0) {
             if let s = doneToday { done(s) } else {
                 StateLine(lead: "Rest day", rest: model.weekPart(next))
-                Text("Rest").font(.stamped(restSize)).foregroundStyle(Palette.text).padding(.top, 10)
-                    .accessibilityAddTraits(.isHeader)
+                HeroTitle("Rest", size: 64).padding(.top, 10)
             }
             NextSessionCard(next: next, open: open).padding(.top, 28)
             TodayWeek().padding(.top, 40)
@@ -196,65 +166,43 @@ struct RestToday: View {
     func done(_ s: WorkoutSession) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                ZStack {
-                    Circle().fill(Palette.done)
-                    Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(Palette.onDone)
-                }
-                .frame(width: 26, height: 26)
-                .accessibilityHidden(true)
-                Text("Done today").font(.headline).foregroundStyle(Palette.done)
+                DoneMark(size: 26)
+                StateLine(lead: "Done today", color: Palette.done)
             }
-            .accessibilityAddTraits(.isHeader)
-            Text(ExerciseName.plain(s.displayName)).font(.stamped(doneSize)).foregroundStyle(Palette.text)
-                .lineLimit(2).minimumScaleFactor(0.6).padding(.top, 12)
-            DoneStats(session: s).padding(.top, 18)
+            HeroTitle(ExerciseName.plain(s.displayName), size: 40).padding(.top, 12)
+            WorkoutStats(session: s).padding(.top, 18)
             NavigationLink { SessionDetail(session: s, gymName: model.gyms.first { $0.id == s.gymId }?.name) } label: {
-                Label("See the workout", systemImage: "chevron.right").labelStyle(TrailingIcon())
+                LinkLabel("See the workout")
             }
-            .font(.body.weight(.semibold)).foregroundStyle(Palette.text)
-            .frame(minHeight: 44)
+            .buttonStyle(.plain)
             .padding(.top, 10)
         }
     }
 }
 
-/// Minutes, sets and effort for a workout done today, in the stamped numbers.
-struct DoneStats: View {
+/// A logged workout's numbers, loaded from the database.
+struct WorkoutStats: View {
     @Environment(AppModel.self) private var model
     let session: WorkoutSession
     @State private var sets = 0
-    @ScaledMetric(relativeTo: .title) private var size: CGFloat = 30
+    @State private var meters = 0.0
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            if let m = minutes { stat("\(m)", m == 1 ? "minute" : "minutes") }
-            if sets > 0 { stat("\(sets)", sets == 1 ? "set" : "sets") }
-            if let e = session.sessionRpe { stat("\(TrainingMath.number(e))/10", "effort") }
-        }
-        .task(id: session.id) {
-            sets = (try? model.db.writer.read { db in
-                try Int.fetchOne(db, sql: """
-                    SELECT COUNT(l.id) FROM set_log l JOIN session_exercise e ON e.id = l.session_exercise_id WHERE e.session_id = ?
-                    """, arguments: [session.id])
-            } ?? 0) ?? 0
-        }
-    }
-
-    var minutes: Int? {
-        session.endedAt.map { max(1, Int(($0.timeIntervalSince(session.startedAt) - Double(session.pausedS ?? 0)) / 60)) }
-    }
-
-    func stat(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(value).font(.stamped(size)).monospacedDigit().foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        WorkoutStatsRow(minutes: session.minutes, sets: sets, meters: meters, effort: session.sessionRpe)
+            .task(id: session.id) {
+                let id = session.id
+                (sets, meters) = (try? model.db.writer.read { db in
+                    let n = try Int.fetchOne(db, sql: """
+                        SELECT COUNT(l.id) FROM set_log l JOIN session_exercise e ON e.id = l.session_exercise_id WHERE e.session_id = ?
+                        """, arguments: [id]) ?? 0
+                    let m = try Double.fetchOne(db, sql: "SELECT SUM(distance_m) FROM cardio_log WHERE session_id = ?", arguments: [id]) ?? 0
+                    return (n, m)
+                }) ?? (0, 0)
+            }
     }
 }
 
-/// The next session on a solid card: when, its name, how long. Opens its preview (with Start).
+/// The next session as a card row: when, its name, how long. Opens its preview (with Start).
 struct NextSessionCard: View {
     @Environment(AppModel.self) private var model
     let next: Startable
@@ -262,23 +210,13 @@ struct NextSessionCard: View {
 
     var body: some View {
         let day = next.entry?.date ?? next.session.date
-        Button(action: open) {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(day.map { model.relativeDay($0) } ?? "Up next").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
-                    Text(next.session.name).font(.title3.bold()).foregroundStyle(Palette.text).multilineTextAlignment(.leading)
-                    Text(next.session.glance).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
+        CardGroup {
+            Button(action: open) {
+                CardRow(overline: day.map { model.relativeDay($0) } ?? "Up next", title: next.session.name, subtitle: next.session.glance, bold: true)
             }
-            .padding(.vertical, 16).padding(.horizontal, 18)
-            .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows the exercises, with Start")
         }
-        .buttonStyle(.plain)
-        .accessibilityHint("Shows the exercises, with Start")
     }
 }
 
@@ -290,18 +228,11 @@ struct TodayWeek: View {
 
     var body: some View {
         let days = model.planDays(from: model.calendar.weekStart(model.today))
-        let done = days.reduce(0) { $0 + $1.done.count }
-        let total = done + days.reduce(0) { $0 + $1.open.count }
         Button { model.tab = .plan } label: {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("This week").font(.headline).foregroundStyle(Palette.text)
-                    Spacer()
-                    if done > 0 || total > 0 {
-                        Text(total > done ? "\(done) of \(total) done" : "\(done) done")
-                            .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.secondary)
-                    }
-                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary)
+                HStack {
+                    GroupHeading("This week", trailing: WeekList.count(days), inset: false)
+                    Chevron()
                 }
                 DayDots(days: days)
             }
@@ -319,15 +250,13 @@ struct TodayWeek: View {
 struct NothingPlanned: View {
     @Environment(AppModel.self) private var model
     @State private var copied = false
-    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 44
     static let prompt = "Plan this week's workouts with OpenWeights."
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if model.incomingPrograms.isEmpty {
                 StateLine(lead: "Nothing planned")
-                Text("Ask your assistant").font(.stamped(titleSize)).foregroundStyle(Palette.text)
-                    .lineLimit(2).minimumScaleFactor(0.7).padding(.top, 12)
+                HeroTitle("Ask your assistant", size: 44).padding(.top, 12)
                 VStack(alignment: .leading, spacing: 14) {
                     Text(Self.prompt).font(.title3.weight(.semibold)).foregroundStyle(Palette.text)
                     Button {
@@ -336,12 +265,11 @@ struct NothingPlanned: View {
                     } label: { Label(copied ? "Copied" : "Copy prompt", systemImage: copied ? "checkmark" : "doc.on.doc") }
                         .buttonStyle(SecondaryButtonStyle(height: 48, emphasized: true))
                 }
-                .card(padding: 18, radius: 22)
+                .card()
                 .padding(.top, 24)
             } else {
                 StateLine(lead: "New program")
-                Text("A program is waiting").font(.stamped(titleSize)).foregroundStyle(Palette.text)
-                    .lineLimit(2).minimumScaleFactor(0.7).padding(.top, 12)
+                HeroTitle("A program is waiting", size: 44).padding(.top, 12)
                 Button { model.tab = .plan } label: { Text("Review the program") }
                     .buttonStyle(SecondaryButtonStyle(height: 52, emphasized: true))
                     .padding(.top, 24)
@@ -356,16 +284,14 @@ struct ConnectSteps: View {
     @Environment(AppModel.self) private var model
     var compact = false
     @State private var copied = false
-    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 44
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: compact ? Metrics.headingSpacing : 0) {
             if compact {
-                Text("Connect your assistant").font(.title3.bold()).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
+                GroupHeading("Connect your assistant")
             } else {
                 StateLine(lead: "Not connected")
-                Text("Connect your assistant").font(.stamped(titleSize)).foregroundStyle(Palette.text)
-                    .lineLimit(2).minimumScaleFactor(0.7).padding(.top, 12)
+                HeroTitle("Connect your assistant", size: 44).padding(.top, 12)
             }
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -384,8 +310,8 @@ struct ConnectSteps: View {
                     ProgressView()
                 }
             }
-            .card(padding: 18, radius: 22)
-            .padding(.top, compact ? 12 : 24)
+            .card()
+            .padding(.top, compact ? 0 : 24)
         }
     }
 }
@@ -402,43 +328,16 @@ struct StartLabel: View {
     }
 }
 
-/// "See the lifts ›": the icon after the words.
-struct TrailingIcon: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) { configuration.title; configuration.icon.font(.footnote.weight(.bold)) }
-    }
-}
 
-/// "Assistant" over its note: ink, with a glyph, never a colour (blue is a plate).
-struct AssistantNote: View {
-    let text: String
-    @Environment(\.dynamicTypeSize) private var type
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "text.bubble").font(.body.weight(.semibold)).foregroundStyle(Palette.text).padding(.top, 2)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Assistant").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary)
-                Text(text).font(.callout.weight(.medium)).foregroundStyle(Palette.text).lineLimit(type.isAccessibilitySize ? 10 : 3)
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
 
-/// One lift on Today: name and dose on the left, what you'll load on the right.
+/// One exercise of a session: name and dose, and what you'll load, drawn.
 struct SessionLiftRow: View {
     struct Row { var name: String; var dose: String; var picture: LoadPicture?; var incline = false }
     let row: Row
     let kg: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.name).font(.body.weight(.semibold)).foregroundStyle(Palette.text)
-                Text(row.dose).font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(Palette.secondary)
-            }
-            Spacer(minLength: 8)
+        CardRow(title: row.name, subtitle: row.dose, chevron: false) {
             Group {
                 if let p = row.picture { EquipmentThumb(picture: p, kg: kg) }
                 else if row.incline { InclineView(scale: 0.6) }
@@ -446,8 +345,6 @@ struct SessionLiftRow: View {
             .frame(width: 96, alignment: .trailing)
             .accessibilityHidden(true)
         }
-        .padding(.vertical, 8)
-        .frame(minHeight: 56)
         .accessibilityElement(children: .combine)
     }
 }
@@ -487,36 +384,22 @@ struct GymMenu: View {
 
 // MARK: Plans from the assistant
 
+/// A plan from the assistant: its sessions as rows, its note under the card.
 struct PlanCard: View {
     @Environment(AppModel.self) private var model
+    var heading: String? = nil
     let plan: PlanRecord
     let rows: [Startable]
     let open: (Startable) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let rationale = plan.workoutPlan?.rationale
+        CardGroup(heading: heading, footer: rationale?.isEmpty == false ? rationale : nil) {
             ForEach(rows) { r in
-                Button { open(r) } label: {
-                    HStack(spacing: 14) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(r.session.name).font(.headline).foregroundStyle(Palette.text)
-                            Text(model.when(r.session)).font(.subheadline).foregroundStyle(Palette.secondary)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
-                    }
-                    .padding(.horizontal, 16).frame(minHeight: 64)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                if r != rows.last { Divider().overlay(Palette.hairline).padding(.leading, 16) }
-            }
-            if let rationale = plan.workoutPlan?.rationale, !rationale.isEmpty {
-                Text(rationale).font(.footnote).foregroundStyle(Palette.secondary)
-                    .padding(.horizontal, 16).padding(.bottom, 14).padding(.top, 2)
+                Button { open(r) } label: { CardRow(title: r.session.name, subtitle: model.when(r.session)) }
+                    .buttonStyle(.plain)
             }
         }
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }
 
@@ -535,35 +418,36 @@ struct SessionPreview: View {
         let chosen = gym ?? model.gymFor(session: session)
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(session.name).font(.largeTitle.weight(.heavy)).foregroundStyle(Palette.text)
-                            .accessibilityAddTraits(.isHeader)
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 12) { whenText; GymMenu(selected: chosen) { gym = $0 } }
-                            VStack(alignment: .leading, spacing: 10) { whenText; GymMenu(selected: chosen) { gym = $0 } }
-                        }
+                VStack(alignment: .leading, spacing: Metrics.groupSpacing) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        StateLine(lead: (item.entry?.date ?? item.session.date).map { model.relativeDay($0) } ?? "Up next",
+                                  rest: "about \(item.session.estimated_minutes) min")
+                        HeroTitle(session.name, size: 40)
+                        GymMenu(selected: chosen) { gym = $0 }
                     }
-                    if let note = assistantNote { AssistantNote(text: note) }
+                    if let note = assistantNote { AssistantNote(text: note, expandable: true) }
                     if session.hasRound("warmup") || session.warmup != nil { warmup }
-                    VStack(spacing: 0) {
-                        ForEach(Array(rows.enumerated()), id: \.offset) { k, row in
-                            if k > 0 { Divider().overlay(Palette.hairline) }
+                    CardGroup(heading: "Exercises", trailing: "\(rows.count)") {
+                        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                             SessionLiftRow(row: row, kg: model.units.load == .kg)
                         }
                     }
                     if session.hasRound("cooldown") {
-                        Text("Cool-down after (optional): " + session.lines(phase: "cooldown").map(\.name).joined(separator: ", "))
-                            .font(.subheadline).foregroundStyle(Palette.secondary)
+                        CardGroup(heading: "Cool-down, optional") {
+                            ForEach(Array(session.lines(phase: "cooldown").enumerated()), id: \.offset) { _, line in
+                                CardRow(title: line.name, value: line.dose, chevron: false)
+                            }
+                        }
                     }
                 }
-                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
+                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
             }
             .screenBackground()
             .safeAreaInset(edge: .bottom) {
-                Button { dismiss(); model.start(item, gym: chosen) } label: { StartLabel(name: session.name) }
-                    .buttonStyle(PrimaryButtonStyle(height: 60))
-                    .padding(.horizontal, 20).padding(.bottom, 8)
+                GlassFooter {
+                    Button { dismiss(); model.start(item, gym: chosen) } label: { StartLabel(name: session.name) }
+                        .buttonStyle(PrimaryButtonStyle(height: 60))
+                }
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
             .navigationBarTitleDisplayMode(.inline)
@@ -574,42 +458,28 @@ struct SessionPreview: View {
         }
     }
 
-    var whenText: some View {
-        Text("\((item.entry?.date ?? item.session.date).map { model.relativeDay($0) } ?? "Up next") · about \(item.session.estimated_minutes) min")
-            .font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
-    }
-
     var assistantNote: String? {
         let text = item.session.intent ?? item.plan?.workoutPlan?.rationale
         guard let text, !text.isEmpty else { return nil }
         return text
     }
 
-    /// "Warm-up, 2 moves (optional) ›", opening to the moves.
+    /// Warm-up, optional: folded to one row, opening to the moves.
     var warmup: some View {
         let lines = item.session.lines(phase: "warmup")
-        return VStack(alignment: .leading, spacing: 8) {
+        return CardGroup(heading: "Warm-up, optional") {
             Button { withAnimation(.snappy) { showWarmup.toggle() } } label: {
-                HStack(spacing: 6) {
-                    Text(lines.isEmpty ? "Warm-up (optional)" : "Warm-up, \(lines.count) \(lines.count == 1 ? "move" : "moves") (optional)")
-                    Image(systemName: showWarmup ? "chevron.down" : "chevron.right").font(.caption.weight(.bold))
+                CardRow(title: lines.isEmpty ? "Warm-up" : "\(lines.count) \(lines.count == 1 ? "move" : "moves")", chevron: false) {
+                    Image(systemName: showWarmup ? "chevron.up" : "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
                 }
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
-                .frame(minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityValue(showWarmup ? "Shown" : "Hidden")
             if showWarmup {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(line.name).foregroundStyle(Palette.text)
-                        Spacer(minLength: 12)
-                        Text(line.dose).foregroundStyle(Palette.secondary).monospacedDigit()
-                    }
-                    .font(.subheadline)
+                    CardRow(title: line.name, value: line.dose, chevron: false)
                 }
-                if let w = item.session.warmup { Text(w).font(.subheadline).foregroundStyle(Palette.text) }
+                if let w = item.session.warmup { CardRow(title: w, chevron: false) }
             }
         }
     }

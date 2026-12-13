@@ -560,7 +560,7 @@ struct GroupCard: View {
                 }
                 ForEach(0..<rounds, id: \.self) { r in
                     VStack(alignment: .leading, spacing: 4) {
-                        Eyebrow("Round \(r + 1)").padding(.leading, 6)
+                        GroupHeading("Round \(r + 1)", inset: false)
                         ForEach(Array(indices.enumerated()), id: \.element) { n, i in
                             if let item = w.items[safe: i], r < item.sets.count, item.sets[r].standIn != true {
                                 SetRow(set: model.binding(item: i, set: r), label: "\(letter)\(n + 1)", measure: item.measure,
@@ -938,7 +938,7 @@ struct RoundHeader: View {
 
     var body: some View {
         if let title = phase.map({ $0 == "warmup" ? "Warm-up · optional" : "Cool-down · optional" }) ?? (first ? nil : "Workout") {
-            Eyebrow(title).padding(.horizontal, 6).padding(.top, first ? 0 : 6)
+            GroupHeading(title, inset: false).padding(.top, first ? 0 : 6)
         }
     }
 }

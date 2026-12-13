@@ -76,45 +76,13 @@ extension Color {
 // MARK: Building blocks
 
 extension View {
-    /// A rounded card on the screen background.
-    func card(padding: CGFloat = 16, radius: CGFloat = 26) -> some View {
-        self.padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-    }
-
     /// Screen background for scrolling screens: the rubber floor.
     func screenBackground() -> some View {
         self.background { RubberFloor().ignoresSafeArea() }
     }
 }
 
-/// A small label above a group ("This week", "Equipment"): sentence case, no tracking.
-struct Eyebrow: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-    var body: some View {
-        Text(text.prefix(1).uppercased() + text.dropFirst().lowercased())
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Palette.tertiary)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
 
-/// Section heading inside a scrolling screen.
-struct SectionTitle: View {
-    let text: String
-    var trailing: AnyView?
-    init(_ text: String, trailing: AnyView? = nil) { self.text = text; self.trailing = trailing }
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(text).font(.title3.bold()).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
-            Spacer()
-            trailing
-        }
-        .padding(.horizontal, 4)
-    }
-}
 
 /// The one big accent button per screen: solid, never glass.
 struct PrimaryButtonStyle: ButtonStyle {
@@ -183,35 +151,7 @@ struct ChipToggleStyle: ToggleStyle {
     }
 }
 
-/// A short status capsule ("Default", "From assistant").
-struct Badge: View {
-    let text: String
-    var prominent = false
-    var body: some View {
-        Text(text)
-            .font(.caption.weight(.bold))
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .foregroundStyle(prominent ? Palette.onAccent : Palette.secondary)
-            .background(prominent ? Palette.accent : Palette.raised, in: Capsule())
-    }
-}
 
-/// A number with a label under it.
-struct StatTile: View {
-    let value: String
-    let label: String
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.title2.weight(.heavy)).monospacedDigit().foregroundStyle(Palette.text)
-                .lineLimit(1).minimumScaleFactor(0.6)
-            Text(label).font(.footnote).foregroundStyle(Palette.secondary).lineLimit(1)
-        }
-        .padding(.horizontal, 12).padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .accessibilityElement(children: .combine)
-    }
-}
 
 /// A flowing row of views that wraps to new lines (chips).
 struct FlowLayout: Layout {

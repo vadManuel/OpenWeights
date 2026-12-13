@@ -28,10 +28,9 @@ struct HistoryView: View {
 
     /// A week's heading, or a workout in it.
     enum Item: Identifiable {
-        case week(title: String, totals: String, first: Bool)
-        case session(WorkoutSession, last: Bool, index: Int)
+        case week(title: String, totals: String, sessions: [(WorkoutSession, Int)], first: Bool)
         var id: String {
-            switch self { case let .week(title, _, _): "w:" + title; case let .session(s, _, _): s.id }
+            switch self { case let .week(title, _, list, _): "w:" + title + (list.first?.0.id ?? "") }
         }
     }
 
@@ -47,19 +46,22 @@ struct HistoryView: View {
                 } else {
                     let month = String(model.today.prefix(7))
                     StatsRow {
-                        HistoryStat(value: "\(model.history.filter { $0.localDate.hasPrefix(month) }.count)", label: "this month")
-                        HistoryStat(value: "\(max(total, model.history.count))", label: "all time")
+                        Stat(value: "\(model.history.filter { $0.localDate.hasPrefix(month) }.count)", label: "this month")
+                        Stat(value: "\(max(total, model.history.count))", label: "all time")
                     }
                     .padding(.bottom, 2)
                     if loaded, !shownQuery.isEmpty, sessions.isEmpty {
                         ContentUnavailableView.search(text: shownQuery)
                     }
                     ForEach(items) { item in
-                        switch item {
-                        case let .week(title, totals, first): weekHeader(title, totals).padding(.top, first ? 16 : 26)
-                        case let .session(s, last, index):
-                            // The next page starts loading well before the end comes into view.
-                            row(s, last: last).onAppear { if index >= sessions.count - 25 { loadMore() } }
+                        if case let .week(title, totals, list, first) = item {
+                            CardGroup(heading: title, trailing: totals) {
+                                ForEach(list, id: \.0.id) { s, index in
+                                    // The next page starts loading well before the end comes into view.
+                                    row(s).onAppear { if index >= sessions.count - 25 { loadMore() } }
+                                }
+                            }
+                            .padding(.top, first ? 16 : Metrics.groupSpacing)
                         }
                     }
                     if next != nil {
@@ -93,15 +95,6 @@ struct HistoryView: View {
     /// Changes when a workout is added, edited or deleted, or the search changes.
     var refreshKey: String {
         "\(model.history.map { "\($0.id)\($0.name ?? "")\($0.endedAt?.timeIntervalSince1970 ?? 0)" }.hashValue)/\(model.trash.count)/\(query)"
-    }
-
-    func weekHeader(_ title: String, _ totals: String) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.headline).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
-            Spacer()
-            Text(totals).font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
-        }
-        .padding(.bottom, 6)
     }
 
     // MARK: Loading
@@ -162,10 +155,9 @@ struct HistoryView: View {
         for (i, w) in weeks.enumerated() {
             let title = w.monday == thisWeek ? "This week" : w.monday == lastWeek ? "Last week"
                 : "Week of " + (model.calendar.date(w.monday)?.formatted(.dateTime.month(.abbreviated).day().year(w.monday.hasPrefix(year) ? .omitted : .defaultDigits)) ?? w.monday)
-            out.append(.week(title: title, totals: totals(w.sessions), first: i == 0))
-            for (j, s) in w.sessions.enumerated() {
-                out.append(.session(s, last: j == w.sessions.count - 1, index: index)); index += 1
-            }
+            var list: [(WorkoutSession, Int)] = []
+            for s in w.sessions { list.append((s, index)); index += 1 }
+            out.append(.week(title: title, totals: totals(w.sessions), sessions: list, first: i == 0))
         }
         items = out
     }
@@ -179,32 +171,24 @@ struct HistoryView: View {
 
     // MARK: Rows
 
-    func row(_ s: WorkoutSession, last: Bool) -> some View {
-        let date = model.calendar.date(s.localDate)
-        return Button { opened = s.id } label: {
+    func row(_ s: WorkoutSession) -> some View {
+        Button { opened = s.id } label: {
             HStack(alignment: type.isAccessibilitySize ? .top : .center, spacing: 12) {
-                VStack(spacing: 0) {
-                    Text(date?.formatted(.dateTime.weekday(.abbreviated)) ?? "").font(.caption.weight(.bold)).foregroundStyle(Palette.secondary)
-                    Text(date?.formatted(.dateTime.day()) ?? "").font(.stamped(20)).foregroundStyle(Palette.text)
-                }
-                .frame(minWidth: 44)
+                DateColumn(day: s.localDate)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
-                        Text(ExerciseName.plain(s.displayName)).font(.body.weight(.bold)).foregroundStyle(Palette.text)
+                        Text(ExerciseName.plain(s.displayName)).font(.body.weight(.semibold)).foregroundStyle(Palette.text)
                         if s.source == "healthkit" { TapeTag("Health", .outline).accessibilityLabel("from Apple Health") }
                     }
-                    Text(meta(s)).font(.footnote).foregroundStyle(Palette.secondary).lineLimit(2)
+                    Text(meta(s)).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary).lineLimit(2)
                     if let standing {
                         EarnedStrip(awards: standing.earned(in: s.id), bests: standing.bests[s.id] ?? [], units: model.units)
                     }
                 }
                 Spacer(minLength: 4)
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
+                Chevron()
             }
-            .padding(.vertical, 8).frame(minHeight: 60)
-            .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
-            .overlay(alignment: .bottom) { if last { Rectangle().fill(Palette.hairline).frame(height: 1) } }
-            .contentShape(Rectangle())
+            .cardRowPadding()
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -230,30 +214,7 @@ struct HistoryView: View {
     }
 }
 
-/// Stats side by side; stacked at the largest text sizes.
-struct StatsRow<Content: View>: View {
-    @ViewBuilder let content: Content
-    @Environment(\.dynamicTypeSize) private var type
-    var body: some View {
-        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
-        layout { content }
-    }
-}
 
-/// A stamped number over a small label, flat on the page.
-struct HistoryStat: View {
-    let value: String
-    let label: String
-    @ScaledMetric(relativeTo: .title) private var size: CGFloat = 30
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.stamped(min(size, 64))).foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.6)
-            Text(label).font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-}
 
 extension WorkoutSession {
     var displayName: String { name ?? (source == "healthkit" ? "Imported workout" : "Workout") }
@@ -287,35 +248,23 @@ struct SessionDetail: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                let when = [model.calendar.date(session.localDate)?.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()), gymName]
+                    .compactMap { $0 }.joined(separator: ", ")
                 HStack(spacing: 8) {
-                    TapeTag(preview ? "Deleted" : "Done", preview ? .ink : .done)
-                    Text([model.calendar.date(session.localDate)?.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()), gymName]
-                        .compactMap { $0 }.joined(separator: ", "))
-                        .font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
+                    if !preview { DoneMark(size: 26) }
+                    StateLine(lead: preview ? "Deleted" : "Done", rest: when, color: preview ? Palette.text : Palette.done)
                 }
-                Text(ExerciseName.plain(session.displayName)).font(.stamped(titleSize)).foregroundStyle(Palette.text)
-                    .lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
-                StatsRow {
-                    let cardioMin = cardio.reduce(0) { $0 + $1.durationS } / 60
-                    HistoryStat(value: rows.isEmpty && cardioMin > 0 ? "\(cardioMin)" : session.minutes.map { "\($0)" } ?? "–", label: "min")
-                    let sets = rows.reduce(0) { $0 + $1.sets.count }
-                    let meters = cardio.compactMap(\.distanceM).reduce(0, +)
-                    if sets == 0 && meters > 0 {
-                        // A run or a row: distance says more than "0 sets".
-                        let km = model.units.distance == .km
-                        HistoryStat(value: TrainingMath.number(meters / (km ? 1000 : 1609.344), places: 1), label: km ? "km" : "mi")
-                    } else {
-                        HistoryStat(value: "\(sets)", label: sets == 1 ? "set" : "sets")
-                    }
-                    HistoryStat(value: session.sessionRpe.map { TrainingMath.number($0) } ?? "–", label: "effort")
-                    if let calories { HistoryStat(value: "\(Int(calories.total.rounded()))", label: "kcal, est.") }
-                }
+                HeroTitle(ExerciseName.plain(session.displayName), size: 36)
+                let cardioMin = cardio.reduce(0) { $0 + $1.durationS } / 60
+                WorkoutStatsRow(minutes: rows.isEmpty && cardioMin > 0 ? cardioMin : session.minutes,
+                                sets: rows.reduce(0) { $0 + $1.sets.count }, meters: cardio.compactMap(\.distanceM).reduce(0, +),
+                                effort: session.sessionRpe, kcal: calories.map { Int($0.total.rounded()) })
                 caloriesRow
                 if let standing, !preview {
                     EarnedSection(awards: standing.earned(in: session.id), bests: standing.bests[session.id] ?? [], units: model.units)
                         .padding(.top, 6)
                 }
-                VStack(spacing: 0) {
+                CardGroup(heading: rows.isEmpty ? nil : "Exercises", trailing: rows.isEmpty ? "" : "\(rows.count)") {
                     ForEach(rows, id: \.id) { r in
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 8) {
@@ -336,9 +285,7 @@ struct SessionDetail: View {
                                 .accessibilityElement(children: .combine)
                             }
                         }
-                        .padding(.vertical, 12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                        .cardRowPadding(vertical: 12)
                     }
                     ForEach(cardio) { c in
                         VStack(alignment: .leading, spacing: 4) {
@@ -347,12 +294,9 @@ struct SessionDetail: View {
                             Text(cardioLine(c)).font(.subheadline).monospacedDigit().foregroundStyle(Palette.secondary)
                             if let climbs = c.climbs, !climbs.isEmpty { ClimbRoutesList(climbs: climbs) }
                         }
-                        .padding(.vertical, 12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                        .cardRowPadding(vertical: 12)
                         .accessibilityElement(children: .combine)
                     }
-                    Rectangle().fill(Palette.hairline).frame(height: 1)
                 }
                 if let notes = session.notes, !notes.isEmpty { Text(notes).font(.callout).foregroundStyle(Palette.secondary) }
                 if session.source == "healthkit" {
@@ -371,7 +315,7 @@ struct SessionDetail: View {
                     }
                 }
             }
-            .padding(.horizontal, 20).padding(.bottom, 24)
+            .padding(.horizontal, 16).padding(.bottom, 24)
         }
         .screenBackground()
         .navigationTitle(ExerciseName.plain(session.displayName))
@@ -459,15 +403,7 @@ extension SessionDetail {
                 model.youPath = [.body]
                 dismiss()
             } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("See calories").font(.subheadline.weight(.bold)).foregroundStyle(Palette.text)
-                        Text("Add your \(model.missingWords(missing)) in You › Body").font(.footnote).foregroundStyle(Palette.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
-                }
-                .card()
+                CardGroup { CardRow(title: "See calories", subtitle: "Add your \(model.missingWords(missing)) in You, Body") }
             }
             .buttonStyle(.plain)
         }
@@ -499,20 +435,14 @@ struct RecentlyDeletedRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        // The link sits behind: in a List a NavigationLink adds a second chevron.
-        ZStack {
-            NavigationLink { RecentlyDeletedView() } label: { EmptyView() }.opacity(0)
-            HStack(spacing: 12) {
-                Image(systemName: "trash").foregroundStyle(Palette.secondary)
-                Text("Recently deleted").foregroundStyle(Palette.text)
-                Spacer()
-                if !model.trash.isEmpty { Text("\(model.trash.count)").foregroundStyle(Palette.secondary) }
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
+        CardGroup {
+            NavigationLink { RecentlyDeletedView() } label: {
+                CardRow(title: "Recently deleted", value: model.trash.isEmpty ? nil : "\(model.trash.count)") {
+                    Image(systemName: "trash").foregroundStyle(Palette.secondary)
+                } trailing: { EmptyView() }
             }
-            .padding(.horizontal, 16).frame(minHeight: 52)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
         }
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
@@ -768,33 +698,7 @@ extension AppModel {
     }
 }
 
-extension View {
-    /// Rows on solid cards: content is solid, glass is only for controls.
-    func solidRows() -> some View { listRowBackground(Palette.surface) }
-}
 
-/// The on/off switch in chalk and ink: iOS's white knob vanishes on a chalk track.
-struct ChalkToggleStyle: ToggleStyle {
-    func makeBody(configuration: ToggleStyleConfiguration) -> some View {
-        let flip = { withAnimation(.snappy(duration: 0.2)) { configuration.isOn.toggle() } }
-        // A tap on the row, not a Button: a Button in a Form row adds height.
-        return HStack(spacing: 12) {
-            configuration.label.frame(maxWidth: .infinity, alignment: .leading)
-            ZStack(alignment: configuration.isOn ? .trailing : .leading) {
-                Capsule().fill(configuration.isOn ? Palette.accent : Palette.well)
-                Circle().fill(configuration.isOn ? Palette.onAccent : Palette.steel).padding(2.5)
-            }
-            .frame(width: 52, height: 28)
-            .padding(.vertical, -3) // the row's own padding already makes the target 44 pt
-        }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: flip)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits([.isButton, .isToggle])
-        .accessibilityValue(configuration.isOn ? "On" : "Off")
-        .accessibilityAction { flip() }
-    }
-}
 
 // MARK: Gyms
 
@@ -1072,30 +976,14 @@ struct UnitsRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let kg = model.units.load == .kg
         HStack(spacing: 12) {
             Label("Units", systemImage: "ruler").foregroundStyle(Palette.text)
             Spacer(minLength: 8)
-            HStack(spacing: 2) {
-                option("lb, mi", on: !kg) { model.setUnits(.imperial) }
-                option("kg, km", on: kg) { model.setUnits(.metric) }
+            SegmentSwitch(options: [("lb, mi", false), ("kg, km", true)], selected: model.units.load == .kg) {
+                model.setUnits($0 ? .metric : .imperial)
             }
-            .padding(2)
-            .background(Palette.well, in: Capsule())
         }
         .accessibilityElement(children: .contain)
-    }
-
-    func option(_ label: String, on: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(label).font(.subheadline.weight(on ? .bold : .semibold))
-                .foregroundStyle(on ? Palette.onAccent : Palette.text)
-                .padding(.horizontal, 14).frame(minHeight: 44)
-                .background(on ? Palette.accent : .clear, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -1121,7 +1009,7 @@ struct YouHeader: View {
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.right").font(.body.weight(.bold)).foregroundStyle(Palette.secondary)
                 }
-                .padding(18)
+                .padding(Metrics.cardPadding)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1130,14 +1018,14 @@ struct YouHeader: View {
             if total > 0 {
                 Rectangle().fill(Palette.hairline).frame(height: 1)
                 StatsRow {
-                    stat("\(total)", total == 1 ? "workout" : "workouts")
-                    stat("\(streak)", streak == 1 ? "week in a row" : "weeks in a row")
-                    if let since { stat(since, "first workout") }
+                    Stat(value: "\(total)", label: total == 1 ? "workout" : "workouts")
+                    Stat(value: "\(streak)", label: streak == 1 ? "week in a row" : "weeks in a row")
+                    if let since { Stat(value: since, label: "first workout") }
                 }
-                .padding(.horizontal, 18).padding(.vertical, 14)
+                .padding(.horizontal, Metrics.cardPadding).padding(.vertical, 14)
             }
         }
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
         .task(id: model.history.count) {
             total = (try? model.db.writer.read { try WorkoutSession.fetchCount($0) }) ?? 0
             streak = (try? ProgressStats(db: model.db).consistency(.year, today: model.today).streak) ?? 0
@@ -1146,15 +1034,6 @@ struct YouHeader: View {
         }
     }
 
-    /// Every stat the same size, so a date doesn't outshout a count.
-    func stat(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
 }
 
 /// Your rank plate: the highest strength rank reached, where you are now, and the next one.
@@ -1183,10 +1062,9 @@ struct RankCard: View {
                         Text(line(score)).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
                     }
                     Spacer(minLength: 8)
-                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
+                    Chevron()
                 }
-                .padding(.horizontal, 16).padding(.vertical, 14)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .card(padding: Metrics.rowInset)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1230,8 +1108,7 @@ struct GymChangeCard: View {
                     Button(c.undoneAt == nil ? "Undo this change" : "Redo") { model.setGymChange(undone: c.undoneAt == nil, c); load(); changed() }
                         .buttonStyle(SecondaryButtonStyle(height: 44))
                 }
-                .padding(16)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .card()
                 .accessibilityElement(children: .contain)
             }
         }

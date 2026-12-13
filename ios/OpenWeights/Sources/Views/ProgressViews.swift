@@ -643,7 +643,7 @@ struct LiftDetailView: View {
 
     func headline(_ d: ProgressStats.LiftDetail) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Eyebrow("Est. 1-rep max")
+            GroupHeading("Est. 1-rep max", inset: false)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(show(d.lift.currentKg)).font(.system(size: 44, weight: .heavy)).monospacedDigit()
                 Text("\(unit) now").font(.headline).foregroundStyle(Palette.secondary)
@@ -742,7 +742,7 @@ struct LiftDetailView: View {
 
     func recent(_ d: ProgressStats.LiftDetail) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Eyebrow("Recent").padding(.horizontal, 4)
+            GroupHeading("Recent", inset: false)
             VStack(spacing: 0) {
                 ForEach(Array(d.recent.enumerated()), id: \.element.id) { k, r in
                     if k > 0 { Divider().overlay(Palette.hairline) }
