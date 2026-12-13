@@ -7,6 +7,8 @@ struct Standing: Sendable {
     var score: Score?
     /// Cardio minutes a week.
     var cardio: CardioVolume?
+    /// Personal bests, by workout.
+    var bests: [String: [Best]] = [:]
     var awards: [Award]
     /// The "we went through your history" note is still open.
     var showIntro: Bool
@@ -41,6 +43,8 @@ struct Celebration: Identifiable, Equatable {
     var score: Double?
     var change: Double?
     var movers: [String]
+    /// The saved workout, which the bests row opens.
+    var sessionId: String? = nil
     /// New bests and award tiers, easiest first and rarest last (the order they land).
     var achievements: [Achievement]
 
@@ -60,7 +64,8 @@ extension Standing {
             try? db.setSetting(.awards, s)
             seen = s
         }
-        return Standing(score: score, cardio: CardioVolume.compute(log, today: today), awards: awards, showIntro: !(seen?.introDone ?? true))
+        return Standing(score: score, cardio: CardioVolume.compute(log, today: today), bests: BestsBook.compute(log, score: score),
+                        awards: awards, showIntro: !(seen?.introDone ?? true))
     }
 }
 
@@ -95,10 +100,10 @@ extension AppModel {
 
     /// After a workout is saved: the score's change, the lifts that beat their best, and awards
     /// not shown before.
-    func celebrate(workout w: WorkoutDraft) {
-        let bests = (try? workouts.newBests(in: w)) ?? []
+    func celebrate(workout w: WorkoutDraft, sessionId: String?) {
         let before = try? db.setting(.awards, as: AwardsSeen.self)
         let s = standing()
+        let bests = sessionId.flatMap { s.bests[$0] }?.filter(\.headline) ?? []
         var list: [(award: Award, tier: Award.Tier)] = []
         if var seen = before {
             let old = Set(seen.keys)
@@ -118,6 +123,6 @@ extension AppModel {
         let items = Achievement.ordered(bests: bests, awards: list)
         guard rose || !items.isEmpty else { return }
         celebration = Celebration(workoutName: w.name, score: s.score?.current, change: rose ? last?.change : nil,
-                                  movers: rose ? last?.movers ?? [] : [], achievements: items)
+                                  movers: rose ? last?.movers ?? [] : [], sessionId: sessionId, achievements: items)
     }
 }

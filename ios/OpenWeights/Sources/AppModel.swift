@@ -405,12 +405,12 @@ final class AppModel {
     func finishWorkout(rpe: Double?) {
         guard let w = activeWorkout else { return }
         do {
-            if w.doneCount > 0 { try workouts.finish(w, sessionRpe: rpe) }
+            let saved = w.doneCount > 0 ? try workouts.finish(w, sessionRpe: rpe) : nil
             endRest()
             endGuide()
             activeWorkout = nil
             reload()
-            if w.doneCount > 0 { celebrate(workout: w) }
+            if w.doneCount > 0 { celebrate(workout: w, sessionId: saved) }
             Task { await syncNow() }
             Task { await saveWorkoutsToHealth() }
             Task { await backup.backUp(db) }

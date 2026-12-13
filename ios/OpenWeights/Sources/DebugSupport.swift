@@ -153,8 +153,11 @@ extension AppModel {
             for a in awards where !skip.contains(a.id) { if let t = a.tiers.first(where: { $0.metal == metal }) { return (a, t) } }
             return nil
         }
-        let bests = [Workouts.NewBest(exerciseId: "barbell_back_squat", name: "Back squat", load: 245, reps: 5, gain: 0.04),
-                     Workouts.NewBest(exerciseId: "barbell_bench_press", name: "Bench press", load: 185, reps: 6, gain: 0.02)]
+        let bests = [Best(kind: .heaviest, subject: "barbell_back_squat", name: "Barbell Back Squat", value: 111, previous: 106.6, reps: 5),
+                     Best(kind: .e1rm, subject: "barbell_bench_press", name: "Barbell Bench Press", value: 104, previous: 101, reps: 6, loadKg: 84),
+                     Best(kind: .volume, subject: "", name: "", value: 8450, previous: 8120)]
+        // A real workout with bests, so the bests row opens something.
+        let withBests = history.first { standing().bests[$0.id]?.contains(where: \.headline) == true }?.id
         var list: [(award: Award, tier: Award.Tier)] = []
         var used = Set<String>()
         let metals: [Award.Metal] = switch kind {
@@ -165,7 +168,7 @@ extension AppModel {
         }
         for m in metals { if let x = tier(m, skip: used) { list.append(x); used.insert(x.award.id) } }
         let items = Achievement.ordered(bests: kind == "single" ? [] : (kind == "bests" ? [bests[0]] : bests), awards: list)
-        celebration = Celebration(workoutName: "Lower B", score: 1452, change: 16, movers: ["Back squat"], achievements: items)
+        celebration = Celebration(workoutName: "Lower B", score: 1452, change: 16, movers: ["Back squat"], sessionId: withBests, achievements: items)
     }
 
     private func seedDemoProgram() {
@@ -383,6 +386,14 @@ enum DebugFlags {
         UserDefaults.standard.bool(forKey: key)
         #else
         false
+        #endif
+    }
+
+    static func string(_ key: String) -> String? {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: key)
+        #else
+        nil
         #endif
     }
 }

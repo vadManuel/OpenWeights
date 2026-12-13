@@ -74,6 +74,24 @@ struct HistoryPagesTests {
         #expect(try all(db, matching: "%").flatMap(\.sessions).isEmpty)
     }
 
+    @Test func searchReadsDates() throws {
+        let db = try AppDatabase.inMemory()
+        try seed(db, count: 200)   // daily back from Saturday, Dec 12, 2026
+        let ids = { (q: String) in try self.all(db, matching: q).flatMap(\.sessions).map(\.id) }
+        #expect(try ids("dec 12") == ["s0000"])
+        #expect(try ids("December 10th") == ["s0002"])
+        #expect(try ids("2026-12-10") == ["s0002"])
+        #expect(try ids("12/10") == ["s0002"])
+        #expect(try ids("12/10/2026") == ["s0002"])
+        #expect(try ids("saturday").count == 29)
+        #expect(try ids("sat").first == "s0000")
+        // Words and a date together: Push workouts on the 12th (the run that day isn't one).
+        #expect(try ids("push dec 12") == ["s0000"])
+        // A number in a name still finds the name.
+        #expect(try ids("push 15").contains("s0015"))
+        #expect(try ids("2025").isEmpty)
+    }
+
     @Test func eachPageCarriesItsRowsStatsAndWeeks() throws {
         let db = try AppDatabase.inMemory()
         try seed(db, count: 70)

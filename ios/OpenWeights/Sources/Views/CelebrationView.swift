@@ -5,8 +5,8 @@ import UIKit
 /// One thing earned in a workout, in the order it lands after Save.
 struct Achievement: Identifiable {
     enum Kind {
-        /// Every lift that beat its best, as one item (so a beginner's six bests don't each slam in).
-        case bests([Workouts.NewBest])
+        /// Every best the workout set, as one item (so a beginner's six bests don't each slam in).
+        case bests([Best])
         case award(Award, Award.Tier)
     }
     let id: String
@@ -25,7 +25,7 @@ struct Achievement: Identifiable {
     }
 
     /// Easiest first, rarest last; a secret goes after others of its weight.
-    static func ordered(bests: [Workouts.NewBest], awards: [(award: Award, tier: Award.Tier)]) -> [Achievement] {
+    static func ordered(bests: [Best], awards: [(award: Award, tier: Award.Tier)]) -> [Achievement] {
         var out = awards.map { from($0.award, $0.tier) }
         out.sort { a, b in
             let sa = a.award?.group == .secret ? 1 : 0, sb = b.award?.group == .secret ? 1 : 0
@@ -261,38 +261,43 @@ struct CelebrationView: View {
             .buttonStyle(.plain)
             .accessibilityHint("Opens the award")
         case let .bests(list):
-            ForEach(list, id: \.exerciseId) { b in
+            // One row: the bests are listed in the workout, which it opens.
+            Button { if let id = c.sessionId { model.openWorkout(id) } } label: {
                 HStack(spacing: 14) {
-                    TapeTag("Best", .best).frame(width: 40)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(b.name).font(.body.weight(.semibold)).foregroundStyle(Palette.text)
-                        Text(bestLine(b)).font(.subheadline).foregroundStyle(Palette.secondary)
-                    }
+                    TapeTag(list.count == 1 ? "Best" : "\(list.count) bests", .best)
+                    Text(list.count == 1 ? "\(bestText.title(list[0])): \(bestText.line(list[0]))" : names(list))
+                        .font(.body.weight(.semibold)).foregroundStyle(Palette.text).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
+                    if c.sessionId != nil { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary) }
                 }
-                .frame(minHeight: 56)
-                .accessibilityElement(children: .combine)
+                .frame(minHeight: 56).contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(list.count == 1 ? "New best, \(bestText.title(list[0]))" : "\(list.count) new bests: \(names(list))")
+            .accessibilityHint("Opens the workout")
         }
     }
 
     private func title(_ a: Achievement) -> String {
         switch a.kind {
         case let .award(_, t): t.title
-        case let .bests(l): l.count == 1 ? "New best: \(l[0].name)" : "\(l.count) new bests"
+        case let .bests(l): l.count == 1 ? "New best: \(bestText.title(l[0]))" : "\(l.count) new bests"
         }
     }
 
     private func subtitle(_ a: Achievement) -> String {
         switch a.kind {
         case let .award(award, t): "\(t.metal.rawValue.capitalized) · \(award.name)"
-        case let .bests(l): l.count == 1 ? bestLine(l[0]) : l.map(\.name).joined(separator: ", ")
+        case let .bests(l): l.count == 1 ? bestText.line(l[0]) : names(l)
         }
     }
 
-    private func bestLine(_ b: Workouts.NewBest) -> String {
-        let pct = Int((b.gain * 100).rounded())
-        return "\(TrainingMath.number(b.load)) \(model.units.load.rawValue) × \(b.reps)" + (pct >= 1 ? ", \(pct)% past your old best" : "")
+    private var bestText: BestText { BestText(units: model.units) }
+
+    /// "Back squat, Romanian deadlift, +2".
+    private func names(_ l: [Best]) -> String {
+        let n = l.map { bestText.title($0) }
+        return n.prefix(2).joined(separator: ", ") + (n.count > 2 ? ", +\(n.count - 2)" : "")
     }
 
     // MARK: Buttons

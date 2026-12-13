@@ -43,6 +43,8 @@ public struct Award: Sendable, Identifiable, Equatable {
     public var rule: String
     /// The day each earned tier was reached (count = tiers earned).
     public var earned: [String]
+    /// The workout that earned each tier (nil when none fits, e.g. a rank reached on a day off).
+    public var earnedIn: [String?] = []
     /// Where the user is now, in the tiers' units (for the next tier's progress).
     public var progress: Double
     /// How `progress` reads ("3 weeks", "61 mi").
@@ -73,7 +75,33 @@ public enum AwardBook {
     public static func compute(_ log: TrainingLog, score: Score?, units: Units, targetPerWeek: Int, today: String,
                                calendar: LocalCalendar) -> [Award] {
         let b = Builder(log: log, units: units, calendar: calendar, today: today)
-        return b.all(score: score, target: max(1, targetPerWeek))
+        let awards = b.all(score: score, target: max(1, targetPerWeek))
+        let byDay = Dictionary(grouping: b.sessions, by: \.day)
+        return awards.map { a in
+            var a = a
+            a.earnedIn = a.earned.map { day in workout(for: a.id, on: day, byDay[day] ?? [], calendar: calendar) }
+            return a
+        }
+    }
+
+    /// The day's workout that earned an award: the last one that fits it (the run for distance on
+    /// foot, a lifting workout for a plate club), else the day's last workout.
+    static func workout(for id: String, on day: String, _ sessions: [TrainingLog.Session], calendar: LocalCalendar) -> String? {
+        let hour = { (s: TrainingLog.Session) in Calendar.current.dateComponents(in: calendar.timeZone, from: s.startedAt).hour ?? 12 }
+        let fits: (TrainingLog.Session) -> Bool = switch id {
+        case "foot": { $0.cardio.contains { ["run", "walk", "hike"].contains($0.modality) } }
+        case "longrun": { $0.cardio.contains { $0.modality == "run" } }
+        case "climb": { $0.cardio.contains { $0.modality == "climb" } }
+        case "rank", "bests", "plates", "dumbbell", "memory", "bodyweight", "moved", "explorer", "fullhouse": { !$0.sets.isEmpty }
+        case "hold": { $0.sets.contains { $0.timeS != nil } }
+        case "early": { hour($0) < 7 }
+        case "night": { hour($0) >= 21 }
+        case "planned", "programs": { $0.planId != nil }
+        case "passport": { $0.gymId != nil }
+        default: { _ in true }
+        }
+        let sorted = sessions.sorted { $0.startedAt < $1.startedAt }
+        return (sorted.last(where: fits) ?? sorted.last)?.id
     }
 
     /// Total awards (every tier counts).

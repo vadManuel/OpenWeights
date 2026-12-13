@@ -53,6 +53,7 @@ struct ProgressTab: View {
             .navigationDestination(for: MuscleRoute.self) { MuscleGroupView(name: $0.name) }
             .navigationDestination(for: ScoreRoute.self) { _ in ScoreView() }
             .navigationDestination(for: AwardsRoute.self) { _ in AwardsView() }
+            .navigationDestination(for: SessionRoute.self) { SessionRouteView(id: $0.id) }
         }
     }
 

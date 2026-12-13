@@ -23,6 +23,7 @@ struct HistoryView: View {
     @State private var total = 0
     @State private var query = ""
     @State private var opened: String?
+    @State private var standing: Standing?
     @Environment(\.dynamicTypeSize) private var type
 
     /// A week's heading, or a workout in it.
@@ -79,8 +80,11 @@ struct HistoryView: View {
             if DebugFlags.bool("OpenWeightsScrollEnd"), let last = items.last?.id { proxy.scrollTo(last, anchor: .bottom) }
         }
         }
-        .task(id: refreshKey) { await refresh() }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search workouts and exercises")
+        .task(id: refreshKey) {
+            if let q = DebugFlags.string("OpenWeightsHistoryQuery"), query.isEmpty, shownQuery.isEmpty, !loaded { query = q; return } // screenshots
+            await refresh()
+        }
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search workouts, exercises and dates")
         .navigationDestination(item: $opened) { id in
             if let s = sessions.first(where: { $0.id == id }) { SessionDetail(session: s, gymName: gymNames[s.gymId ?? ""]) }
         }
@@ -117,6 +121,7 @@ struct HistoryView: View {
         }) { total = count; gymNames = gyms }
         sessions = page.sessions; stats = page.stats; weekStarts = page.weekStarts; next = page.next
         shownQuery = q; loaded = true
+        standing = await model.loadStanding()
         rebuild()
         if DebugFlags.bool("OpenWeightsOpenSession"), opened == nil { opened = sessions.first?.id } // simulator screenshots
     }
@@ -189,6 +194,9 @@ struct HistoryView: View {
                         if s.source == "healthkit" { TapeTag("Health", .outline).accessibilityLabel("from Apple Health") }
                     }
                     Text(meta(s)).font(.footnote).foregroundStyle(Palette.secondary).lineLimit(2)
+                    if let standing {
+                        EarnedStrip(awards: standing.earned(in: s.id), bests: standing.bests[s.id] ?? [], units: model.units)
+                    }
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
@@ -260,7 +268,16 @@ struct SessionDetail: View {
     /// A workout from Recently deleted, shown read-only from its stored copy.
     var stored: StoredWorkout? = nil
     var preview: Bool { stored != nil }
-    @State private var rows: [(id: String, name: String, sets: [String], best: Int?)] = []
+    struct ExerciseRow {
+        var id: String
+        var exerciseId: String
+        var name: String
+        var sets: [String]
+        /// Each set's load (kg), reps and time, to find the one that set a best.
+        var raw: [(kg: Double?, reps: Int?, timeS: Int?)] = []
+    }
+    @State private var rows: [ExerciseRow] = []
+    @State private var standing: Standing?
     @State private var cardio: [CardioLog] = []
     @State private var calories: Calories.Estimate?
     @State private var missing: [Calories.Need] = []
@@ -294,16 +311,27 @@ struct SessionDetail: View {
                     if let calories { HistoryStat(value: "\(Int(calories.total.rounded()))", label: "kcal, est.") }
                 }
                 caloriesRow
+                if let standing, !preview {
+                    EarnedSection(awards: standing.earned(in: session.id), bests: standing.bests[session.id] ?? [], units: model.units)
+                        .padding(.top, 6)
+                }
                 VStack(spacing: 0) {
                     ForEach(rows, id: \.id) { r in
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(ExerciseName.plain(r.name)).font(.body.weight(.bold)).foregroundStyle(Palette.text)
+                            HStack(spacing: 8) {
+                                Text(ExerciseName.plain(r.name)).font(.body.weight(.bold)).foregroundStyle(Palette.text)
+                                if liftBest(r)?.kind == .firstTime { TapeTag("First time", .outline) }
+                            }
+                            if let b = liftBest(r), b.kind != .firstTime {
+                                Text(BestText(units: model.units).line(b)).font(.subheadline).foregroundStyle(Palette.secondary)
+                                    .accessibilityLabel("New best, " + BestText(units: model.units).line(b).replacingOccurrences(of: " × ", with: " for "))
+                            }
                             ForEach(Array(r.sets.enumerated()), id: \.offset) { i, set in
                                 HStack(spacing: 12) {
                                     Text("\(i + 1)").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary).frame(width: 22, alignment: .leading)
                                     Text(set).font(.stamped(17, weight: .bold)).foregroundStyle(Palette.text)
                                     Spacer()
-                                    if r.best == i { TapeTag("Best", .best).accessibilityLabel("A new best") }
+                                    if bestIndex(r) == i { TapeTag("Best", .best).accessibilityLabel("A new best") }
                                 }
                                 .accessibilityElement(children: .combine)
                             }
@@ -359,10 +387,11 @@ struct SessionDetail: View {
                 let byEx = Dictionary(grouping: stored.sets, by: \.sessionExerciseId)
                 rows = stored.exercises.map { e in
                     let ex = Catalog.shared.exercise(e.exerciseId)
-                    return (e.id, ex?.name ?? e.exerciseId, (byEx[e.id] ?? []).sorted { $0.position < $1.position }.map {
+                    return ExerciseRow(id: e.id, exerciseId: e.exerciseId, name: ex?.name ?? e.exerciseId,
+                                       sets: (byEx[e.id] ?? []).sorted { $0.position < $1.position }.map {
                         TrainingMath.setString(measure: ex?.measure ?? .loadReps, load: $0.loadKg.map { units.load(fromKg: $0) },
                                                reps: $0.reps, timeS: $0.timeS, distanceM: $0.distanceM, rpe: $0.rpe)
-                    }, nil)
+                    })
                 }
                 cardio = stored.cardio
                 return
@@ -377,27 +406,30 @@ struct SessionDetail: View {
                         TrainingMath.setString(measure: ex?.measure ?? .loadReps, load: $0.loadKg.map { units.load(fromKg: $0) },
                                                reps: $0.reps, timeS: $0.timeS, distanceM: $0.distanceM, rpe: $0.rpe)
                     }
-                    // A set that beat every earlier workout with this lift (estimated 1RM).
-                    let e1 = logs.map { l -> Double? in
-                        guard !l.isWarmup, let kg = l.loadKg, kg > 0, let r = l.reps, r > 0 else { return nil }
-                        return TrainingMath.e1rm(load: kg, reps: r, rpe: l.rpe)
-                    }
-                    return (e.id, ex?.name ?? e.exerciseId, sets, e1.compactMap { $0 }.max().flatMap { top in e1.firstIndex { $0 == top } })
+                    return ExerciseRow(id: e.id, exerciseId: e.exerciseId, name: ex?.name ?? e.exerciseId, sets: sets,
+                                       raw: logs.map { ($0.isWarmup ? nil : $0.loadKg, $0.isWarmup ? nil : $0.reps, $0.isWarmup ? nil : $0.timeS) })
                 }
             }) ?? []
-            // Best: the top set beat every earlier workout with the lift (same rule as Progress).
-            rows = rows.map { r in
-                guard let i = r.best else { return r }
-                let exId = (try? model.db.writer.read { try String.fetchOne($0, sql: "SELECT exercise_id FROM session_exercise WHERE id = ?", arguments: [r.id]) }) ?? nil
-                let before = exId.flatMap { try? model.workouts.bestE1rmKg($0, before: session.startedAt) }
-                let mine = (try? model.db.writer.read { db in
-                    try SetLog.filter(Column("session_exercise_id") == r.id).order(Column("position")).fetchAll(db)
-                }).flatMap { logs in logs[safe: i].flatMap { l in l.loadKg.flatMap { kg in l.reps.flatMap { TrainingMath.e1rm(load: kg, reps: $0, rpe: l.rpe) } } } }
-                var r = r
-                r.best = (before != nil && mine != nil && mine! > before! + 0.01) ? i : nil
-                return r
-            }
+        }
+        .task { if !preview { standing = await model.loadStanding() } }
+    }
 
+    /// The best this workout set on a lift (one per lift).
+    func liftBest(_ r: ExerciseRow) -> Best? {
+        standing?.bests[session.id]?.first { $0.subject == r.exerciseId && [.heaviest, .e1rm, .reps, .hold, .firstTime].contains($0.kind) }
+    }
+
+    func bestIndex(_ r: ExerciseRow) -> Int? { liftBest(r).flatMap { setIndex($0, r.raw) } }
+
+    /// The set that set it.
+    func setIndex(_ b: Best, _ raw: [(kg: Double?, reps: Int?, timeS: Int?)]) -> Int? {
+        let same = { (a: Double?, b: Double?) in abs((a ?? 0) - (b ?? 0)) < 0.01 }
+        switch b.kind {
+        case .heaviest: return raw.firstIndex { same($0.kg, b.value) && $0.reps == b.reps }
+        case .e1rm: return raw.firstIndex { same($0.kg, b.loadKg) && $0.reps == b.reps }
+        case .reps: return raw.firstIndex { same($0.kg, b.loadKg) && $0.reps == Int(b.value) }
+        case .hold: return raw.firstIndex { $0.timeS == Int(b.value) }
+        default: return nil
         }
     }
 }

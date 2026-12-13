@@ -78,6 +78,8 @@ struct AwardsView: View {
         .sheet(item: $open) { AwardSheet(award: $0) }
         .task {
             standing = await model.loadStanding()
+            // Simulator screenshots: -OpenWeightsAwardSheet <award id>.
+            if let id = DebugFlags.string("OpenWeightsAwardSheet") { open = standing?.awards.first { $0.id == id } }
             let first = try? await model.db.writer.read { try String.fetchOne($0, sql: "SELECT MIN(local_date) FROM session") }
             firstMonth = first.flatMap { $0 }.flatMap { model.calendar.date($0) }?.formatted(.dateTime.month(.abbreviated).year())
         }
@@ -173,6 +175,9 @@ func spoken(_ a: Award) -> String {
 struct AwardSheet: View {
     let award: Award
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var model
+    /// The names of the workouts that earned each tier (nil: deleted since).
+    @State private var workouts: [String: String] = [:]
 
     var body: some View {
         NavigationStack {
@@ -186,6 +191,7 @@ struct AwardSheet: View {
                     Text(award.group == .secret && !award.isEarned ? "Found by doing something a little unusual. Keep training." : award.rule)
                         .font(.body).foregroundStyle(Palette.text).multilineTextAlignment(.center).padding(.top, 12)
                     if award.tiers.count > 1 { ladder.padding(.top, 26) }
+                    if award.isEarned { whereEarned.padding(.top, 26) }
                     if award.group != .secret {
                         HStack {
                             Text("Right now").font(.subheadline.weight(.semibold))
@@ -204,6 +210,43 @@ struct AwardSheet: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } } }
         }
         .presentationDetents([.large])
+        .task {
+            let ids = award.earnedIn.compactMap { $0 }
+            let found = (try? await model.db.writer.read { db in try WorkoutSession.filter(keys: ids).fetchAll(db) }) ?? []
+            workouts = Dictionary(uniqueKeysWithValues: found.map { ($0.id, ExerciseName.plain($0.displayName)) })
+        }
+    }
+
+    /// Each tier, the day and the workout that earned it; tap to open the workout.
+    var whereEarned: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Where you earned it").font(.title3.bold()).foregroundStyle(Palette.text)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+            ForEach(Array(award.earned.enumerated()), id: \.offset) { i, day in
+                let tier = award.tiers[i]
+                let id = i < award.earnedIn.count ? award.earnedIn[i] : nil
+                let name = id.flatMap { workouts[$0] }
+                let line = HStack(spacing: 12) {
+                    Text(tier.metal.rawValue.capitalized).font(.subheadline.weight(.bold)).foregroundStyle(Palette.text).frame(width: 74, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tier.title).font(.body.weight(.bold)).foregroundStyle(Palette.text)
+                        Text(longDay(day) + (name.map { ", \($0)" } ?? (id == nil ? "" : ", workout deleted")))
+                            .font(.subheadline).foregroundStyle(Palette.secondary)
+                    }
+                    Spacer(minLength: 4)
+                    if name != nil { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary) }
+                }
+                .padding(.vertical, 8).frame(minHeight: 56).contentShape(Rectangle())
+                .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                if let id, name != nil {
+                    Button { dismiss(); model.openWorkout(id) } label: { line }
+                        .buttonStyle(.plain).accessibilityHint("Opens the workout")
+                } else {
+                    line.accessibilityElement(children: .combine)
+                }
+            }
+            Rectangle().fill(Palette.hairline).frame(height: 1)
+        }
     }
 
     var title: String {
