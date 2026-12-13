@@ -72,6 +72,23 @@ struct SupersetSkipTests {
         #expect(w.guide?.restTarget == nil && w.guideStep == .set(item: 2, set: 0))
     }
 
+    @Test func plusAndMinusMoveTheRestBeforeAnotherExercise() {
+        var w = superset(rounds: 1)
+        _ = w.startGuide(now: at(0))
+        _ = w.completeStep(now: at(10))
+        _ = w.completeStep(now: at(20)) // rest starts at 20, 90 s planned
+        w.extendClock(by: 15, now: at(30))
+        #expect(w.guide?.restTarget == 105)
+        w.extendClock(by: -15, now: at(30))
+        w.extendClock(by: -15, now: at(30))
+        #expect(w.guide?.restTarget == 75)
+        w.extendClock(by: -300, now: at(30))
+        #expect(w.guide?.restTarget == 11) // never before now
+        w.extendClock(by: 15, now: at(200)) // rested long ago: 15 s from now
+        #expect(w.guide?.restTarget == 195)
+        #expect(w.guide?.endsAt == nil && w.guide?.phase == .rest) // still waits for Continue
+    }
+
     @Test func anEditCarriesDownToOpenSetsThatMatchedButNotUpOrToLoggedOnes() {
         var it = item("press", group: 0, sets: 5)
         it.sets = it.sets.map { s in var s = s; s.load = 100; s.reps = 8; return s }

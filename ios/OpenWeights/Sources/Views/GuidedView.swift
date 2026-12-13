@@ -750,208 +750,185 @@ struct StepFooter: View {
 
 struct RestStepView: View {
     @Environment(AppModel.self) private var model
-    @State private var editing = false
-    /// The set just logged beats every earlier one of the exercise (estimated 1RM).
-    @State private var best = false
-
     @Environment(\.dynamicTypeSize) private var type
+    @State private var editing = false
 
+    // One clock, the only big number; the next set in two quiet lines under it, there to
+    // get the equipment ready while you rest. No achievements here: they wait for the end.
     var body: some View {
-        if let w = model.activeWorkout, let g = w.guide, type.isAccessibilitySize {
-            // Largest text: no glass over the next set; the rest scrolls, its buttons stay pinned.
-            StepLayout(spacing: 14) { panelContent(w, g) } bottom: { restButtons(w) }
-                .task(id: w.guide?.lastLogged.map { "\($0)" } ?? "") { best = isBest(w) }
-        } else if let w = model.activeWorkout, let g = w.guide {
-            ZStack(alignment: .bottom) {
-                // Behind the glass: the set that comes next, as it will look.
-                if case let .set(i, j)? = w.guideStep, let it = w.items[safe: i], let s = it.sets[safe: j] {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 8) {
-                            TapeTag(w.setLabel(item: i, set: j))
-                            Text(it.name).font(.headline).foregroundStyle(Palette.text).lineLimit(1)
+        if let w = model.activeWorkout, let g = w.guide {
+            StepLayout(spacing: 0) {
+                topLine(w)
+                RestFace(guide: g, size: (g.rate?.count ?? 0) > 1 ? 110 : 150)
+                    .padding(.top, 16)
+                Spacer(minLength: 24)
+                if g.rate != nil { RatingView().padding(.bottom, 28) }
+                nextBlock(w)
+            } bottom: {
+                restButtons(w, g)
+            }
+        }
+    }
+
+    // MARK: Top line
+
+    func topLine(_ w: WorkoutDraft) -> some View {
+        HStack {
+            Text("Rest").font(.headline).foregroundStyle(Palette.text)
+            Spacer(minLength: 8)
+            if case let .set(i, j)? = w.lastLoggedStep, let it = w.items[safe: i] {
+                // "Edit set 1" while the same exercise goes on; "Edit last set" once it moves on.
+                let same: Bool = { if case let .set(k, _)? = w.guideStep { return k == i }; return false }()
+                Button(same ? "Edit set \(j + 1)" : "Edit last set") { editing = true }
+                    .font(.subheadline.weight(.bold)).foregroundStyle(Palette.text)
+                    .padding(.horizontal, 14).frame(minHeight: 44)
+                    .overlay { Capsule().strokeBorder(Palette.text, lineWidth: 1.5) }
+                    .contentShape(Capsule())
+                    .accessibilityLabel("Edit \(it.name), set \(j + 1)")
+                    .sheet(isPresented: $editing) {
+                        NavigationStack {
+                            VStack(spacing: 16) {
+                                Text(w.hero(item: i, set: j).main).font(.stamped(56)).monospacedDigit()
+                                Steppers(item: i, set: j)
+                                Spacer()
+                            }
+                            .padding(20)
+                            .navigationTitle("Edit \(it.name)")
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { editing = false } } }
                         }
-                        SetHero(item: it, set: s, unit: model.units.load.rawValue, hero: w.hero(item: i, set: j))
+                        .presentationDetents([.medium])
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .accessibilityHidden(true)
-                }
-                panel(w, g)
             }
-            .task(id: w.guide?.lastLogged.map { "\($0)" } ?? "") { best = isBest(w) }
+        }
+        .frame(minHeight: 44)
+    }
+
+    // MARK: Next
+
+    /// The exercise's name leads; what you'll do with it follows in grey.
+    @ViewBuilder func nextBlock(_ w: WorkoutDraft) -> some View {
+        switch w.guideStep {
+        case let .set(i, j)? where w.items.indices.contains(i) && w.items[i].sets.indices.contains(j):
+            next(name: w.items[i].name, detail: setDetail(w, i, j))
+        case let .cardio(k)? where w.cardio.indices.contains(k):
+            next(name: CardioSection.label(w.cardio[k].modality), detail: w.cardio[k].plan)
+        default:
+            EmptyView()
         }
     }
 
-    func panel(_ w: WorkoutDraft, _ g: GuideState) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            panelContent(w, g)
-            restButtons(w)
+    func next(name: String, detail: String?) -> some View {
+        VStack(spacing: 4) {
+            Text("Next").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
+            Text(name).font(.title2.weight(.bold)).foregroundStyle(Palette.text).lineLimit(2)
+            if let detail, !detail.isEmpty {
+                Text(detail).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.secondary).lineLimit(3)
+            }
         }
-        .padding(20)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
-        .padding(.bottom, 4)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 20)
+        .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder func restButtons(_ w: WorkoutDraft) -> some View {
-        if w.guide?.endsAt == nil, w.guide?.pausedLeft == nil {
-            // Another exercise next: no clock to nudge, one button to go on.
-            Button("Continue") {
-                guard !model.guideGuarded else { return }
-                model.guide { w, now in w.skipClock(now: now) }
-            }
-            .buttonStyle(PrimaryButtonStyle(height: 60))
-            .accessibilityHint("Starts the next exercise")
+    /// "Warm-up · Hold 40 s with 10 lb dumbbells"; plates only when the load changes.
+    func setDetail(_ w: WorkoutDraft, _ i: Int, _ j: Int) -> String {
+        var sameLoad = false
+        if case let .set(k, m)? = w.lastLoggedStep, k == i, w.items[k].sets.indices.contains(m) { sameLoad = w.items[k].sets[m].load == w.items[i].sets[j].load }
+        let line = w.setInWords(item: i, set: j, unit: model.units.load.rawValue, plates: !sameLoad)
+        return [w.roundName(of: .set(item: i, set: j)), line].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    // MARK: Buttons
+
+    @ViewBuilder func restButtons(_ w: WorkoutDraft, _ g: GuideState) -> some View {
+        let timed = g.endsAt != nil || g.pausedLeft != nil
+        let label = timed ? startLabel(w) : "Continue"
+        if !timed, g.restTarget == nil {
+            // No planned rest: nothing to nudge, one button to go on.
+            go(label, w)
         } else if type.isAccessibilitySize {
-            // Big text: Start on its own row, the clock buttons under it.
             VStack(spacing: 8) {
-                Button(startLabel(w)) {
-                    guard !model.guideGuarded else { return }
-                    model.guide { w, now in w.skipClock(now: now) }
-                }
-                .buttonStyle(PrimaryButtonStyle(height: 60))
-                HStack(spacing: 8) { minus; plus }
+                go(label, w)
+                HStack(spacing: 8) { minus.frame(maxWidth: .infinity); plus.frame(maxWidth: .infinity) }
             }
             .lineLimit(1).minimumScaleFactor(0.6)
         } else {
-            restRow(w)
+            HStack(spacing: 8) { minus; go(label, w).layoutPriority(1); plus }
+                .lineLimit(1).minimumScaleFactor(0.6)
         }
     }
 
+    func go(_ label: String, _ w: WorkoutDraft) -> some View {
+        Button(label) {
+            guard !model.guideGuarded else { return }
+            model.guide { w, now in w.skipClock(now: now) }
+        }
+        .buttonStyle(PrimaryButtonStyle(height: 60))
+        .accessibilityHint(label == "Continue" ? "Starts the next exercise" : "")
+    }
+
     var minus: some View {
-        Button("−15 s") { model.guide { w, now in w.extendClock(by: -15, now: now); return [] } }
-            .buttonStyle(InkOutlineButtonStyle()).frame(maxWidth: .infinity)
+        Button("−15") { model.guide { w, now in w.extendClock(by: -15, now: now); return [] } }
+            .buttonStyle(InkOutlineButtonStyle())
             .accessibilityLabel("15 seconds less")
     }
 
     var plus: some View {
-        Button("+15 s") { model.guide { w, now in w.extendClock(by: 15, now: now); return [] } }
-            .buttonStyle(InkOutlineButtonStyle()).frame(maxWidth: .infinity)
+        Button("+15") { model.guide { w, now in w.extendClock(by: 15, now: now); return [] } }
+            .buttonStyle(InkOutlineButtonStyle())
             .accessibilityLabel("15 seconds more")
     }
 
-    func restRow(_ w: WorkoutDraft) -> some View {
-        HStack(spacing: 8) {
-            Button("−15 s") { model.guide { w, now in w.extendClock(by: -15, now: now); return [] } }
-                .buttonStyle(InkOutlineButtonStyle())
-                .accessibilityLabel("15 seconds less")
-            Button("+15 s") { model.guide { w, now in w.extendClock(by: 15, now: now); return [] } }
-                .buttonStyle(InkOutlineButtonStyle())
-                .accessibilityLabel("15 seconds more")
-            Button(startLabel(w)) {
-                guard !model.guideGuarded else { return }
-                model.guide { w, now in w.skipClock(now: now) }
-            }
-            .buttonStyle(PrimaryButtonStyle(height: 60))
-            .layoutPriority(1)
-        }
-        .lineLimit(1).minimumScaleFactor(0.6)
-    }
-
-    @ViewBuilder func panelContent(_ w: WorkoutDraft, _ g: GuideState) -> some View {
-            if g.endsAt == nil, g.pausedLeft == nil { BetweenExercises(since: g.since, target: g.restTarget, pausedAt: g.pausedAt) }
-            else { RestClock(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft) }
-            if case let .set(i, j)? = w.lastLoggedStep {
-                HStack(spacing: 10) {
-                    if best { TapeTag("Best", .best) }
-                    (Text(best ? "" : "Logged ").foregroundStyle(Palette.secondary) + Text("\(w.items[i].name) \(w.hero(item: i, set: j).main)").bold())
-                        .font(.subheadline).foregroundStyle(Palette.text).lineLimit(2)
-                    Spacer(minLength: 4)
-                    Button("Edit") { editing = true }
-                        .font(.subheadline.weight(.bold)).foregroundStyle(Palette.text)
-                        .padding(.horizontal, 14).frame(minHeight: 44)
-                        .overlay { Capsule().strokeBorder(Palette.text, lineWidth: 1.5) }
-                }
-                .accessibilityElement(children: .combine)
-                .sheet(isPresented: $editing) {
-                    NavigationStack {
-                        VStack(spacing: 16) {
-                            Text(w.hero(item: i, set: j).main).font(.stamped(56)).monospacedDigit()
-                            Steppers(item: i, set: j)
-                            Spacer()
-                        }
-                        .padding(20)
-                        .navigationTitle("Edit \(w.items[i].name)")
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { editing = false } } }
-                    }
-                    .presentationDetents([.medium])
-                }
-            }
-            if g.rate != nil { RatingView() }
-            Divider().overlay(Palette.hairline)
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Next: \(nextKind(w))").font(.headline).foregroundStyle(Palette.text)
-                    if let detail = nextDetail(w) { Text(detail).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.text) }
-                }
-                Spacer(minLength: 8)
-                if case let .set(i, j)? = w.guideStep, let s = w.items[i].sets[safe: j] {
-                    EquipmentThumb(picture: LoadPicture(implement: w.items[i].implement, load: w.items[i].assisted == true ? s.load.map(abs) : s.load,
-                                                        unit: model.units.load.rawValue, barKind: w.items[i].barKind,
-                                                        bodyweight: w.items[i].measure == .bodyweight && w.items[i].assisted != true,
-                                                        oneDumbbell: w.items[i].oneDumbbell),
-                                   kg: model.units.load == .kg)
-                        .accessibilityHidden(true)
-                }
-            }
-            .accessibilityElement(children: .combine)
-    }
-
     func startLabel(_ w: WorkoutDraft) -> String {
-        guard case let .set(i, j)? = w.guideStep, case let .set(k, _)? = w.lastLoggedStep, k == i else { return "Start now" }
-        return "Start set \(j + 1) now"
+        guard case let .set(i, j)? = w.guideStep, case let .set(k, _)? = w.lastLoggedStep, k == i else { return "Start" }
+        return "Start set \(j + 1)"
     }
+}
 
-    func isBest(_ w: WorkoutDraft) -> Bool {
-        guard case let .set(i, j)? = w.lastLoggedStep, let it = w.items[safe: i], let s = it.sets[safe: j],
-              it.measure(of: s) == .loadReps, let load = s.load, let reps = s.reps, reps > 0,
-              let mine = TrainingMath.e1rm(load: load, reps: reps, rpe: s.rpe) else { return false }
-        let earlier = it.sets.enumerated().filter { $0.offset != j && $0.element.done }.compactMap { _, x -> Double? in
-            guard let l = x.load, let r = x.reps, r > 0 else { return nil }
-            return TrainingMath.e1rm(load: l, reps: r, rpe: nil)
-        }
-        guard earlier.allSatisfy({ mine > $0 + 0.01 }) else { return false }
-        let toKg = model.units.load == .kg ? 1.0 : 0.45359237
-        guard let history = try? model.workouts.bestE1rmKg(it.exerciseId) else { return false } // never done before: no record to beat
-        return mine * toKg > history + 0.01
-    }
+/// The rest clock, centred: a countdown with its bar; before another exercise, the planned
+/// rest counts down and then keeps counting how long you've rested; with no plan, it counts up.
+struct RestFace: View {
+    let guide: GuideState
+    var size: CGFloat = 150
 
-    func nextKind(_ w: WorkoutDraft) -> String {
-        guard case let .set(i, j)? = w.guideStep else { return nextTitle(w) }
-        guard case let .set(k, _)? = w.lastLoggedStep else { return w.items[i].name }
-        if k == i { return "set \(j + 1), same \(sameWord(w.items[i]))" }
-        let sameGroup = w.displayGroups.first { $0.contains(i) }?.contains(k) == true
-        return sameGroup ? "\(w.items[i].name), next round" : w.items[i].name
-    }
-
-    func nextTitle(_ w: WorkoutDraft) -> String {
-        switch w.guideStep {
-        case let .set(i, _)?: return w.items[i].name
-        case let .cardio(k)?: return CardioSection.label(w.cardio[k].modality)
-        case nil: return "Finish"
+    var body: some View {
+        if guide.endsAt == nil, guide.pausedLeft == nil {
+            BetweenExercises(since: guide.since, target: guide.restTarget, pausedAt: guide.pausedAt, size: size)
+        } else {
+            RestClock(endsAt: guide.endsAt, total: guide.total, pausedLeft: guide.pausedLeft, size: size)
         }
     }
+}
 
-    func sameWord(_ it: WorkoutDraft.Item) -> String {
-        switch it.implement {
-        case .barbell?: "bar"
-        case .dumbbells?: "dumbbells"
-        case .kettlebells?: "kettlebell"
-        case .stack?: "pin"
-        default: "exercise"
-        }
-    }
+/// The big number and the bar under it.
+struct ClockFace: View {
+    let seconds: Int
+    var fraction: Double? = nil
+    var color: Color = Palette.text
+    var barColor: Color = Palette.text
+    var countsDown = true
+    let size: CGFloat
 
-    /// "280 × 5" and, when the load changes on a bar, what goes on each side.
-    func nextDetail(_ w: WorkoutDraft) -> String? {
-        guard case let .set(i, j)? = w.guideStep else { return nil }
-        let s = w.items[i].sets[j]
-        var lines = [w.hero(item: i, set: j).main]
-        var sameLoad = false
-        if case let .set(k, m)? = w.lastLoggedStep, k == i { sameLoad = w.items[k].sets[m].load == s.load }
-        if !sameLoad, let load = s.load, let imp = w.items[i].implement, let plates = LoadResolver.platesPerSide(load: load, implement: imp), !plates.isEmpty {
-            lines.append("Each side: " + plates.map { TrainingMath.number($0) }.joined(separator: ", "))
+    var body: some View {
+        VStack(spacing: 18) {
+            Text(Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)))
+                .font(.stamped(size)).monospacedDigit().foregroundStyle(color)
+                .lineLimit(1).minimumScaleFactor(0.4)
+                .contentTransition(.numericText(countsDown: countsDown))
+                .frame(maxWidth: .infinity)
+            if let fraction {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Palette.well)
+                        Capsule().fill(barColor).frame(width: geo.size.width * min(1, max(0, fraction)))
+                    }
+                }
+                .frame(height: 10)
+                .padding(.horizontal, 8)
+            }
         }
-        return lines.joined(separator: "\n")
     }
 }
 
@@ -964,9 +941,9 @@ struct RatingView: View {
         let w = model.activeWorkout
         let ids = w?.guide?.rate ?? []
         let names = ids.map { id in w?.items.first { $0.id == id }?.name ?? "" }
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(spacing: 8) {
             Text(ids.count == 1 ? "\(names[0]): how many more could you have done?" : "How many more could you have done?")
-                .font(.headline).foregroundStyle(Palette.text)
+                .font(.headline).foregroundStyle(Palette.text).multilineTextAlignment(.center)
             ForEach(Array(ids.enumerated()), id: \.element) { n, id in
                 if ids.count > 1 { Text(names[n]).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary).padding(.top, n == 0 ? 0 : 4) }
                 choices(for: id, current: w?.rating(of: id), name: names[n])
@@ -1004,56 +981,34 @@ struct BetweenExercises: View {
     let since: Date
     var target: Double? = nil
     var pausedAt: Date? = nil
+    var size: CGFloat = 150
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let elapsed = Int(max(0, (pausedAt ?? ctx.date).timeIntervalSince(since)))
-            if let target, target > 0 { planned(elapsed: elapsed, target: Int(target)) } else { open(elapsed: elapsed) }
+            if let target, target > 0 { planned(elapsed: elapsed, target: Int(target.rounded())) } else { open(elapsed: elapsed) }
         }
     }
 
     @ViewBuilder func planned(elapsed: Int, target: Int) -> some View {
         let left = target - elapsed
-        let mmss = { (s: Int) in Duration.seconds(s).formatted(.time(pattern: .minuteSecond)) }
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                if left > 0 {
-                    Text("Rest").font(.headline).foregroundStyle(Palette.text)
-                } else {
-                    Label("Rested enough", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Palette.done)
-                }
-                Spacer()
-                Text("of \(mmss(target))").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.text)
+        let words = { (s: Int) in Duration.seconds(s).formatted(.units(allowed: [.minutes, .seconds], width: .wide)) }
+        VStack(spacing: 14) {
+            ClockFace(seconds: left > 0 ? left : elapsed, fraction: left > 0 ? Double(left) / Double(target) : 1,
+                      color: left > 0 ? Palette.text : Palette.secondary, barColor: left > 0 ? Palette.text : Palette.done,
+                      countsDown: left > 0, size: size)
+            if left <= 0 {
+                Label("Rested enough", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Palette.done)
             }
-            Text(mmss(left > 0 ? left : elapsed))
-                .font(.stamped(84)).monospacedDigit().foregroundStyle(left > 0 ? Palette.text : Palette.secondary)
-                .lineLimit(1).minimumScaleFactor(0.5)
-                .contentTransition(.numericText(countsDown: left > 0))
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Palette.well)
-                    Capsule().fill(left > 0 ? Palette.text : Palette.done)
-                        .frame(width: geo.size.width * (left > 0 ? Double(left) / Double(target) : 1))
-                }
-            }
-            .frame(height: 8)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(left > 0
-            ? "Rest, \(Duration.seconds(left).formatted(.units(allowed: [.minutes, .seconds], width: .wide))) left of \(Duration.seconds(target).formatted(.units(allowed: [.minutes, .seconds], width: .wide)))."
-            : "Rested enough, \(Duration.seconds(elapsed).formatted(.units(allowed: [.minutes, .seconds], width: .wide))). Continue when you're ready.")
+        .accessibilityLabel(left > 0 ? "Rest, \(words(left)) left of \(words(target))." : "Rested enough, \(words(elapsed)).")
     }
 
     func open(elapsed: Int) -> some View {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Rest").font(.headline).foregroundStyle(Palette.text)
-                Text(Duration.seconds(elapsed).formatted(.time(pattern: .minuteSecond)))
-                    .font(.stamped(56)).monospacedDigit().foregroundStyle(Palette.secondary)
-                    .lineLimit(1).minimumScaleFactor(0.5)
-                    .contentTransition(.numericText())
-            }
+        ClockFace(seconds: elapsed, color: Palette.secondary, countsDown: false, size: size)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Resting, \(Duration.seconds(elapsed).formatted(.units(allowed: [.minutes, .seconds], width: .wide))). Continue when you're ready.")
+            .accessibilityLabel("Resting, \(Duration.seconds(elapsed).formatted(.units(allowed: [.minutes, .seconds], width: .wide))).")
     }
 }
 
@@ -1061,38 +1016,21 @@ struct RestClock: View {
     let endsAt: Date?
     let total: Double?
     let pausedLeft: Double?
+    var size: CGFloat = 150
 
     var body: some View {
         TimelineView(.countdown(to: endsAt, total: total)) { ctx in
             let left = pausedLeft ?? endsAt.map { max(0, $0.timeIntervalSince(ctx.date)) } ?? 0
             let whole = Int(left.rounded(.up))
-            let fraction = total.map { $0 > 0 ? min(1, left / $0) : 0 } ?? 0
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Rest").font(.headline)
-                    Spacer()
-                    if let total { Text("of \(Duration.seconds(Int(total)).formatted(.time(pattern: .minuteSecond)))").font(.subheadline.weight(.semibold)).monospacedDigit() }
-                }
-                .foregroundStyle(Palette.text)
-                Text(Duration.seconds(whole).formatted(.time(pattern: .minuteSecond)))
-                    .font(.stamped(84)).monospacedDigit().foregroundStyle(Palette.text)
-                    .lineLimit(1).minimumScaleFactor(0.5)
-                    .contentTransition(.numericText(countsDown: true))
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Palette.well)
-                        Capsule().fill(Palette.accent).frame(width: geo.size.width * fraction)
-                    }
-                }
-                .frame(height: 8)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Rest, \(Duration.seconds(whole).formatted(.units(allowed: [.minutes, .seconds], width: .wide))) left")
+            ClockFace(seconds: whole, fraction: total.map { $0 > 0 ? min(1, left / $0) : 0 } ?? 0, size: size)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Rest, \(Duration.seconds(whole).formatted(.units(allowed: [.minutes, .seconds], width: .wide))) left"
+                                    + (total.map { " of \(Duration.seconds(Int($0)).formatted(.units(allowed: [.minutes, .seconds], width: .wide)))" } ?? ""))
         }
     }
 }
 
-/// An outlined button for the glass rest panel: ink edge, 2 pt, so it holds on any blur.
+/// An outlined button (rest ±15, holds): ink edge, 2 pt.
 struct InkOutlineButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

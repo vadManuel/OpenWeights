@@ -25,7 +25,7 @@ extension AppModel {
         }
         for e in events { cue(e, in: w) }
         if w.guide?.endsAt != before?.endsAt || w.guide?.phase != before?.phase || w.guide?.isPaused != before?.isPaused
-            || w.guide?.current != before?.current {
+            || w.guide?.current != before?.current || w.guide?.restTarget != before?.restTarget {
             scheduleGuideNotification(w)
             GuideActivity.update(w, units: units)
             bridgeClockEnd()
@@ -320,6 +320,50 @@ extension WorkoutDraft {
         case let .cardio(k)?: return CardioSection.label(cardio[k].modality)
         case nil: return nil
         }
+    }
+
+    /// A set in words, for the rest screen's "Next": "Hold 40 s with 10 lb dumbbells",
+    /// "8 reps with 30 lb dumbbells", "185 lb × 8 · each side 45, 25". Plates only when asked
+    /// (the load changes), since an unchanged bar is already loaded.
+    func setInWords(item i: Int, set j: Int, unit: String, plates: Bool) -> String {
+        let it = items[i], s = it.sets[j]
+        let reps = s.reps.map(String.init) ?? s.targetReps?.label ?? "–"
+        let repWord = (s.reps == 1 ? "rep" : "reps") + (it.perSide == true ? " each \(it.sideWord)" : "")
+        let weight = { (x: Double) in "\(TrainingMath.number(x)) \(unit)" }
+        let held: (Int) -> String = { $0 < 60 ? "\($0) s" : Duration.seconds($0).formatted(.time(pattern: .minuteSecond)) }
+        // What's in your hands: "10 lb dumbbells", "a 16 kg kettlebell", "185 lb".
+        let gear: String? = s.load.flatMap { l in
+            guard l != 0 else { return nil }
+            switch it.implement {
+            case .dumbbells?: return it.oneDumbbell ? "a \(weight(l)) dumbbell" : "\(weight(l)) dumbbells"
+            case .kettlebells?: return "a \(weight(l)) kettlebell"
+            case .plateLoaded(nil, _)?: return "\(weight(l)) of plates"
+            default: return weight(l)
+            }
+        }
+        var line: String
+        switch it.measure(of: s) {
+        case .time, .loadTime:
+            line = "Hold \(held(s.timeS ?? s.targetTimeS ?? 0))" + (gear.map { " with \($0)" } ?? "")
+        case .loadReps:
+            switch it.implement {
+            case .dumbbells?, .kettlebells?: line = "\(reps) \(repWord)" + (gear.map { " with \($0)" } ?? "")
+            default: line = "\(gear ?? "–") × \(reps)" + (it.perSide == true ? " each \(it.sideWord)" : "")
+            }
+        case .bodyweight:
+            let l = s.load ?? 0
+            if it.assisted == true, s.load != nil { line = "\(reps) \(repWord) with \(weight(abs(l))) of help" }
+            else if l > 0 { line = "\(reps) \(repWord) with \(weight(l)) on a belt" }
+            else { line = "\(reps) \(repWord)" }
+        case .reps:
+            line = "\(reps) \(repWord)"
+        case .loadDistance:
+            line = "\(TrainingMath.number(s.distanceM ?? 0)) m" + (gear.map { " with \($0)" } ?? "")
+        }
+        if plates, let l = s.load, let imp = it.implement, let p = LoadResolver.platesPerSide(load: l, implement: imp), !p.isEmpty {
+            line += " · each side " + p.map { TrainingMath.number($0) }.joined(separator: ", ")
+        }
+        return line
     }
 
     /// What the voice says when a step starts.

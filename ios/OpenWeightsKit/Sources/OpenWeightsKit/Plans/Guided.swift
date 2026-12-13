@@ -317,7 +317,15 @@ extension WorkoutDraft {
 
     /// Adds (or with a negative value, takes) seconds from the running clock.
     public mutating func extendClock(by seconds: Double, now: Date) {
-        guard let g = guide, let end = g.endsAt, !g.isPaused else { return }
+        guard let g = guide, !g.isPaused else { return }
+        // Before another exercise: move the planned rest. Once it's up, +15 counts on from now.
+        if g.phase == .rest, g.endsAt == nil, let target = g.restTarget {
+            let elapsed = now.timeIntervalSince(g.since)
+            guide?.restTarget = max(elapsed + 1, max(target, elapsed) + seconds)
+            guide?.cued = nil
+            return
+        }
+        guard let end = g.endsAt else { return }
         let new = max(now.addingTimeInterval(1), max(end, now).addingTimeInterval(seconds))
         guide?.total = max(1, (g.total ?? 0) + new.timeIntervalSince(end))
         guide?.endsAt = new
