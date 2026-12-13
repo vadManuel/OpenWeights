@@ -73,8 +73,8 @@ struct WidgetSummary: Codable, Equatable {
         var missed: Int
         /// The next session's name.
         var next: String?
-        /// The first day of the program week now (programs can run Friday to Thursday), for
-        /// the small widget's seven days; nil: this calendar week.
+        /// The first day of the small widget's seven days; nil (always, since Dec 12): this
+        /// calendar week, Monday to Sunday. Kept so older saved summaries still decode.
         var weekStart: String? = nil
     }
 

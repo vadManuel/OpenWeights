@@ -143,8 +143,7 @@ struct ProgramWidgetView: View {
     }
 }
 
-/// Seven days of the week now, from the program week's first day (or Monday): the same
-/// marks as the grid, with day letters.
+/// Seven days of the week now, Monday to Sunday: the same marks as the grid, with day letters.
 struct WeekDays: View {
     let grid: WidgetSummary.Grid
     let today: String
