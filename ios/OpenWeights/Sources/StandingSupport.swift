@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import OpenWeightsKit
 
 /// The score and the awards, worked out from the history on the phone.
@@ -132,6 +133,27 @@ extension AppModel {
         } else {
             pendingHistory = c
         }
+    }
+
+    /// Once, after the update that celebrates history on arrival: awards earned by workouts that
+    /// came from Apple Health were marked shown by the old after-Save celebration (which showed
+    /// them as that workout's). Unmark them, so they're celebrated as history once.
+    func replayHealthAwardsOnce() async {
+        let flag = "OpenWeightsReplayedHealthAwards"
+        guard onboarded, !UserDefaults.standard.bool(forKey: flag) else { return }
+        UserDefaults.standard.set(true, forKey: flag)
+        let ids = (try? await db.writer.read { try String.fetchSet($0, sql: "SELECT id FROM session WHERE source = 'healthkit'") }) ?? []
+        guard !ids.isEmpty, var seen = try? db.setting(.awards, as: AwardsSeen.self) else { return }
+        let s = await loadStanding()
+        var drop = Set<String>()
+        for a in s.awards {
+            for (i, key) in a.keys.enumerated() {
+                if let id = a.earnedIn[safe: i] ?? nil, ids.contains(id) { drop.insert(key) }
+            }
+        }
+        guard !drop.isEmpty else { return }
+        seen.keys.removeAll { drop.contains($0) }
+        try? db.setSetting(.awards, seen)
     }
 
     /// Shows the history awards kept for later (Today's card).

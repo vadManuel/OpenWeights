@@ -24,17 +24,22 @@ struct OpenWeightsApp: App {
                         model.reload()
                         await model.syncNow()
                         model.applyDebugLaunchArguments()
+                        await model.replayHealthAwardsOnce()
+                        await model.celebrateHistory()
                     }
                     #else
                     .task { // a cold launch may not report a phase change
                         await model.syncNow()
                         model.backupIfDue()
                         await model.readHealth()
+                        // Awards that arrived without a workout (Health, the assistant): once each.
+                        await model.replayHealthAwardsOnce()
+                        await model.celebrateHistory()
                     }
                     #endif
                     .onChange(of: phase) { _, p in
                         model.sceneChanged(p)
-                        if p == .active { Task { await model.syncNow(); await model.readHealth() } }
+                        if p == .active { Task { await model.syncNow(); await model.readHealth(); await model.celebrateHistory() } }
                         if p == .background { model.backupIfDue() }
                     }
             } else {
