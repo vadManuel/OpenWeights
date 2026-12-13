@@ -345,6 +345,7 @@ struct SessionDetail: View {
                             Label(CardioSection.label(c.modality), systemImage: CardioSection.symbol(c.modality))
                                 .font(.body.weight(.bold)).foregroundStyle(Palette.text)
                             Text(cardioLine(c)).font(.subheadline).monospacedDigit().foregroundStyle(Palette.secondary)
+                            if let climbs = c.climbs, !climbs.isEmpty { ClimbRoutesList(climbs: climbs) }
                         }
                         .padding(.vertical, 12)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -479,6 +480,13 @@ extension SessionDetail {
         }
         if c.indoor == true { parts.append("indoor") }
         if let i = c.inclinePct { parts.append("\(TrainingMath.number(i))% incline") }
+        if let r = c.resistance, let name = WorkoutDraft.CardioItem.resistanceName(c.modality, indoor: c.indoor ?? (c.modality == "bike")) {
+            parts.append("\(name.lowercased()) \(TrainingMath.number(r))")
+        }
+        if let climbs = c.climbs, !climbs.isEmpty {
+            let tries = climbs.reduce(0) { $0 + $1.tries }, sent = climbs.reduce(0) { $0 + $1.sent }
+            parts.append("\(tries) \(tries == 1 ? "try" : "tries"), \(sent) sent")
+        }
         if let r = c.rpe { parts.append("effort \(TrainingMath.number(r))") }
         return parts.joined(separator: ", ")
     }
@@ -767,13 +775,17 @@ struct GymEditor: View {
                                         "foam_roller", "ab_wheel", "plyo_box", "jump_rope"]),
         ("Conditioning", ["sled", "battle_ropes", "strongman_implements", "specialty"]),
         ("Cardio", ["rower", "bike", "air_bike", "treadmill", "elliptical", "stair_climber", "ski_erg", "pool",
-                    "outdoor_running", "outdoor_cycling", "climbing_wall"]),
+                    "outdoor_running", "outdoor_cycling"]),
+    ]
+    /// Each wall is a row with its grades behind it, not a chip.
+    static let walls: [(id: String, kind: Climb.Kind, name: String)] = [
+        ("bouldering_wall", .boulder, "Bouldering wall"), ("rope_wall", .rope, "Rope wall"),
     ]
 
     var body: some View {
         let vocab = Catalog.shared.vocab.equipment
-        let grouped = Set(Self.groups.flatMap(\.1))
-        let rest = vocab.map(\.id).filter { !grouped.contains($0) }
+        let grouped = Set(Self.groups.flatMap(\.1) + Self.walls.map(\.id))
+        let rest = vocab.filter { $0.legacy != true }.map(\.id).filter { !grouped.contains($0) }
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 GymChangeCard(gymId: gym.id) {
@@ -825,6 +837,7 @@ struct GymEditor: View {
                         }
                     }
                 }
+                climbing
                 BarWeights(gym: $gym)
             }
             .padding(16)
@@ -834,6 +847,48 @@ struct GymEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         // Only an edit makes it the user's: looking at it doesn't.
         .onDisappear { if model.gyms.first(where: { $0.id == gym.id }) != gym { model.save(gym: gym) } }
+    }
+}
+
+extension GymEditor {
+    /// Bouldering wall and Rope wall: ticked here, and when ticked, how it's graded (›).
+    var climbing: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Eyebrow("Climbing").padding(.horizontal, 4)
+            VStack(spacing: 0) {
+                ForEach(Array(Self.walls.enumerated()), id: \.offset) { n, wall in
+                    if n > 0 { Divider().overlay(Palette.hairline).padding(.leading, 16) }
+                    let on = gym.items.contains(wall.id)
+                    HStack(spacing: 12) {
+                        Button {
+                            if on { gym.items.removeAll { $0 == wall.id } } else { gym.items.append(wall.id) }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title3)
+                                    .foregroundStyle(on ? Palette.text : Palette.tertiary)
+                                Text(wall.name).foregroundStyle(Palette.text)
+                                Spacer(minLength: 0)
+                            }
+                            .frame(minHeight: 50).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                        if on {
+                            NavigationLink { WallGradesView(gym: $gym, kind: wall.kind) } label: {
+                                HStack(spacing: 6) {
+                                    Text(ClimbingGrades.scaleName(gym.grades.scale(wall.kind))).foregroundStyle(Palette.secondary)
+                                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
+                                }
+                                .frame(minHeight: 50).contentShape(Rectangle())
+                            }
+                            .accessibilityLabel("\(wall.name) grades: \(ClimbingGrades.scaleName(gym.grades.scale(wall.kind)))")
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+            }
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
     }
 }
 

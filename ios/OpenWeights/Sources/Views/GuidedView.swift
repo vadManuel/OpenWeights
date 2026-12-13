@@ -1105,7 +1105,11 @@ struct CardioStepView: View {
                         NumberWell(unit: "%", value: binding.incline, height: height,
                                    caption: c.inclineVaries == true ? "Avg incline" : "Incline")
                     }
+                    if let name = c.resistanceName {
+                        NumberWell(unit: "", value: binding.resistance, height: height, caption: name)
+                    }
                 }
+                if c.modality == "climb" { ClimbRoutesEditor(index: index) }
             } bottom: {
                 HStack(spacing: 10) {
                     Button { model.guide { w, now in w.completeStep(now: now) } } label: { Label("Done", systemImage: "checkmark").font(.title3.weight(.heavy)) }

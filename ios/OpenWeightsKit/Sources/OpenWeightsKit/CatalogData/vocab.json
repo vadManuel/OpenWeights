@@ -431,14 +431,39 @@
       "cardio": true
     },
     {
-      "id": "climbing_wall",
-      "label": "Climbing Wall (bouldering or ropes)",
+      "id": "bouldering_wall",
+      "label": "Bouldering wall",
       "cardio": true,
       "aliases": [
+        "bouldering",
+        "boulder_wall",
+        "bouldering_gym"
+      ]
+    },
+    {
+      "id": "rope_wall",
+      "label": "Rope wall",
+      "cardio": true,
+      "aliases": [
+        "rope_climbing",
+        "top_rope",
+        "top_rope_wall",
+        "lead_wall",
+        "climbing_ropes"
+      ]
+    },
+    {
+      "id": "climbing_wall",
+      "label": "Climbing wall (bouldering and ropes)",
+      "cardio": true,
+      "legacy": true,
+      "satisfies": [
         "bouldering_wall",
+        "rope_wall"
+      ],
+      "aliases": [
         "climbing_gym",
-        "rock_wall",
-        "bouldering"
+        "rock_wall"
       ]
     }
   ],
@@ -673,6 +698,8 @@
     {
       "id": "climb",
       "equipment_any": [
+        "bouldering_wall",
+        "rope_wall",
         "climbing_wall"
       ]
     },

@@ -229,6 +229,25 @@ public final class AppDatabase: Sendable {
             // Before the check at import, a ride saved by two apps came in twice.
             try HealthSync.removeDuplicates(db)
         }
+        m.registerMigration("v11: resistance, climbing routes, two kinds of wall") { db in
+            try db.alter(table: "cardio_log") { t in
+                t.add(column: "resistance", .double)
+                t.add(column: "climbs", .jsonText)
+            }
+            try db.alter(table: "gym") { t in t.add(column: "climbing", .jsonText) }
+            // The one climbing wall became a bouldering wall and a rope wall: a gym that had it
+            // gets both (untick the one it doesn't have).
+            for row in try Row.fetchAll(db, sql: "SELECT id, items FROM gym") {
+                let id: String = row["id"]
+                guard let json: String = row["items"], var items = try? JSONDecoder().decode([String].self, from: Data(json.utf8)),
+                      let k = items.firstIndex(of: "climbing_wall") else { continue }
+                items.remove(at: k)
+                let walls = ["bouldering_wall", "rope_wall"].filter { !items.contains($0) }
+                items.insert(contentsOf: walls, at: min(k, items.count))
+                let out = String(decoding: try JSONEncoder().encode(items), as: UTF8.self)
+                try db.execute(sql: "UPDATE gym SET items = ? WHERE id = ?", arguments: [out, id])
+            }
+        }
         return m
     }
 }

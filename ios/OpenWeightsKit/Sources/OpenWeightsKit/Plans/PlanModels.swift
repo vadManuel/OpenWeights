@@ -58,6 +58,8 @@ public struct Block: Codable, Sendable, Equatable {
     public var rest_between_rounds_s: Int?
     public var modality: String?
     public var indoor: Bool?
+    /// The machine's level or damper for the whole block (elliptical, indoor bike, stair climber, rower, ski erg).
+    public var resistance: Double?
     public var segments: [Segment]?
 }
 

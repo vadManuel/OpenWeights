@@ -131,6 +131,9 @@ interface Block {
   modality?: CardioModality;          // cardio (required)
   indoor?: boolean;                   // cardio
   segments?: Segment[];               // cardio (required)
+  resistance?: number;                // cardio: machine level (elliptical, indoor bike, stair; 0–100)
+                                      // or damper (row, ski_erg; 1–10) for the whole block; the app
+                                      // pre-fills it. Rejected on other modalities.
 }
 ```
 
@@ -511,7 +514,19 @@ interface HistorySession {
   session_rpe?: number;
   exercises?: { exercise_id: string; sets: HistorySet[] }[];
   cardio?: { modality: CardioModality; indoor?: boolean; duration_s: number; distance_m?: number;
-             avg_hr?: number; max_hr?: number; avg_power_w?: number; incline_pct?: number; rpe?: number }[];
+             avg_hr?: number; max_hr?: number; avg_power_w?: number; incline_pct?: number;
+             resistance?: number;   // level (elliptical, indoor bike, stair) or damper 1–10 (row, ski_erg)
+             climbs?: Climb[];      // climb only, at most 60
+             rpe?: number }[];
+}
+
+interface Climb {
+  kind: "boulder" | "rope";
+  grade: string;                      // 1–16 chars: "V4", "6B+", "V2–V4", "5.10c", "5.10+", "6b+", "Blue"
+  scale: "v" | "font" | "vrange" | "yds" | "ydspm" | "french" | "colors";
+  rank?: number;                      // colors: place in the gym's circuit, 1 = easiest
+  tries: number;                      // ≥ 1
+  sent: number;                       // 0…tries
 }
 
 interface HistorySet {
@@ -560,7 +575,8 @@ interface WorkoutRecord {
                sets: { reps?: number; load_kg?: number; time_s?: number; distance_m?: number;
                        rpe?: number; warmup?: boolean }[] }[];
   cardio: { modality: string; indoor?: boolean; duration_s: number; distance_m?: number;
-            avg_hr?: number; max_hr?: number; avg_power_w?: number; incline_pct?: number; rpe?: number }[];
+            avg_hr?: number; max_hr?: number; avg_power_w?: number; incline_pct?: number;
+            resistance?: number; climbs?: Climb[]; rpe?: number }[];
 }
 interface DeletedWorkout {
   trash_id: string;

@@ -28,6 +28,8 @@ public struct HistoryImport: Codable, Sendable, Equatable {
         public var avg_power_w: Double?
         public var incline_pct: Double?
         public var rpe: Double?
+        public var resistance: Double? = nil
+        public var climbs: [Climb]? = nil
     }
 
     public struct Session: Codable, Sendable, Equatable {
@@ -97,7 +99,7 @@ extension HistoryImport {
             for (k, c) in (s.cardio ?? []).enumerated() {
                 try CardioLog(sessionId: session.id, position: k, modality: c.modality, indoor: c.indoor, durationS: c.duration_s,
                               distanceM: c.distance_m, avgHr: c.avg_hr, maxHr: c.max_hr, avgPowerW: c.avg_power_w,
-                              inclinePct: c.incline_pct, rpe: c.rpe).insert(db)
+                              inclinePct: c.incline_pct, rpe: c.rpe, resistance: c.resistance, climbs: c.climbs).insert(db)
             }
             added += 1
         }
@@ -184,7 +186,8 @@ public enum DataExport {
             }
             let cardio = try CardioLog.filter(Column("session_id") == s.id).order(Column("position")).fetchAll(db).map {
                 HistoryImport.Cardio(modality: $0.modality, indoor: $0.indoor, duration_s: max(1, $0.durationS), distance_m: $0.distanceM,
-                                     avg_hr: $0.avgHr, max_hr: $0.maxHr, avg_power_w: $0.avgPowerW, incline_pct: $0.inclinePct, rpe: $0.rpe)
+                                     avg_hr: $0.avgHr, max_hr: $0.maxHr, avg_power_w: $0.avgPowerW, incline_pct: $0.inclinePct, rpe: $0.rpe,
+                                     resistance: $0.resistance, climbs: $0.climbs)
             }
             sessions.append(.init(external_id: s.externalId ?? "openweights:\(s.id)", started_at: HistoryImport.iso(s.startedAt),
                                   ended_at: s.endedAt.map(HistoryImport.iso), name: s.name, notes: s.notes, session_rpe: s.sessionRpe,

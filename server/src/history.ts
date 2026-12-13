@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 import { type Exercise, getExercise } from "./catalog";
+import { CLIMB_KINDS, CLIMB_SCALES, RESISTANCE_KIND } from "./plan";
 import type { Gyms } from "./snapshot";
 
 /** Encryption kind and record id the phone seals the document with. */
@@ -29,6 +30,18 @@ const WorkoutExercise = z.looseObject({
   sets: z.array(WorkoutSet),
 });
 
+const WorkoutClimb = z
+  .looseObject({
+    kind: z.enum(CLIMB_KINDS),
+    grade: z.string().min(1),
+    scale: z.enum(CLIMB_SCALES),
+    rank: z.number().int().min(1).optional(),
+    tries: z.number().int().min(1),
+    sent: z.number().int().min(0),
+  })
+  .refine((c) => c.sent <= c.tries, { message: "sent can't be more than tries", path: ["sent"] });
+type WorkoutClimb = z.infer<typeof WorkoutClimb>;
+
 const WorkoutCardio = z.looseObject({
   modality: z.string().min(1),
   indoor: z.boolean().optional(),
@@ -38,6 +51,8 @@ const WorkoutCardio = z.looseObject({
   max_hr: z.number().optional(),
   avg_power_w: z.number().optional(),
   incline_pct: z.number().optional(),
+  resistance: z.number().optional(),
+  climbs: z.array(WorkoutClimb).optional(),
   rpe: z.number().optional(),
 });
 
@@ -261,11 +276,64 @@ export function workoutMinutes(w: WorkoutRecord): number | undefined {
 const exerciseName = (id: string, custom: Exercise[]) => getExercise(id, custom)?.name ?? id;
 const gymName = (id: string | undefined, gyms: Gyms) => (id ? (gyms.gyms.find((g) => g.id === id)?.name ?? "a gym no longer in the app") : undefined);
 
+/** "level 8" on an elliptical, bike or stair climber; "damper 6" on a rower or ski erg. */
+export function resistanceWords(modality: string, resistance: number): string {
+  return `${RESISTANCE_KIND[modality] === "damper" ? "damper" : "level"} ${resistance}`;
+}
+
+/** A sortable difficulty: higher is harder. Unknown shapes sort last, in the order given. */
+export function climbDifficulty(c: Pick<WorkoutClimb, "grade" | "scale" | "rank">): number {
+  // The phone writes a typographic minus (5.10−): read it as a hyphen.
+  const g = c.grade.trim().toLowerCase().replace(/\u2212/g, "-");
+  const plusMinus = (m: string | undefined) => (m === "+" ? 0.3 : m === "-" ? -0.3 : 0);
+  switch (c.scale) {
+    case "colors":
+      return c.rank ?? -Infinity;
+    case "v":
+    case "vrange": {
+      // A range sorts by its top grade: "V2–V4" → 4. VB is below V0.
+      const grades = [...g.matchAll(/v?(b|\d+)([+-])?/g)].map((m) => (m[1] === "b" ? -1 : Number(m[1])) + plusMinus(m[2]));
+      return grades.length ? Math.max(...grades) : -Infinity;
+    }
+    case "font":
+    case "french": {
+      const m = g.match(/^(\d)([abc])?(\+)?/);
+      return m ? Number(m[1]) * 10 + (m[2] ? "abc".indexOf(m[2]) * 3 : 0) + (m[3] ? 1.5 : 0) : -Infinity;
+    }
+    case "yds":
+    case "ydspm": {
+      const m = g.match(/^5\.(\d+)([abcd]|[+-])?/);
+      if (!m) return -Infinity;
+      const mod = m[2];
+      const step = !mod ? 0 : "abcd".includes(mod) ? ("abcd".indexOf(mod) - 1.5) / 4 : plusMinus(mod);
+      return Number(m[1]) + step;
+    }
+  }
+}
+
+/** "boulders: V5 6 tries 0 sent, V4 5 tries 2 sent; ropes: 5.10c 3 tries 1 sent", hardest first within each kind. */
+export function climbsSummary(climbs: WorkoutClimb[]): string | undefined {
+  const parts = CLIMB_KINDS.flatMap((kind) => {
+    const list = climbs
+      .map((c, i) => ({ c, i, d: climbDifficulty(c) }))
+      .filter(({ c }) => c.kind === kind)
+      .sort((a, b) => (b.d === a.d ? a.i - b.i : b.d - a.d))
+      .map(({ c }) => {
+        const grade = c.scale === "colors" && c.rank !== undefined ? `${c.grade} (${c.rank} of the gym's circuit)` : c.grade;
+        return `${grade} ${c.tries} ${c.tries === 1 ? "try" : "tries"} ${c.sent} sent`;
+      });
+    return list.length ? [`${kind === "boulder" ? "boulders" : "ropes"}: ${list.join(", ")}`] : [];
+  });
+  return parts.length ? parts.join("; ") : undefined;
+}
+
 function cardioSummary(w: WorkoutRecord, units: RenderContext["units"]): string | undefined {
   if (!w.cardio.length) return undefined;
   return w.cardio
     .map((c) => [c.modality, `${Math.round(c.duration_s / 60)} min`, c.distance_m ? formatDistance(c.distance_m, c.modality, units) : undefined,
-      c.incline_pct !== undefined ? `at ${c.incline_pct}% incline` : undefined].filter(Boolean).join(" "))
+      c.incline_pct !== undefined ? `at ${c.incline_pct}% incline` : undefined,
+      c.resistance !== undefined ? resistanceWords(c.modality, c.resistance) : undefined,
+      c.climbs?.length ? `— ${climbsSummary(c.climbs)}` : undefined].filter(Boolean).join(" "))
     .join("; ");
 }
 

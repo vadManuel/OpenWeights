@@ -24,6 +24,8 @@ public struct Gym: AppRecord, Equatable, Hashable {
     public var updatedBy: String // user | assistant
     public var updatedAt: Date
     public var archivedAt: Date?
+    /// How its bouldering and rope walls are graded (nil: the standard scales).
+    public var climbing: ClimbingGrades?
 
     public init(id: String = ULID.make(), name: String, items: [String], weights: AvailableWeights? = nil,
                 notes: String? = nil, temporaryFrom: String? = nil, temporaryUntil: String? = nil, updatedBy: String = "user",
@@ -162,15 +164,21 @@ public struct CardioLog: AppRecord, Equatable {
     public var inclinePct: Double?
     public var rpe: Double?
     public var intervals: String?
+    /// The machine's level (elliptical, indoor bike, stair climber) or damper (rower, ski erg).
+    public var resistance: Double?
+    /// Climbing: each grade with its tries and sends.
+    public var climbs: [Climb]?
 
     public init(id: String = ULID.make(), sessionId: String, position: Int = 0, modality: String,
                 indoor: Bool? = nil, durationS: Int, distanceM: Double? = nil, avgHr: Double? = nil,
                 maxHr: Double? = nil, zoneMinutes: [Double]? = nil, elevationGainM: Double? = nil,
-                avgPowerW: Double? = nil, inclinePct: Double? = nil, rpe: Double? = nil, intervals: String? = nil) {
+                avgPowerW: Double? = nil, inclinePct: Double? = nil, rpe: Double? = nil, intervals: String? = nil,
+                resistance: Double? = nil, climbs: [Climb]? = nil) {
         self.id = id; self.sessionId = sessionId; self.position = position; self.modality = modality
         self.indoor = indoor; self.durationS = durationS; self.distanceM = distanceM; self.avgHr = avgHr
         self.maxHr = maxHr; self.zoneMinutes = zoneMinutes; self.elevationGainM = elevationGainM
         self.avgPowerW = avgPowerW; self.inclinePct = inclinePct; self.rpe = rpe; self.intervals = intervals
+        self.resistance = resistance; self.climbs = climbs?.isEmpty == true ? nil : climbs
     }
 }
 

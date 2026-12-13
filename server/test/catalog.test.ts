@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canDo, getExercise, ownedEquipment, searchExercises } from "../src/catalog";
+import { EQUIPMENT, EQUIPMENT_CHOICES, EQUIPMENT_COVERAGE, canDo, getExercise, normalizeEquipment, ownedEquipment, searchExercises } from "../src/catalog";
 
 describe("equipment", () => {
   it("follows satisfies relations", () => {
@@ -8,6 +8,19 @@ describe("equipment", () => {
     expect(owned.has("bench")).toBe(true);
     expect(owned.has("lat_pulldown")).toBe(true);
     expect(owned.has("barbell")).toBe(false);
+  });
+
+  it("splits the climbing wall, keeping climbing_wall as a legacy id that counts as both", () => {
+    expect(EQUIPMENT_CHOICES).toEqual(expect.arrayContaining(["bouldering_wall", "rope_wall"]));
+    expect(EQUIPMENT_CHOICES).not.toContain("climbing_wall");
+    expect(EQUIPMENT).toContain("climbing_wall");
+    expect(EQUIPMENT_COVERAGE).not.toMatch(/climbing_wall/);
+    const legacy = ownedEquipment(["climbing_wall"]);
+    expect(legacy.has("bouldering_wall") && legacy.has("rope_wall")).toBe(true);
+    expect(ownedEquipment(["bouldering_wall"]).has("rope_wall")).toBe(false);
+    expect(normalizeEquipment("climbing gym")).toBe("climbing_wall");
+    expect(normalizeEquipment("Bouldering")).toBe("bouldering_wall");
+    expect(normalizeEquipment("top rope")).toBe("rope_wall");
   });
 
   it("accepts any complete alternative set", () => {

@@ -253,14 +253,21 @@ struct HealthDuplicateMigrationTests {
         try AppDatabase.migrator.migrate(queue, upTo: "v9: session start index")
         let utc = TimeZone(identifier: "UTC")!
         let start = ISO8601DateFormatter().date(from: "2023-10-14T13:00:00Z")!
+        // Rows written as a v9 database holds them (raw SQL: today's records have later columns).
+        _ = utc
         try queue.write { db in
             for (id, src) in [("A", "Strava"), ("B", "Wahoo")] {
-                try HealthSync.add(HealthWorkout(id: id, start: start, end: start.addingTimeInterval(4 * 3600), modality: "bike",
-                                                 name: "Ride", sourceName: src, distanceM: 100_000), modality: "bike", db,
-                                   cal: LocalCalendar(timeZone: utc))
+                try db.execute(sql: """
+                    INSERT INTO session (id, started_at, ended_at, local_date, name, source, external_id, health_id, health_source)
+                    VALUES (?, ?, ?, '2023-10-14', 'Ride', 'healthkit', ?, ?, ?)
+                    """, arguments: [id, start, start.addingTimeInterval(4 * 3600), "healthkit:\(id)", id, src])
+                try db.execute(sql: """
+                    INSERT INTO cardio_log (id, session_id, position, modality, duration_s, distance_m)
+                    VALUES (?, ?, 0, 'bike', 14400, 100000)
+                    """, arguments: ["c" + id, id])
             }
         }
-        let db = try AppDatabase(queue)   // runs v10
+        let db = try AppDatabase(queue)   // runs v10 (and later)
         let (sessions, cardio, orphans) = try db.writer.read { db in
             (try WorkoutSession.fetchCount(db), try CardioLog.fetchCount(db), try Row.fetchAll(db, sql: "PRAGMA foreign_key_check").count)
         }

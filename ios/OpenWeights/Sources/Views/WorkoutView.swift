@@ -606,11 +606,12 @@ struct CardioCard: View {
                 HStack(spacing: 10) {
                     Image(systemName: CardioSection.symbol(c.modality)).font(.title3).foregroundStyle(Palette.accentText)
                     let canTreadmill = WorkoutDraft.CardioItem.treadmillModalities.contains(c.modality)
-                    Text(CardioSection.label(c.modality) + (c.indoor == true && !canTreadmill ? " · indoor" : ""))
+                    let canIndoor = canTreadmill || c.modality == "bike"
+                    Text(CardioSection.label(c.modality) + (c.indoor == true && !canIndoor ? " · indoor" : ""))
                         .font(.title3.bold()).foregroundStyle(Palette.text)
-                    if canTreadmill {
+                    if canIndoor {
                         Spacer(minLength: 4)
-                        TreadmillChip(indoor: binding.indoor)
+                        TreadmillChip(indoor: binding.indoor, indoorWord: canTreadmill ? "Treadmill" : "Indoor")
                     }
                 }
                 if let plan = c.plan { Text(plan).font(.subheadline).foregroundStyle(Palette.secondary) }
@@ -622,7 +623,11 @@ struct CardioCard: View {
                         NumberWell(unit: "%", value: binding.incline, done: c.done, height: height,
                                    caption: c.inclineVaries == true ? "Avg incline" : "Incline")
                     }
+                    if let name = c.resistanceName {
+                        NumberWell(unit: "", value: binding.resistance, done: c.done, height: height, caption: name)
+                    }
                 }
+                if c.modality == "climb" { ClimbRoutesEditor(index: index) }
                 HStack(spacing: 8) {
                     RPEMenu(rpe: binding.rpe, height: height, values: Array(stride(from: 1.0, through: 10, by: 1)))
                     Spacer()
@@ -638,23 +643,25 @@ struct CardioCard: View {
 /// Where a walk, run or hike happens: on a treadmill (it has an incline) or outdoors.
 struct TreadmillChip: View {
     @Binding var indoor: Bool?
+    /// "Treadmill" for walks, runs and hikes; "Indoor" for a bike.
+    var indoorWord = "Treadmill"
 
     var body: some View {
         Menu {
             Picker("Where", selection: Binding(get: { indoor == true }, set: { indoor = $0 })) {
-                Text("Treadmill").tag(true)
+                Text(indoorWord).tag(true)
                 Text("Outdoor").tag(false)
             }
         } label: {
             HStack(spacing: 4) {
-                Text(indoor == true ? "Treadmill" : "Outdoor")
+                Text(indoor == true ? indoorWord : "Outdoor")
                 Image(systemName: "chevron.down").font(.caption2.weight(.bold))
             }
             .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
             .padding(.horizontal, 14).frame(minHeight: 44)
             .overlay { Capsule().strokeBorder(Palette.stroke) }
         }
-        .accessibilityLabel("Where: \(indoor == true ? "treadmill" : "outdoor")")
+        .accessibilityLabel("Where: \(indoor == true ? indoorWord.lowercased() : "outdoor")")
     }
 }
 

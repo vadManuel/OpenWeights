@@ -174,6 +174,8 @@ public struct Snapshot: Codable, Sendable, Equatable {
         public var incline_pct: Double?
         public var rpe: Double?
         public var intervals: String?
+        public var resistance: Double? = nil
+        public var climbs: [Climb]? = nil
     }
 
     public struct ExerciseStat: Codable, Sendable, Equatable {

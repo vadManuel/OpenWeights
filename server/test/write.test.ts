@@ -147,6 +147,30 @@ describe("save_workout_plan", () => {
     expect(steep.isError).toBe(true);
   });
 
+  it("takes a machine resistance on elliptical, bike, stair, row and ski erg blocks only", async () => {
+    const { client, phoneOutbox } = await setup();
+    const block = (modality: string, resistance: number, extra: Record<string, unknown> = {}) => ({
+      type: "cardio", modality, indoor: true, resistance, segments: [{ kind: "steady", duration_s: 1200, target: { zone: 2 } }], ...extra,
+    });
+    const ok = await callJson(client, "save_workout_plan", withBlocks([block("elliptical", 8), block("row", 6)]));
+    expect(ok.isError, ok.text).toBe(false);
+    const blocks = (await phoneOutbox())[0].payload.plan.sessions[0].blocks;
+    expect(blocks.map((b: any) => b.resistance)).toEqual([8, 6]);
+
+    const run = await callJson(client, "save_workout_plan", withBlocks([block("run", 5)]));
+    expect(run.isError).toBe(true);
+    expect(run.text).toMatch(/resistance is for elliptical, bike, stair, row, ski_erg \(not run\)/);
+    expect(run.text).toMatch(/at sessions\[0\]\.blocks\[0\]/);
+    const climb = await callJson(client, "save_workout_plan", withBlocks([block("climb", 3)]));
+    expect(climb.text).toMatch(/not climb/);
+    const damper = await callJson(client, "save_workout_plan", withBlocks([block("ski_erg", 12)]));
+    expect(damper.text).toMatch(/damper on a ski erg runs 1–10/);
+    const outdoors = await callJson(client, "save_workout_plan", withBlocks([block("bike", 8, { indoor: false })]));
+    expect(outdoors.text).toMatch(/indoor bike/);
+    const lifting = withBlocks([{ ...(upperPlan().sessions[0]!.blocks[0] as any), resistance: 4 }]);
+    expect((await callJson(client, "save_workout_plan", lifting)).text).toMatch(/resistance is for cardio blocks/);
+  });
+
   it("saves a valid plan to the encrypted outbox for the phone", async () => {
     const { client, phoneOutbox } = await setup();
     const res = await callJson(client, "save_workout_plan", upperPlan());
@@ -502,6 +526,21 @@ describe("live-test fixes", () => {
     const after = await callJson(client, "save_workout_plan", plan);
     expect(after.body.sessions[0].gym).toBe("Home garage");
     expect(g.body.gym.temporary_from).toBe("2026-12-14");
+  });
+
+  it("splits the climbing wall: bouldering_wall and rope_wall, climbing_wall still accepted but not offered", async () => {
+    const { client } = await setup();
+    const g = await callJson(client, "save_gym", { name: "Crag", items: ["Bouldering", "top rope", "climbing gym", "rope_wall"] });
+    expect(g.isError, g.text).toBe(false);
+    expect(g.body.gym.items).toEqual(["bouldering_wall", "rope_wall", "climbing_wall"]);
+    const bad = await callJson(client, "save_gym", { name: "X", items: ["flux capacitor"] });
+    expect(bad.text).toMatch(/bouldering_wall/);
+    expect(bad.text).not.toMatch(/climbing_wall/);
+    const { tools } = await client.listTools();
+    const gymSchema = JSON.stringify(tools.find((t) => t.name === "save_gym")!.inputSchema);
+    expect(gymSchema).toMatch(/bouldering_wall, rope_wall/);
+    expect(gymSchema).not.toMatch(/climbing_wall/);
+    expect(client.getInstructions()).not.toMatch(/climbing_wall/);
   });
 
   it("describes equipment coverage to the assistant", async () => {

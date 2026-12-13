@@ -469,7 +469,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
       title: "Import workout history",
       description: [
         "Adds past workouts to the user's OpenWeights history, e.g. from a Fitbod, Strong or Hevy export the user shares, or an OpenWeights export (its history field is already in this shape).",
-        "Group rows into sessions (one per workout; Fitbod: rows sharing a Date). Map each exercise name with search_exercises (gym_id \"any\"); use new_exercises only when nothing fits, and keep a name → id table so every call uses the same ids. Cardio rows (time/distance, no reps) go in cardio with a modality; climbing and bouldering are climb.",
+        "Group rows into sessions (one per workout; Fitbod: rows sharing a Date). Map each exercise name with search_exercises (gym_id \"any\"); use new_exercises only when nothing fits, and keep a name → id table so every call uses the same ids. Cardio rows (time/distance, no reps) go in cardio with a modality; climbing and bouldering are climb, with each problem or route in climbs.",
         `Send at most ${MAX_HISTORY_SESSIONS} sessions and ${MAX_HISTORY_SETS} sets per call, oldest first, and keep calling until done; tell the user how far along you are. external_id must be stable (source + start time) so a repeat import skips what's already there.`,
         "Weights are kg. Nothing is saved if there are errors; fix them and call again.",
         "To fix workouts imported earlier (a wrong exercise or cardio type, a missing set), send the corrected sessions with the same external_id and replace: true.",
@@ -506,7 +506,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     {
       title: "Save workout plan",
       description:
-        "Saves one to seven workout sessions to the user's OpenWeights app. Each session is a list of blocks (straight sets, supersets, circuits, cardio) prescribing sets, reps, and effort; the app picks the weights. Treadmill walks, runs and hikes can set incline_pct on each cardio segment. Every session needs a short name (≤ 24 characters) and its own line of encouragement, new each time (see recent_encouragement in get_training_context). Before saving, check warm-ups for paired moves (leg swings front-to-back and side-to-side, both sides of one-sided moves). The server checks exercises, gym equipment, injuries, and recovery: errors mean nothing was saved, warnings are worth mentioning to the user.",
+        "Saves one to seven workout sessions to the user's OpenWeights app. Each session is a list of blocks (straight sets, supersets, circuits, cardio) prescribing sets, reps, and effort; the app picks the weights. Treadmill walks, runs and hikes can set incline_pct on each cardio segment; elliptical, indoor bike, stair, row and ski erg blocks can set resistance (the level, or the damper 1–10). Every session needs a short name (≤ 24 characters) and its own line of encouragement, new each time (see recent_encouragement in get_training_context). Before saving, check warm-ups for paired moves (leg swings front-to-back and side-to-side, both sides of one-sided moves). The server checks exercises, gym equipment, injuries, and recovery: errors mean nothing was saved, warnings are worth mentioning to the user.",
       inputSchema: WorkoutPlan,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
@@ -542,7 +542,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     {
       title: "Save program",
       description:
-        "Saves a multi-week program to the user's OpenWeights app: session templates, a weekly rotation, and one row per week (phase, RPE offset, volume scale). The app generates each week from these and picks the weights. Each week carries one line of encouragement per workout, all different and none a repeat of recent_encouragement. Check warm-ups for paired moves (leg swings front-to-back and side-to-side) before saving. Use save_workout_plan with program_id to override a single upcoming session.",
+        "Saves a multi-week program to the user's OpenWeights app: session templates, a weekly rotation, and one row per week (phase, RPE offset, volume scale). The app generates each week from these and picks the weights. Each week carries one line of encouragement per workout, all different and none a repeat of recent_encouragement. Check warm-ups for paired moves (leg swings front-to-back and side-to-side) before saving. Cardio blocks take incline_pct per segment and resistance per block, as in save_workout_plan. Use save_workout_plan with program_id to override a single upcoming session.",
       inputSchema: ProgramPlan,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },

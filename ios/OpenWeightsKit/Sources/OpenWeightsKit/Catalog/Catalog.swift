@@ -29,6 +29,8 @@ public struct Catalog: Sendable {
         public var label: String
         public var satisfies: [String]?
         public var cardio: Bool?
+        /// Kept so old data still reads (the one climbing wall): never offered.
+        public var legacy: Bool?
 
         /// The label without its parenthetical: "Suspension Trainer".
         public var shortLabel: String {

@@ -6,7 +6,7 @@
  * (catalog, gyms, constraints, recovery) live in validate.ts.
  */
 import { z } from "zod";
-import { CARDIO_MODALITIES, EQUIPMENT, EQUIPMENT_COVERAGE, MEASURES, MUSCLES, PATTERNS, normalizeEquipment } from "./catalog";
+import { CARDIO_MODALITIES, EQUIPMENT, EQUIPMENT_CHOICES, EQUIPMENT_COVERAGE, MEASURES, MUSCLES, PATTERNS, normalizeEquipment } from "./catalog";
 
 // Equipment and pattern ids are plain strings in the published schema (the full
 // lists would be repeated in every tool definition) and checked here instead.
@@ -17,7 +17,7 @@ const MEASURE_SET = new Set<string>(MEASURES);
 const Day = z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]);
 const EquipmentId = z.string().transform(normalizeEquipment).superRefine((v, ctx) => {
   if (!EQUIPMENT_SET.has(v)) {
-    ctx.addIssue({ code: "custom", message: `unknown equipment "${v}". Valid ids: ${EQUIPMENT.join(", ")}` });
+    ctx.addIssue({ code: "custom", message: `unknown equipment "${v}". Valid ids: ${EQUIPMENT_CHOICES.join(", ")}` });
   }
 });
 const MuscleGroup = z.enum(MUSCLES);
@@ -121,6 +121,50 @@ export const CardioTarget = z
     }
   });
 
+/** Cardio modalities with a machine resistance: the level, or a rower's or ski erg's damper. */
+export const RESISTANCE_KIND: Record<string, "level" | "damper"> = {
+  elliptical: "level",
+  bike: "level",
+  stair: "level",
+  row: "damper",
+  ski_erg: "damper",
+};
+const RESISTANCE_MODALITIES = Object.keys(RESISTANCE_KIND).join(", ");
+
+export const Resistance = z.number().min(0).max(100);
+
+/**
+ * Why resistance doesn't fit a modality, or undefined when it does. Levels run 0–100
+ * (most machines 1–20); dampers 1–10. A bike outdoors has no level.
+ */
+export function resistanceIssue(modality: string | undefined, indoor: boolean | undefined, resistance: number): string | undefined {
+  const kind = modality ? RESISTANCE_KIND[modality] : undefined;
+  if (!kind) return `resistance is for ${RESISTANCE_MODALITIES} (not ${modality ?? "this modality"})`;
+  if (modality === "bike" && indoor === false) return "resistance is for an indoor bike";
+  if (kind === "damper" && (resistance < 1 || resistance > 10)) return `the damper on a ${modality === "row" ? "rower" : "ski erg"} runs 1–10 (got ${resistance})`;
+  return undefined;
+}
+
+export const CLIMB_KINDS = ["boulder", "rope"] as const;
+export const CLIMB_SCALES = ["v", "font", "vrange", "yds", "ydspm", "french", "colors"] as const;
+export const MAX_CLIMBS = 60;
+
+/** One problem or route the user worked on in a climbing session. */
+export const Climb = z
+  .strictObject({
+    kind: z.enum(CLIMB_KINDS),
+    grade: z.string().trim().min(1).max(16).describe('As the gym writes it: "V4", "6B+", "V2–V4", "5.10c", "5.10+", "6b+", or a color like "Blue".'),
+    scale: z
+      .enum(CLIMB_SCALES)
+      .describe("v: V grades. font: Fontainebleau (6B+). vrange: a V range (V2–V4). yds: 5.10c. ydspm: 5.10+ / 5.10-. french: sport 6b+. colors: the gym's color circuit."),
+    rank: int(1, 100).optional().describe("colors: the color's place in the gym's circuit, 1 = easiest."),
+    tries: int(1, 1000),
+    sent: int(0, 1000).describe("How many of the tries were sends (≤ tries)."),
+  })
+  .superRefine((c, ctx) => {
+    if (c.sent > c.tries) ctx.addIssue({ code: "custom", path: ["sent"], message: `sent (${c.sent}) can't be more than tries (${c.tries})` });
+  });
+
 const segmentFields = {
   duration_s: int(10, 6 * 3600).optional(),
   distance: z
@@ -191,14 +235,22 @@ export const Block = z
     modality: z.enum(CARDIO_MODALITIES).optional().describe("cardio only."),
     indoor: z.boolean().optional(),
     segments: z.array(Segment).max(30).optional().describe("cardio only."),
+    resistance: Resistance.optional().describe(
+      "Machine resistance for the whole block: the level on an elliptical, indoor bike or stair climber; the damper (1–10) on a rower or ski erg. The app pre-fills it; the user changes it on the day.",
+    ),
   })
   .superRefine((b, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: "custom", message });
     if (b.type === "cardio") {
       if (!b.modality || !b.segments?.length) issue("cardio blocks need modality and segments");
       if (b.exercises) issue("cardio blocks don't take exercises");
+      if (b.resistance !== undefined && b.modality) {
+        const why = resistanceIssue(b.modality, b.indoor, b.resistance);
+        if (why) issue(why);
+      }
       return;
     }
+    if (b.resistance !== undefined) issue("resistance is for cardio blocks");
     const [min, max] = BLOCK_RULES[b.type]!;
     const n = b.exercises?.length ?? 0;
     if (n < min || n > max) issue(`${b.type} blocks take ${min === max ? min : `${min}–${max}`} exercise${max > 1 ? "s" : ""} (got ${n})`);
@@ -385,7 +437,7 @@ export const GymChange = z
       .max(45)
       .optional()
       .describe(
-        `Full replacement; prefer add_items/remove_items. Ids: ${EQUIPMENT.join(", ")}. Common names (e.g. "adjustable bench", "cables") are mapped to these. Coverage: ${EQUIPMENT_COVERAGE}.`,
+        `Full replacement; prefer add_items/remove_items. Ids: ${EQUIPMENT_CHOICES.join(", ")}. Common names (e.g. "adjustable bench", "cables") are mapped to these. Coverage: ${EQUIPMENT_COVERAGE}.`,
       ),
     add_items: z.array(EquipmentId).max(45).optional().describe("Same ids as items."),
     remove_items: z.array(EquipmentId).max(45).optional().describe("Same ids as items."),
@@ -437,7 +489,19 @@ export const HistoryCardio = z.strictObject({
   max_hr: z.number().min(30).max(250).optional(),
   avg_power_w: z.number().min(0).max(3000).optional(),
   incline_pct: z.number().min(-5).max(40).optional().describe("Treadmill incline in %, e.g. 12 or 2.5 (walks, runs and hikes on a treadmill)."),
+  resistance: Resistance.optional().describe("The level on an elliptical, indoor bike or stair climber; the damper (1–10) on a rower or ski erg."),
+  climbs: z
+    .array(Climb)
+    .max(MAX_CLIMBS)
+    .optional()
+    .describe("climb only: one entry per problem or route, with tries and sends."),
   rpe: z.number().min(1).max(10).optional(),
+}).superRefine((c, ctx) => {
+  if (c.resistance !== undefined) {
+    const why = resistanceIssue(c.modality, c.indoor, c.resistance);
+    if (why) ctx.addIssue({ code: "custom", path: ["resistance"], message: why });
+  }
+  if (c.climbs && c.modality !== "climb") ctx.addIssue({ code: "custom", path: ["climbs"], message: `climbs are for modality climb (not ${c.modality})` });
 });
 
 export const HistorySession = z.strictObject({

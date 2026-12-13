@@ -17,6 +17,8 @@ import GRDB
 ///   -OpenWeightsTab plan            open on a tab (plan, progress, you)
 ///   -OpenWeightsDemoPlan rounds     …or one with an optional warm-up and cool-down round
 ///   -OpenWeightsDemoPlan hold       …or one with reps-or-hold sets (tibialis raise, wrist curl) and a grip hold
+///   -OpenWeightsDemoPlan climb      …or an elliptical at level 8, a row and a climb (resistance, routes)
+///   -OpenWeightsDemoClimbs YES      three routes on the open workout's climb
 ///   -OpenWeightsDemoPlan treadmill  …or a 30-minute incline walk and a run by distance
 ///   -OpenWeightsDemoRest YES        start a 75 s rest period in the open workout
 ///   -OpenWeightsGuideSteps N        start guided mode and complete N steps
@@ -121,6 +123,13 @@ extension AppModel {
             }
             activeWorkout = w
             GuideActivity.update(w, units: units) // the Live Activity, for Dynamic Island checks
+        }
+        // -OpenWeightsDemoClimbs YES: a few routes on the open workout's climb.
+        if defaults.bool(forKey: "OpenWeightsDemoClimbs"), let k = activeWorkout?.cardio.firstIndex(where: { $0.modality == "climb" }) {
+            let g = ClimbingGrades.standard
+            var list = [g.climb(.boulder, grade: "V4"), g.climb(.boulder, grade: "V5"), g.climb(.rope, grade: "5.10c")]
+            list[0].tries = 5; list[0].sent = 2; list[1].tries = 6; list[2].tries = 3; list[2].sent = 1
+            activeWorkout?.cardio[k].climbs = list
         }
         // -OpenWeightsNextInterval YES: tap Next interval once (the Undo toast).
         if defaults.bool(forKey: "OpenWeightsNextInterval") { nextInterval() }
@@ -251,6 +260,14 @@ extension AppModel {
            {"type":"cardio","modality":"walk","indoor":true,"segments":[{"kind":"steady","duration_s":1800,"target":{"zone":2},"incline_pct":12}]},
            {"type":"cardio","modality":"run","segments":[{"kind":"steady","distance":2}]}]}]}}
         """#
+        // -OpenWeightsDemoPlan climb: an elliptical at a planned level, a row, and a climb.
+        let climb = #"""
+        {"plan_id":"demo-plan","plan":{"based_on_snapshot_id":"demo","rationale":"Engine, then the wall.",
+         "sessions":[{"ref":"A","name":"Engine + wall","estimated_minutes":110,"blocks":[
+           {"type":"cardio","modality":"elliptical","resistance":8,"segments":[{"kind":"steady","duration_s":1200,"target":{"zone":2}}]},
+           {"type":"cardio","modality":"row","indoor":true,"segments":[{"kind":"steady","duration_s":600,"target":{"zone":2}}]},
+           {"type":"cardio","modality":"climb","segments":[{"kind":"steady","duration_s":5400}]}]}]}}
+        """#
         // -OpenWeightsDemoPlan lower: one of each kind of equipment (the redesign's Today).
         let lower = #"""
         {"plan_id":"demo-plan","plan":{"based_on_snapshot_id":"demo","rationale":"Lower body, heavy squats.",
@@ -300,9 +317,10 @@ extension AppModel {
             reload()
             return
         }
-        if kind == "superset" || kind == "rounds" || kind == "hold" || kind == "treadmill" || kind == "lower",
+        if kind == "superset" || kind == "rounds" || kind == "hold" || kind == "treadmill" || kind == "lower" || kind == "climb",
            let payload = try? JSONDecoder().decode(JSONValue.self, from: Data(
-               (kind == "rounds" ? rounds : kind == "hold" ? hold : kind == "treadmill" ? treadmill : kind == "lower" ? lower : superset).utf8)) {
+               (kind == "rounds" ? rounds : kind == "hold" ? hold : kind == "treadmill" ? treadmill : kind == "lower" ? lower
+                : kind == "climb" ? climb : superset).utf8)) {
             try? db.writer.write { db in
                 try PlanRecord(id: "demo-plan", kind: "plan", source: "import", receivedAt: .now, status: "inbox", payload: payload).save(db)
             }

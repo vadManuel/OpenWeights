@@ -26,7 +26,8 @@ export interface Exercise {
 interface Vocab {
   cardio_modalities: { id: string }[];
   muscle_groups: { id: string }[];
-  equipment: { id: string; satisfies?: string[]; aliases?: string[] }[];
+  /** legacy: still accepted (old gyms and plans), never offered as a choice. */
+  equipment: { id: string; satisfies?: string[]; aliases?: string[]; legacy?: boolean }[];
   patterns: { id: string }[];
   measures: { id: string }[];
 }
@@ -41,7 +42,10 @@ const catalog = catalogJson as unknown as {
 export const MUSCLES = vocab.muscle_groups.map((m) => m.id) as [string, ...string[]];
 export const PATTERNS = vocab.patterns.map((p) => p.id) as [string, ...string[]];
 export const MEASURES = vocab.measures.map((m) => m.id) as [string, ...string[]];
+/** Every equipment id the server accepts, legacy ids included. */
 export const EQUIPMENT = vocab.equipment.map((e) => e.id) as [string, ...string[]];
+/** The ids offered to the assistant: no legacy ids (climbing_wall is now bouldering_wall and rope_wall). */
+export const EQUIPMENT_CHOICES = vocab.equipment.filter((e) => !e.legacy).map((e) => e.id) as [string, ...string[]];
 export const CARDIO_MODALITIES = vocab.cardio_modalities.map((m) => m.id) as [string, ...string[]];
 export const CATALOG_VERSION = catalog.version;
 
@@ -61,9 +65,9 @@ export function normalizeEquipment(raw: string): string {
   return key; // unknown: validation reports it with the list of valid ids
 }
 
-/** "cable_machine covers lat_pulldown; …" for tool descriptions. */
+/** "cable_machine covers lat_pulldown; …" for tool descriptions (legacy ids left out). */
 export const EQUIPMENT_COVERAGE = vocab.equipment
-  .filter((e) => e.satisfies?.length)
+  .filter((e) => e.satisfies?.length && !e.legacy)
   .map((e) => `${e.id} covers ${e.satisfies!.join(", ")}`)
   .join("; ");
 

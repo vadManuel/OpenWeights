@@ -103,6 +103,55 @@ describe("list_workouts and get_workout", () => {
     expect(r.body.workouts[0].cardio).toBe("run 42 min 4.8 mi");
   });
 
+  it("words machine resistance and climbs, hardest first within each kind", async () => {
+    const { app, token, client } = await setup({ history: false });
+    const doc = docHistory();
+    const cardioWorkout = (session_id: string, local_date: string, cardio: unknown[]) => ({
+      session_id, source: "app", started_at: `${local_date}T08:00:00-06:00`, local_date, exercises: [], cardio,
+    });
+    doc.workouts.push(
+      cardioWorkout("S_ELLIPTICAL", "2026-12-01", [{ modality: "elliptical", duration_s: 1800, resistance: 8 }]),
+      cardioWorkout("S_ROW", "2026-12-02", [{ modality: "row", duration_s: 1200, distance_m: 5000, resistance: 6 }]),
+      cardioWorkout("S_CLIMB", "2026-12-03", [{
+        modality: "climb", indoor: true, duration_s: 5400,
+        climbs: [
+          { kind: "rope", grade: "5.10c", scale: "yds", tries: 3, sent: 1 },
+          { kind: "boulder", grade: "V4", scale: "v", tries: 5, sent: 2 },
+          { kind: "boulder", grade: "V5", scale: "v", tries: 6, sent: 0 },
+          { kind: "rope", grade: "5.9", scale: "yds", tries: 1, sent: 1 },
+        ],
+      }]),
+      cardioWorkout("S_COLORS", "2026-12-04", [{
+        modality: "climb", duration_s: 3600,
+        climbs: [
+          { kind: "boulder", grade: "Green", scale: "colors", rank: 2, tries: 2, sent: 2 },
+          { kind: "boulder", grade: "Blue", scale: "colors", rank: 3, tries: 4, sent: 1 },
+        ],
+      }]),
+    );
+    expect((await uploadHistory(app, token, doc)).status).toBe(200);
+    const rows = Object.fromEntries((await callJson(client, "list_workouts")).body.workouts.map((w: any) => [w.session_id, w]));
+    expect(rows.S_ELLIPTICAL.cardio).toBe("elliptical 30 min level 8");
+    expect(rows.S_ROW.cardio).toBe("row 20 min 5000 m damper 6");
+    expect(rows.S_CLIMB.cardio).toBe("climb 90 min — boulders: V5 6 tries 0 sent, V4 5 tries 2 sent; ropes: 5.10c 3 tries 1 sent, 5.9 1 try 1 sent");
+    expect(rows.S_COLORS.cardio).toBe("climb 60 min — boulders: Blue (3 of the gym's circuit) 4 tries 1 sent, Green (2 of the gym's circuit) 2 tries 2 sent");
+    const climb = await callJson(client, "get_workout", { session_id: "S_CLIMB" });
+    expect(climb.body.workout.cardio[0].climbs).toHaveLength(4);
+  });
+
+  it("rejects a history document with a climb sent more often than tried, or an unknown kind or scale", async () => {
+    const { app, token } = await setup({ history: false });
+    const withClimb = (climb: Record<string, unknown>) => {
+      const d = docHistory();
+      d.workouts[2].cardio = [{ modality: "climb", duration_s: 3600, climbs: [{ kind: "boulder", grade: "V3", scale: "v", tries: 2, sent: 1, ...climb }] }];
+      return d;
+    };
+    expect((await uploadHistory(app, token, withClimb({}))).status).toBe(200);
+    expect((await uploadHistory(app, token, withClimb({ sent: 3 }))).status).toBe(422);
+    expect((await uploadHistory(app, token, withClimb({ kind: "sport" }))).status).toBe(422);
+    expect((await uploadHistory(app, token, withClimb({ scale: "uiaa" }))).status).toBe(422);
+  });
+
   it("filters by date, exercise, name and Recently deleted, and pages with a cursor", async () => {
     const { client } = await setup();
     expect(ids((await callJson(client, "list_workouts", { from: "2026-12-01", to: "2026-12-08" })).body)).toEqual(["S_LOWER"]);
@@ -159,6 +208,24 @@ describe("list_workouts and get_workout", () => {
     });
     expect(walk.isError, walk.text).toBe(false);
     expect((await phoneOutbox()).at(-1).payload.history.sessions[0].cardio[0].incline_pct).toBe(12);
+    const climbs = [{ kind: "boulder", grade: "V4", scale: "v", tries: 5, sent: 2 }, { kind: "rope", grade: "Blue", scale: "colors", rank: 3, tries: 1, sent: 1 }];
+    const climbed = await callJson(client, "log_workout", {
+      started_at: "2026-12-07T18:00:00-06:00",
+      cardio: [{ modality: "climb", indoor: true, duration_s: 5400, climbs }, { modality: "elliptical", duration_s: 600, resistance: 8 }],
+    });
+    expect(climbed.isError, climbed.text).toBe(false);
+    const logged2 = (await phoneOutbox()).at(-1).payload.history.sessions[0].cardio;
+    expect(logged2[0].climbs).toEqual(climbs);
+    expect(logged2[1].resistance).toBe(8);
+    const badLog = (cardio: Record<string, unknown>) => callJson(client, "log_workout", { started_at: "2026-12-07T18:00:00-06:00", cardio: [cardio] });
+    const climb = (c: Record<string, unknown>) => ({ modality: "climb", duration_s: 3600, climbs: [{ ...climbs[0], ...c }] });
+    expect((await badLog(climb({ sent: 6 }))).text).toMatch(/sent \(6\) can't be more than tries \(5\)/);
+    expect((await badLog(climb({ kind: "sport" }))).isError).toBe(true);
+    expect((await badLog(climb({ scale: "uiaa" }))).isError).toBe(true);
+    expect((await badLog({ modality: "run", duration_s: 600, resistance: 4 })).text).toMatch(/resistance is for .* \(not run\)/);
+    expect((await badLog({ modality: "run", duration_s: 600, climbs })).text).toMatch(/climbs are for modality climb/);
+    expect((await badLog({ modality: "row", duration_s: 600, resistance: 14 })).text).toMatch(/damper on a rower runs 1–10/);
+    await callJson(client, "delete_workouts", { session_ids: [climbed.body.session_id] });
     await callJson(client, "delete_workouts", { session_ids: [walk.body.session_id] });
 
     const list = await callJson(client, "list_workouts", { include_deleted: true });
@@ -475,5 +542,17 @@ describe("history doc lifetime", () => {
     const other = await setup();
     expect(await expireAccounts(other.app.store, new Date("2027-04-01T00:00:00Z"))).toBe(1);
     expect(await other.app.store.getHistoryDoc(other.account.accountId)).toBeNull();
+  });
+});
+
+describe("climb difficulty", () => {
+  it("reads the phone's typographic minus in YDS −/+ grades", async () => {
+    const { climbDifficulty } = await import("../src/history");
+    const minus = climbDifficulty({ grade: "5.10−", scale: "ydspm" });
+    const plain = climbDifficulty({ grade: "5.10", scale: "ydspm" });
+    const plus = climbDifficulty({ grade: "5.10+", scale: "ydspm" });
+    expect(minus).toBeLessThan(plain);
+    expect(plain).toBeLessThan(plus);
+    expect(climbDifficulty({ grade: "V2–V4", scale: "vrange" })).toBe(4);
   });
 });

@@ -124,6 +124,10 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         public var incline: Double?
         /// The plan's segments had different inclines: `incline` is their time-weighted average.
         public var inclineVaries: Bool?
+        /// The machine's level or damper (see `resistanceName`): pre-filled from the plan.
+        public var resistance: Double?
+        /// Climbing: the grades climbed, with tries and sends. Optional.
+        public var climbs: [Climb]?
         public var rpe: Double?
         /// Passed over in guided mode.
         public var skipped: Bool?
@@ -310,6 +314,28 @@ extension WorkoutDraft.CardioItem {
     public var onTreadmill: Bool { Self.treadmillModalities.contains(modality) && indoor == true }
     /// What gets saved: the incline on a treadmill, 0–40 %; nothing otherwise.
     public var loggedIncline: Double? { onTreadmill ? incline.map { min(40, max(0, $0)) } : nil }
+
+    /// What the machine calls its resistance: "Level" on an elliptical, an indoor bike or a
+    /// stair climber, "Damper" on a rower or ski erg; nil where there is none.
+    public static func resistanceName(_ modality: String, indoor: Bool?) -> String? {
+        switch modality {
+        case "elliptical", "stair": "Level"
+        case "bike": indoor == true ? "Level" : nil
+        case "row", "ski_erg": "Damper"
+        default: nil
+        }
+    }
+    public var resistanceName: String? { Self.resistanceName(modality, indoor: indoor) }
+    /// What gets saved: the resistance where the machine has one: a level 0–100, a damper 1–10.
+    public var loggedResistance: Double? {
+        guard let name = resistanceName, let r = resistance else { return nil }
+        return name == "Damper" ? min(10, max(1, r)) : min(100, max(0, r))
+    }
+    /// What gets saved: routes on a climb, only those with a try.
+    public var loggedClimbs: [Climb]? {
+        guard modality == "climb", let list = climbs?.filter({ $0.tries > 0 }), !list.isEmpty else { return nil }
+        return list
+    }
 }
 
 public struct Workouts: Sendable {
@@ -474,6 +500,7 @@ public struct Workouts: Sendable {
                                     plan: segments.isEmpty ? nil : CardioPlanText.describe(segments, unit: CardioUnits.unit(modality, units)?.label),
                                     minutes: CardioPlanText.seconds(segments).map { Double($0) / 60 })
                 item.segments = segments.isEmpty ? nil : segments
+                item.resistance = block.resistance
                 if let (incline, varies) = CardioPlanText.incline(segments) {
                     item.incline = incline
                     item.inclineVaries = varies ? true : nil
@@ -621,7 +648,8 @@ public struct Workouts: Sendable {
                 let meters = CardioUnits.unit(c.modality, units).flatMap { u in c.distance.map { $0 * u.meters } }
                 try CardioLog(sessionId: session.id, position: k, modality: c.modality, indoor: c.indoor,
                               durationS: Int(((c.minutes ?? 0) * 60).rounded()), distanceM: meters, avgHr: c.avgHr,
-                              inclinePct: c.loggedIncline, rpe: c.rpe, intervals: c.plan).insert(db)
+                              inclinePct: c.loggedIncline, rpe: c.rpe, intervals: c.plan,
+                              resistance: c.loggedResistance, climbs: c.loggedClimbs).insert(db)
             }
             let recordId = draft.planId.map { String($0.split(separator: ":", maxSplits: 1).first ?? "") }
             if let recordId, var plan = try PlanRecord.fetchOne(db, key: recordId), plan.kind == "plan" {
