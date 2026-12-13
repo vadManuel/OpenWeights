@@ -285,8 +285,8 @@ struct TapeTag: View {
 
 // MARK: Rubber floor
 
-/// The gym's rubber floor behind every screen (owner, Dec 12): flecked rubber with a seam
-/// between tiles, dark or light with the system. It's drawn pinned to the screen, so a band
+/// The gym's rubber floor behind every screen (owner, Dec 12): flecked rubber, no tile seams,
+/// dark or light with the system. It's drawn pinned to the screen, so a band
 /// behind bottom buttons lines up with the floor around it. Increase Contrast shows it plain.
 struct RubberFloor: View {
     @Environment(\.colorScheme) private var scheme
@@ -339,11 +339,6 @@ enum RubberFloorTile {
                 UIColor(hex: hex).withAlphaComponent(alpha).setFill()
                 ctx.cgContext.fillEllipse(in: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r))
             }
-            // The seam between two rubber tiles.
-            UIColor(hex: dark ? 0x0F1011 : 0xC9CDD0).withAlphaComponent(dark ? 0.8 : 1).setFill()
-            ctx.fill(CGRect(x: 0, y: 0, width: size.width, height: 2))
-            UIColor(hex: dark ? 0x3A3E44 : 0xFFFFFF).withAlphaComponent(dark ? 0.5 : 0.8).setFill()
-            ctx.fill(CGRect(x: 0, y: 2, width: size.width, height: 1))
         }
         cache[dark] = image
         return image
