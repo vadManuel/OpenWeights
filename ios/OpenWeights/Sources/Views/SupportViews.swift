@@ -135,12 +135,15 @@ struct ThanksView: View {
 }
 
 /// The You tab's row (and its footer).
-struct SupportRow: View {
+struct SupportRow<Leading: View>: View {
     @State private var open = false
     @State private var store = SupportStore.shared
+    /// Rows above Support in the same group (App color, on You).
+    @ViewBuilder var leading: Leading
 
     var body: some View {
         Section {
+            leading
             Button { store.tappedSupport = true; open = true } label: {
                 LabeledContent { Text(store.tippedAt == nil ? "" : "Thank you") } label: {
                     Label("Support OpenWeights", systemImage: "circle.circle")
@@ -155,6 +158,10 @@ struct SupportRow: View {
 }
 
 /// The rare reminder under the celebration after Save (only once tips work).
+extension SupportRow where Leading == EmptyView {
+    init() { self.leading = EmptyView() }
+}
+
 struct SupportReminderCard: View {
     @State private var open = false
     @State private var hidden = false

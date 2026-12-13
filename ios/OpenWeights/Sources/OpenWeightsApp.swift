@@ -71,6 +71,10 @@ struct RootView: View {
                 #if DEBUG
                 .onAppear { // simulator checks: -OpenWeightsTab today|plan|progress|history|you|gyms|settings
                     if let name = UserDefaults.standard.string(forKey: "OpenWeightsTab") { model.open(tabNamed: name) }
+                    // -OpenWeightsAccent blackAndWhite|pink|cyan
+                    if let a = UserDefaults.standard.string(forKey: "OpenWeightsAccent").flatMap(AccentChoice.init(rawValue:)) {
+                        AccentStore.shared.choice = a
+                    }
                 }
                 #endif
                 .tint(Palette.accentText)

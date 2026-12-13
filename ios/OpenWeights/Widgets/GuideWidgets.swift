@@ -14,9 +14,13 @@ struct OpenWeightsWidgets: WidgetBundle {
     }
 }
 
-/// The lock screen card is dark iron in every mode; chalk is the main action and "now".
-private let volt = Color(red: 0xEC / 255, green: 0xEE / 255, blue: 0xEA / 255) // chalk: the card is always dark
-private let ink = Color(red: 0x17 / 255, green: 0x19 / 255, blue: 0x1C / 255)
+/// The lock screen card is dark iron in every mode; the app color (You › App color; chalk by
+/// default) is the main action and "now". Read fresh on each update, so a new color shows at the
+/// next set.
+private var volt: Color { AccentChoice.saved.darkColor(.fill) }
+/// The app color as text or a ring on the dark card.
+private var voltText: Color { AccentChoice.saved.darkColor(.text) }
+private var ink: Color { AccentChoice.saved.darkColor(.onFill) }
 private let card = Color(red: 0x2A / 255, green: 0x2D / 255, blue: 0x31 / 255)
 private let grey = Color(red: 0xA3 / 255, green: 0xA9 / 255, blue: 0xB3 / 255)
 
@@ -27,7 +31,7 @@ struct GuideLiveActivity: Widget {
         ActivityConfiguration(for: GuideActivityAttributes.self) { ctx in
             LockScreenCard(state: ctx.state.showing(stale: ctx.isStale), startedAt: ctx.attributes.startedAt)
                 .activityBackgroundTint(card)
-                .activitySystemActionForegroundColor(volt)
+                .activitySystemActionForegroundColor(voltText)
         } dynamicIsland: { ctx in
             let s = ctx.state.showing(stale: ctx.isStale)
             return DynamicIsland {
@@ -78,7 +82,7 @@ func symbol(_ p: GuideState.Phase) -> String {
     }
 }
 
-func phaseColor(_ p: GuideState.Phase) -> Color { p == .rest || p == .paused ? grey : volt }
+func phaseColor(_ p: GuideState.Phase) -> Color { p == .rest || p == .paused ? grey : voltText }
 
 /// Counts down by itself: the system keeps it right with the app asleep.
 struct ClockText: View {

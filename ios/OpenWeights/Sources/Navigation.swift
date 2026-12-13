@@ -31,6 +31,7 @@ extension AppModel {
         case "deleted": tab = .you; youPath = [.deleted]
         case "backup": tab = .you; youPath = [.backup]
         case "export": tab = .you; youPath = [.export]
+        case "appcolor": tab = .you; youPath = [.appColor]
         case "you", "settings": tab = .you
         case "start":
             // The Next up widget's Start: the running workout if there is one, else the next session.

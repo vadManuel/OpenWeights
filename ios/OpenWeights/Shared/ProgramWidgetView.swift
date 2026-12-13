@@ -238,9 +238,10 @@ enum WColor {
     static let text = dynamic(0x17191C, 0xECEEEA)
     static let secondary = dynamic(0x5A6067, 0xA9AEB3)
     static let stroke = dynamic(0x7A8086, 0x737980)
-    static let accent = dynamic(0x17191C, 0xECEEEA) // ink / chalk: no accent hue
+    /// The app color the person picked (You › App color), read fresh for each widget render.
+    static var accent: Color { AccentChoice.saved.color(.fill) }
     static let done = dynamic(0x1B7A47, 0x4CC082)
-    static let onAccent = dynamic(0xFFFFFF, 0x17191C)
+    static var onAccent: Color { AccentChoice.saved.color(.onFill) }
     static let hairline = dynamic(0xC3C7C2, 0x3A3D42)
     static let iron = dynamic(0x2E3136, 0xC9CDD2)
     static let steel = dynamic(0x7A8086, 0x9AA0A6)

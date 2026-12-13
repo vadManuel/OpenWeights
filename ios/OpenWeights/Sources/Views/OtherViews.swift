@@ -875,6 +875,7 @@ struct YouView: View {
     var body: some View {
         @Bindable var model = model
         NavigationStack(path: $model.youPath) {
+            ScrollViewReader { proxy in
             Form {
                 if DebugFlags.bool("OpenWeightsBackupFirst") { BackupSection() } // simulator screenshots
                 Section {
@@ -912,7 +913,22 @@ struct YouView: View {
                     row(.export, "Export", "square.and.arrow.up", "")
                 }
                 .solidRows()
-                SupportRow().solidRows()
+                SupportRow {
+                    NavigationLink(value: YouRoute.appColor) {
+                        LabeledContent {
+                            HStack(spacing: 8) {
+                                AccentSwatch(choice: AccentStore.shared.choice, size: 16)
+                                Text(AccentStore.shared.choice.name)
+                            }
+                        } label: { Label("App color", systemImage: "paintpalette") }
+                    }
+                    .id("end")
+                }
+                .solidRows()
+            }
+            .onAppear { // simulator screenshots: -OpenWeightsScrollEnd YES
+                if DebugFlags.bool("OpenWeightsScrollEnd") { Task { proxy.scrollTo("end", anchor: .bottom) } }
+            }
             }
             .tint(Palette.text)
             .scrollContentBackground(.hidden)
@@ -1162,7 +1178,7 @@ struct RestAlertsRow: View {
 }
 
 enum YouRoute: Hashable {
-    case profile, body, gyms, limits, guided, assistant, deleted, backup, export, sharing, health
+    case profile, body, gyms, limits, guided, assistant, deleted, backup, export, sharing, health, appColor
 }
 
 struct YouScreen: View {
@@ -1185,6 +1201,9 @@ struct YouScreen: View {
                 .screenBackground()
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
+                // The icon changes once, on the way out, so trying colors doesn't bring up the
+                // system's "You have changed the icon" alert on every tap.
+                .onDisappear { if route == .appColor { AppIconSync.apply() } }
         }
     }
 
@@ -1201,6 +1220,7 @@ struct YouScreen: View {
         case .gyms: "Gyms"
         case .deleted: "Recently deleted"
         case .health: "Apple Health"
+        case .appColor: "App color"
         }
     }
 
@@ -1210,6 +1230,7 @@ struct YouScreen: View {
         case .body: EmptyView()
         case .limits: LimitsSection()
         case .guided: GuidedSettingsSection()
+        case .appColor: AppColorSection()
         case .backup: BackupSection()
         case .export: YourDataSection()
         case .sharing:
@@ -1290,6 +1311,98 @@ struct YouScreen: View {
     }
 }
 
+
+// MARK: App color
+
+/// You › App color: the accent the whole app, the widgets and the Lock Screen use. Only the
+/// colors in `AccentChoice` (each checked by AccentPaletteTests); black and white by default.
+struct AppColorSection: View {
+    @Bindable private var store = AccentStore.shared
+    @AppStorage(AccentChoice.iconKey, store: UserDefaults(suiteName: AccentChoice.appGroup)) private var iconOn = false
+
+    var body: some View {
+        Section { AppColorPreview() }
+            .solidRows()
+        Section("Color") {
+            Picker("Color", selection: $store.choice) {
+                ForEach(AccentChoice.allCases) { c in
+                    Label { Text(c.name) } icon: { AccentSwatch(choice: c, size: 26) }.tag(c)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        }
+        .solidRows()
+        if store.choice != .blackAndWhite {
+            Section {
+                Toggle("\(store.choice.name) icon", isOn: $iconOn)
+            }
+            .solidRows()
+        }
+    }
+}
+
+/// What the color does, drawn (not buttons): this week's marks and the main button.
+struct AppColorPreview: View {
+    var body: some View {
+        VStack(spacing: 16) {
+            HStack(spacing: 0) {
+                ForEach(Array(zip(["M", "T", "W", "T", "F", "S", "S"], [DayMark?.some(.done), .done, .today, .planned, .planned, .planned, nil]).enumerated()), id: \.offset) { _, day in
+                    VStack(spacing: 6) {
+                        if let mark = day.1 { mark.view(size: 26) } else {
+                            Circle().fill(Palette.tertiary).frame(width: 5, height: 5).frame(width: 26, height: 26)
+                        }
+                        Text(day.0).font(.caption.weight(day.1 == .today ? .heavy : .semibold))
+                            .foregroundStyle(day.1 == .today ? Palette.text : Palette.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            Text("Start Strength B")
+                .font(.headline)
+                .foregroundStyle(Palette.onAccent)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .background(Palette.accent, in: Capsule())
+        }
+        .padding(.vertical, 8)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A color's dot; black and white is half ink, half chalk.
+struct AccentSwatch: View {
+    let choice: AccentChoice
+    var size: CGFloat = 26
+
+    var body: some View {
+        Group {
+            if choice == .blackAndWhite {
+                Circle().fill(Color(hex: 0xECEEEA))
+                    .overlay { Circle().trim(from: 0.25, to: 0.75).fill(Color(hex: 0x17191C)) }
+                    .overlay { Circle().strokeBorder(Palette.stroke, lineWidth: 1) }
+            } else {
+                Circle().fill(choice.color(.fill))
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The app icon follows the color when "<Color> icon" is on. Called when App color closes, so
+/// the system's alert comes once per change. If iOS refuses, the switch goes back off.
+@MainActor enum AppIconSync {
+    static func apply() {
+        let defaults = UserDefaults(suiteName: AccentChoice.appGroup)
+        let iconOn = defaults?.bool(forKey: AccentChoice.iconKey) ?? false
+        let want = iconOn ? AccentStore.shared.choice.iconName : nil
+        let app = UIApplication.shared
+        guard app.supportsAlternateIcons, app.alternateIconName != want else { return }
+        Task {
+            do { try await app.setAlternateIconName(want) } catch { defaults?.set(false, forKey: AccentChoice.iconKey) }
+        }
+    }
+}
 
 // MARK: Guided workout settings
 

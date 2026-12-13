@@ -26,6 +26,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_CFBundleDisplayName: OpenWeights
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # You › App color › "<Color> icon": the same barbell end with plates in the app color.
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIconPink AppIconCyan"
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_STYLE: Automatic

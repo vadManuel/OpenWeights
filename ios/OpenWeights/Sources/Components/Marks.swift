@@ -6,7 +6,7 @@ import SwiftUI
 enum DayMark {
     case done, planned, missed, today
 
-    @ViewBuilder func view(size: CGFloat = 28) -> some View {
+    @MainActor @ViewBuilder func view(size: CGFloat = 28) -> some View {
         switch self {
         case .done:
             ZStack {
