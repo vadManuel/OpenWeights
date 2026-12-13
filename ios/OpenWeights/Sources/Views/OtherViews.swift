@@ -673,6 +673,80 @@ struct ProfileSection: View {
         }
         .pickerStyle(.menu)
         .solidRows()
+        Section("Focus") {
+            NavigationLink { FocusMusclesView() } label: {
+                LabeledContent("Muscles to bring up", value: FocusMusclesView.summary(model.goals.focus_muscles))
+            }
+        }
+        .solidRows()
+    }
+}
+
+/// Muscles to bring up: the assistant gives them more work. Grouped like Progress; up to 8.
+struct FocusMusclesView: View {
+    @Environment(AppModel.self) private var model
+    static let limit = 8
+
+    static func label(_ id: String) -> String {
+        let raw = Catalog.shared.vocab.muscle_groups.first { $0.id == id }?.label ?? id.replacingOccurrences(of: "_", with: " ")
+        return raw.prefix(1).uppercased() + raw.dropFirst().lowercased()
+    }
+
+    /// "None", "Side delts and calves", "3 muscles"
+    static func summary(_ ids: [String]) -> String {
+        switch ids.count {
+        case 0: "None"
+        case 1: label(ids[0])
+        case 2: label(ids[0]) + " and " + label(ids[1]).lowercased()
+        default: "\(ids.count) muscles"
+        }
+    }
+
+    var groups: [(name: String, muscles: [String])] {
+        let known = Set(Catalog.shared.vocab.muscle_groups.map(\.id))
+        var out = ProgressStats.groups.map { g in
+            (g.name, Catalog.shared.vocab.muscle_groups.map(\.id).filter { g.muscles.contains($0) })
+        }
+        let grouped = Set(ProgressStats.groups.flatMap(\.muscles))
+        let other = Catalog.shared.vocab.muscle_groups.map(\.id).filter { known.contains($0) && !grouped.contains($0) }
+        if !other.isEmpty { out.append(("Other", other)) }
+        return out
+    }
+
+    var body: some View {
+        let chosen = model.goals.focus_muscles
+        Form {
+            ForEach(groups, id: \.name) { g in
+                Section(g.name) {
+                    ForEach(g.muscles, id: \.self) { m in
+                        let on = chosen.contains(m)
+                        Button {
+                            model.setGoals { goals in
+                                if on { goals.focus_muscles.removeAll { $0 == m } } else { goals.focus_muscles.append(m) }
+                            }
+                        } label: {
+                            HStack {
+                                Text(Self.label(m)).foregroundStyle(Palette.text)
+                                Spacer()
+                                if on { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Palette.text) }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!on && chosen.count >= Self.limit)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                .solidRows()
+            }
+            if chosen.count >= Self.limit {
+                Section {} footer: { Text("Up to \(Self.limit). Untick one to pick another.") }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .screenBackground()
+        .navigationTitle("Muscles to bring up")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -702,22 +776,23 @@ extension View {
 /// The on/off switch in chalk and ink: iOS's white knob vanishes on a chalk track.
 struct ChalkToggleStyle: ToggleStyle {
     func makeBody(configuration: ToggleStyleConfiguration) -> some View {
-        Button { withAnimation(.snappy(duration: 0.2)) { configuration.isOn.toggle() } } label: {
-            HStack(spacing: 12) {
-                configuration.label.frame(maxWidth: .infinity, alignment: .leading)
-                ZStack(alignment: configuration.isOn ? .trailing : .leading) {
-                    Capsule().fill(configuration.isOn ? Palette.accent : Palette.well)
-                    Circle().fill(configuration.isOn ? Palette.onAccent : Palette.steel).padding(2.5)
-                }
-                .frame(width: 51, height: 31)
+        let flip = { withAnimation(.snappy(duration: 0.2)) { configuration.isOn.toggle() } }
+        // A tap on the row, not a Button: a Button in a Form row adds height.
+        return HStack(spacing: 12) {
+            configuration.label.frame(maxWidth: .infinity, alignment: .leading)
+            ZStack(alignment: configuration.isOn ? .trailing : .leading) {
+                Capsule().fill(configuration.isOn ? Palette.accent : Palette.well)
+                Circle().fill(configuration.isOn ? Palette.onAccent : Palette.steel).padding(2.5)
             }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            .frame(width: 52, height: 28)
+            .padding(.vertical, -3) // the row's own padding already makes the target 44 pt
         }
-        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: flip)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isToggle)
+        .accessibilityAddTraits([.isButton, .isToggle])
         .accessibilityValue(configuration.isOn ? "On" : "Off")
+        .accessibilityAction { flip() }
     }
 }
 
@@ -946,7 +1021,6 @@ struct YouView: View {
         NavigationLink(value: route) {
             LabeledContent { Text(value) } label: { Label(title, systemImage: icon) }
         }
-        .frame(minHeight: 44)
     }
 
     var goalName: String {
@@ -1264,7 +1338,6 @@ struct YouScreen: View {
                     LabeledContent(item) {
                         Image(systemName: "lock.fill").font(.footnote).foregroundStyle(Palette.secondary).accessibilityLabel("Always shared")
                     }
-                    .frame(minHeight: 44)
                 }
             }
             .solidRows()
@@ -1320,7 +1393,6 @@ struct YouScreen: View {
             Section {
                 Button("Delete my data from the server", role: .destructive) { confirmDelete = true }
                     .foregroundStyle(Palette.danger)
-                    .frame(minHeight: 44)
             } footer: {
                 Text("Your assistant loses access until this phone syncs again. Nothing on this phone or in iCloud is touched.")
             }
