@@ -74,10 +74,13 @@ struct TrainingTrend {
         }
         let now = cardio.current
         if abs(now - past) < 1 { return "About the same as \(when)." }
+        if past < 1 { return "Up from none \(when)." }
         return "\(now > past ? "Up" : "Down") from \(Int(past.rounded())) a week \(when)."
     }
 
-    var cardioWeeks: [CardioVolume.Week] { cardio?.weeks(since: chartStart) ?? [] }
+    /// Weeks that start inside the chart: the week holding its first day starts before it and
+    /// would draw past the chart's left edge.
+    var cardioWeeks: [CardioVolume.Week] { (cardio?.weeks(since: chartStart) ?? []).filter { $0.start >= chartStart } }
 }
 
 /// Strength and cardio at the top of Progress, for the Trends range.
