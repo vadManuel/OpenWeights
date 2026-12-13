@@ -224,6 +224,19 @@ final class CuePlayer: NSObject, AVSpeechSynthesizerDelegate {
         }
     }
 
+    /// Makes the celebration's sounds off the main thread, so the first slam doesn't wait for one.
+    func prepareThuds() async {
+        guard thuds.count < ThudSound.allCases.count else { return }
+        let rate = format.sampleRate
+        let made = await Task.detached(priority: .utility) { ThudSound.allCases.map { ($0, $0.render(rate: rate)) } }.value
+        for (sound, samples) in made where thuds[sound] == nil {
+            guard let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)), let data = buf.floatChannelData?[0] else { continue }
+            buf.frameLength = AVAudioFrameCount(samples.count)
+            for (i, v) in samples.enumerated() { data[i] = v }
+            thuds[sound] = buf
+        }
+    }
+
     /// A celebration sound: over the music, and silent when the ring switch is (unlike the
     /// workout's cues, which have to be heard). Follows the Sound setting.
     func play(_ sound: ThudSound) {

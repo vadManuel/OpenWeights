@@ -43,8 +43,8 @@ private struct Impact {
     static func of(_ weight: Int) -> Impact {
         switch weight {
         case 3: .init(shake: 5, rotation: 0.4, shakeTime: 0.28, push: 9, dust: 46, dustSpeed: 120, hold: 0.4)
-        case 4: .init(shake: 10, rotation: 0.8, shakeTime: 0.38, push: 13, dust: 80, dustSpeed: 165, hold: 0.5)
-        case 5...: .init(shake: 16, rotation: 1.2, shakeTime: 0.5, push: 18, dust: 130, dustSpeed: 230, hold: 0.7)
+        case 4: .init(shake: 16, rotation: 1.2, shakeTime: 0.5, push: 13, dust: 150, dustSpeed: 240, hold: 0.5)
+        case 5...: .init(shake: 24, rotation: 1.8, shakeTime: 0.65, push: 18, dust: 240, dustSpeed: 330, hold: 0.7)
         default: .init(shake: 0, rotation: 0, shakeTime: 0, push: 0, dust: 14, dustSpeed: 46, hold: 0.15)
         }
     }
@@ -61,8 +61,8 @@ private struct Burst: Identifiable {
 }
 
 /// After Save: the rank on the bar (the score counting up, the next rank's plate filling, a
-/// rank crossed slamming on), then the bests, then the awards one at a time (bronze and silver
-/// by themselves; platinum and obsidian held to reveal), then the shelf. History awards (from
+/// rank crossed slamming on), then the bests, then the awards one at a time (the rarer, the
+/// bigger the drop: platinum and obsidian smash in with a flash and a shockwave), then the shelf. History awards (from
 /// Apple Health, the assistant, a restore) skip straight to the awards.
 struct CelebrationView: View {
     @Environment(AppModel.self) private var model
@@ -80,9 +80,9 @@ struct CelebrationView: View {
     @State private var flood = 0.0
     @State private var bestsShown = 0
     @State private var landed = false
-    @State private var revealed = false
-    @State private var holding = false
-    @State private var gate: CheckedContinuation<Void, Never>?
+    /// The white flash and the shockwave of a heavy landing.
+    @State private var flash = 0.0
+    @State private var wave = 0.0
     @State private var shakeTrigger = 0
     @State private var shake = Impact.of(0)
     @State private var bursts: [Burst] = []
@@ -159,6 +159,7 @@ struct CelebrationView: View {
             }
         }
         .overlay { dust.allowsHitTesting(false) }
+        .overlay { Color.white.opacity(flash).ignoresSafeArea().allowsHitTesting(false) }
         .contentShape(Rectangle())
         .onTapGesture { fastForward() }
         .screenBackground()
@@ -173,7 +174,7 @@ struct CelebrationView: View {
             try? await Task.sleep(for: .milliseconds(1500))
             withAnimation(.smooth(duration: 0.5)) { showReminder = true }
         }
-        .onDisappear { run?.cancel(); Haptics.stop(); gate?.resume(); gate = nil }
+        .onDisappear { run?.cancel(); Haptics.stop() }
     }
 
     // MARK: Stages
@@ -266,34 +267,36 @@ struct CelebrationView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The rare ones wait behind a silhouette until held.
-    private func gated(_ a: Achievement) -> Bool { a.weight >= 4 && !voiceOver }
-
     @ViewBuilder private func awardStage(_ i: Int) -> some View {
         let a = awards[i]
+        let big = a.weight >= 4
         VStack(spacing: 14) {
             Spacer(minLength: 40)
             if case let .award(award, tier) = a.kind {
-                let hidden = gated(a) && !revealed
-                Text(hidden ? tier.metal.rawValue.uppercased() : " ").font(.footnote.weight(.heavy)).tracking(1.4).foregroundStyle(Palette.secondary)
-                AwardArt(award, tier: tier, size: a.weight >= 4 ? 200 : 160)
-                    .brightness(hidden ? -1 : 0).opacity(hidden ? 0.55 : 1)
-                    .scaleEffect(landed || hidden ? 1 : (reduceMotion ? 1 : (a.heavy ? 1.8 : 0.6)))
-                    .opacity(landed || hidden ? 1 : 0)
-                    .onTapGesture { if step == .award(i), landed, !hidden { open = award } }
-                if hidden {
-                    Text("Something big").font(.title3.weight(.bold)).foregroundStyle(Palette.text).padding(.top, 12)
-                    holdButton
-                } else {
-                    VStack(spacing: 6) {
-                        Text(tier.title).font(.stamped(34, weight: .black)).foregroundStyle(Palette.text).multilineTextAlignment(.center)
-                            .lineLimit(2).minimumScaleFactor(0.7)
-                        Text("\(tier.metal.rawValue.capitalized) · \(award.name)").font(.headline).foregroundStyle(Palette.secondary)
+                ZStack {
+                    // The shockwave: a ring of chalk thrown out from where it lands.
+                    if big || a.heavy {
+                        Circle().strokeBorder(Palette.text, lineWidth: big ? 5 : 3)
+                            .frame(width: 220, height: 220)
+                            .scaleEffect(0.5 + wave * (big ? 1.9 : 1.3))
+                            .opacity(wave > 0 ? (1 - wave) * 0.8 : 0)
                     }
-                    .opacity(landed ? 1 : 0)
-                    .padding(.top, 14)
-                    .accessibilityElement(children: .combine)
+                    AwardArt(award, tier: tier, size: big ? 210 : a.heavy ? 180 : 160)
+                        .drawingGroup()
+                        // Dropped from above the screen: the rarer, the bigger it starts.
+                        .scaleEffect(landed ? 1 : (reduceMotion ? 1 : (big ? 3.2 : a.heavy ? 2.0 : 0.6)))
+                        .opacity(landed ? 1 : 0)
+                        .onTapGesture { if step == .award(i), landed { open = award } }
                 }
+                .frame(height: 260)
+                VStack(spacing: 6) {
+                    Text(tier.title).font(.stamped(big ? 38 : 34, weight: .black)).foregroundStyle(Palette.text).multilineTextAlignment(.center)
+                        .lineLimit(2).minimumScaleFactor(0.7)
+                    Text("\(tier.metal.rawValue.capitalized) · \(award.name)").font(.headline).foregroundStyle(Palette.secondary)
+                }
+                .opacity(landed ? 1 : 0)
+                .padding(.top, 14)
+                .accessibilityElement(children: .combine)
             }
             Spacer(minLength: 20)
             if awards.count > 1 {
@@ -306,28 +309,6 @@ struct CelebrationView: View {
             }
         }
         .padding(.horizontal, 20)
-    }
-
-    private var holdButton: some View {
-        ZStack {
-            Circle().strokeBorder(Palette.text, lineWidth: 3)
-            Circle().trim(from: 0, to: holding ? 1 : 0).stroke(Palette.text, style: StrokeStyle(lineWidth: 12, lineCap: .round))
-                .rotationEffect(.degrees(-90)).padding(14)
-            Text("Hold").font(.subheadline.weight(.heavy)).foregroundStyle(Palette.text)
-        }
-        .frame(width: 96, height: 96)
-        .contentShape(Circle())
-        .onLongPressGesture(minimumDuration: 0.9) {
-            reveal()
-        } onPressingChanged: { down in
-            withAnimation(down ? .linear(duration: 0.9) : .easeOut(duration: 0.2)) { holding = down }
-            if down { Haptics.build() } else { Haptics.stop() }
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Hold to reveal")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { reveal() }
-        .padding(.top, 8)
     }
 
     // MARK: Shelf
@@ -496,6 +477,8 @@ struct CelebrationView: View {
             if !said.isEmpty { AccessibilityNotification.Announcement("\(said.count) new: " + said.joined(separator: ", ")).post() }
             return
         }
+        // Let the screen finish coming up (and the launch settle) before the first beat.
+        try? await Task.sleep(for: .milliseconds(c.kind == .history ? 700 : 400))
         start(steps(after: nil))
     }
 
@@ -542,33 +525,38 @@ struct CelebrationView: View {
             try? await Task.sleep(for: .milliseconds(700))
         case let .award(i):
             let a = awards[i]
-            landed = false; revealed = false; holding = false
+            let big = a.weight >= 4
+            landed = false; wave = 0
             withAnimation(.smooth(duration: 0.25)) { step = .award(i) }
-            try? await Task.sleep(for: .milliseconds(250))
-            if gated(a) {
-                await withCheckedContinuation { gate = $0 }
-                if Task.isCancelled { return }
-            }
-            withAnimation(a.heavy ? .easeIn(duration: 0.18) : .spring(response: 0.35, dampingFraction: 0.6)) { landed = true }
-            try? await Task.sleep(for: .milliseconds(a.heavy ? 180 : 80))
+            // The rare ones: an empty beat first, so the drop lands harder.
+            try? await Task.sleep(for: .milliseconds(big ? 650 : 250))
+            if Task.isCancelled { return }
+            withAnimation(big ? .easeIn(duration: 0.22) : a.heavy ? .easeIn(duration: 0.18) : .spring(response: 0.35, dampingFraction: 0.6)) { landed = true }
+            try? await Task.sleep(for: .milliseconds(big ? 220 : a.heavy ? 180 : 80))
             hit(a.weight)
-            try? await Task.sleep(for: .milliseconds(a.weight >= 4 ? 1800 : a.heavy ? 1300 : 1000))
+            if (big || a.heavy), !reduceMotion {
+                withAnimation(.easeOut(duration: big ? 0.7 : 0.5)) { wave = 1 }
+                if big {
+                    flash = 0.55
+                    withAnimation(.easeOut(duration: 0.35)) { flash = 0 }
+                }
+            }
+            if a.weight >= 5, !reduceMotion {
+                // The aftershock.
+                try? await Task.sleep(for: .milliseconds(320))
+                shake = Impact(shake: 7, rotation: 0.4, shakeTime: 0.3, push: 0, dust: 0, dustSpeed: 0, hold: 0)
+                shakeTrigger += 1
+                puff(count: 90, speed: 180, life: 1.8, dy: -40)
+            }
+            try? await Task.sleep(for: .milliseconds(big ? 1900 : a.heavy ? 1300 : 1000))
         case .shelf:
             toShelf()
         }
     }
 
-    private func reveal() {
-        guard !revealed else { return }
-        Haptics.stop()
-        withAnimation(.easeOut(duration: 0.15)) { revealed = true }
-        gate?.resume(); gate = nil
-    }
-
-    /// A tap: finish what's moving and go on to the next step (the hold still needs holding).
+    /// A tap: finish what's moving and go on to the next step.
     private func fastForward() {
         guard step != .shelf else { return }
-        if case let .award(i) = step, gated(awards[i]), !revealed { return }
         Haptics.stop()
         scoreShown = scoreShown.map { _ in c.score ?? start }
         if step == .rank { slammed = true; flood = 0; scoreShown = c.score }
@@ -578,8 +566,7 @@ struct CelebrationView: View {
     private func toShelf() {
         run?.cancel()
         Haptics.stop()
-        gate?.resume(); gate = nil
-        scoreShown = c.score; slammed = true; flood = 0; bestsShown = bests.count
+        scoreShown = c.score; slammed = true; flood = 0; bestsShown = bests.count; flash = 0
         withAnimation(.smooth(duration: 0.3)) { step = .shelf }
     }
 
@@ -641,19 +628,6 @@ private enum Haptics {
                     if Task.isCancelled { return }
                     g.impactOccurred(intensity: 0.85 - Double(k) * 0.08)
                 }
-            }
-        }
-    }
-
-    /// While the rarest is held: taps that grow into a rumble.
-    static func build() {
-        rumble?.cancel()
-        rumble = Task {
-            let g = UIImpactFeedbackGenerator(style: .rigid)
-            for k in 0..<14 {
-                try? await Task.sleep(for: .milliseconds(max(30, 90 - k * 5)))
-                if Task.isCancelled { return }
-                g.impactOccurred(intensity: min(1, 0.3 + Double(k) * 0.05))
             }
         }
     }

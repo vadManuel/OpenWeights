@@ -128,6 +128,11 @@ extension AppModel {
         guard !list.isEmpty else { return }
         let c = Celebration(kind: .history, workoutName: "", score: nil, change: nil, movers: [],
                             achievements: Achievement.ordered(bests: [], awards: list))
+        // Not while the app is still busy (a launch syncs and reads Health): wait for quiet,
+        // then a moment more, with the sounds made, so the animation has the phone to itself.
+        for _ in 0..<60 where syncing || health.reading { try? await Task.sleep(for: .milliseconds(500)) }
+        try? await Task.sleep(for: .milliseconds(1200))
+        await CuePlayer.shared.prepareThuds()
         if activeWorkout == nil, celebration == nil, health.firstRead == nil {
             celebration = c
         } else {
@@ -139,7 +144,7 @@ extension AppModel {
     /// came from Apple Health were marked shown by the old after-Save celebration (which showed
     /// them as that workout's). Unmark them, so they're celebrated as history once.
     func replayHealthAwardsOnce() async {
-        let flag = "OpenWeightsReplayedHealthAwards"
+        let flag = "OpenWeightsReplayedHealthAwards2" // 2: once more, for the bigger landings
         guard onboarded, !UserDefaults.standard.bool(forKey: flag) else { return }
         UserDefaults.standard.set(true, forKey: flag)
         let ids = (try? await db.writer.read { try String.fetchSet($0, sql: "SELECT id FROM session WHERE source = 'healthkit'") }) ?? []
