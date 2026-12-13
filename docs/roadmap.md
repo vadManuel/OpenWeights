@@ -117,6 +117,8 @@ Where things stand and what's next. Update this as items land.
 - Move a planned workout to another day ("Move to…" in the session preview)
 - Pace/zone guidance during cardio; Apple Watch app
 - Check the program screens on a device (built and tested, not yet looked at in use)
+- Share from the celebration's shelf: an image of the workout's rank bar, bests and awards,
+  sent or posted through the share sheet
 
 ## Before anyone else uses it
 
