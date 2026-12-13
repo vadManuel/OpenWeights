@@ -85,6 +85,25 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         /// How one set is measured: a hold set of a rep exercise is measured in seconds.
         public func measure(of set: PlannedSet) -> Measure { set.hold == true ? measure.asHold : measure }
 
+        /// Changes set `j`. A new load, reps, time or distance also goes down to the sets below
+        /// it that aren't logged or skipped yet, are in the same mode (reps or hold), and still
+        /// had this set's old value, so lighter back-off sets keep theirs. Sets above it never change.
+        public mutating func update(set j: Int, to new: PlannedSet) {
+            guard sets.indices.contains(j) else { return }
+            let old = sets[j]
+            sets[j] = new
+            // Ticking a set fills its blanks from the plan: that's not an edit to pass on.
+            guard old.done == new.done, old.hold == new.hold else { return }
+            for k in sets.indices where k > j {
+                let s = sets[k]
+                guard !s.done, s.skipped != true, s.standIn != true, s.hold == new.hold else { continue }
+                if new.load != old.load, s.load == old.load { sets[k].load = new.load }
+                if new.reps != old.reps, s.reps == old.reps { sets[k].reps = new.reps }
+                if new.timeS != old.timeS, s.timeS == old.timeS { sets[k].timeS = new.timeS }
+                if new.distanceM != old.distanceM, s.distanceM == old.distanceM { sets[k].distanceM = new.distanceM }
+            }
+        }
+
         /// "Last" for the mode this set is in.
         public func last(for set: PlannedSet) -> String? { set.hold == true ? lastHold : lastTime }
     }
@@ -161,7 +180,8 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         guard item.groupKind != nil, let run = displayGroups.first(where: { $0.contains(i) }), run.count > 1 else {
             return item.restS
         }
-        let roundDone = run.allSatisfy { k in items[k].sets.count <= j || items[k].sets[j].done }
+        // Skipped moves (and stand-ins for a swap) don't hold the round open.
+        let roundDone = run.allSatisfy { k in items[k].sets.count <= j || items[k].sets[j].done || items[k].sets[j].skipped == true }
         if roundDone { return item.roundRestS ?? item.restS }
         return (item.restBetweenS ?? 0) > 0 ? item.restBetweenS : nil
     }

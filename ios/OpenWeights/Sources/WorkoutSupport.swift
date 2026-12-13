@@ -57,7 +57,8 @@ extension AppModel {
         Binding(get: { self.activeWorkout?.items[safe: i]?.sets[safe: j] ?? .init() },
                 set: { new in
                     guard self.activeWorkout?.items[safe: i]?.sets[safe: j] != nil else { return }
-                    self.activeWorkout?.items[i].sets[j] = new
+                    // Load and reps changes carry down to the open sets below (not up, not logged ones).
+                    self.activeWorkout?.items[i].update(set: j, to: new)
                 })
     }
 
@@ -101,5 +102,6 @@ extension AppModel {
     func removeExercise(_ i: Int) {
         guard activeWorkout?.items[safe: i] != nil else { return }
         activeWorkout?.items.remove(at: i)
+        if activeWorkout?.guide != nil { guide { w, now in w.resyncGuide(now: now) } }
     }
 }

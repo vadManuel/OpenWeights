@@ -566,6 +566,12 @@ struct StepFooter: View {
         return i
     }
 
+    /// Sets of the exercise on screen still to do (this one included).
+    var setsLeftHere: Int? {
+        guard let w = model.activeWorkout, case .set(let i, _)? = w.guideStep, let item = w.items[safe: i] else { return nil }
+        return item.sets.indices.filter { w.isPending(.set(item: i, set: $0)) }.count
+    }
+
     /// The set on screen, if it can switch to a hold.
     var holdable: (Int, Int)? {
         guard let w = model.activeWorkout, case let .set(i, j)? = w.guideStep, w.guide?.phase == .set,
@@ -673,6 +679,12 @@ struct StepFooter: View {
                 Button { model.guide { w, now in w.skipStep(now: now) } } label: {
                     Label("Skip this set", systemImage: "forward")
                     Text("Not logged; counts as skipped")
+                }
+                if let n = setsLeftHere, n > 1 {
+                    Button { model.guide { w, now in w.skipExercise(now: now) } } label: {
+                        Label("Skip this exercise", systemImage: "forward.end")
+                        Text("Its \(n) sets left aren't logged")
+                    }
                 }
             }
             roundSection
@@ -949,19 +961,32 @@ struct RestStepView: View {
     }
 }
 
-/// "How many more could you have done?" after an exercise's last set: none, 1–2, 3+.
+/// "How many more could you have done?" after an exercise's last set: none, 1–2, 3+. Named,
+/// since the rest screen already shows what's next; a superset asks about each exercise.
 struct RatingView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let current = model.activeWorkout?.currentRating
+        let w = model.activeWorkout
+        let ids = w?.guide?.rate ?? []
+        let names = ids.map { id in w?.items.first { $0.id == id }?.name ?? "" }
         VStack(alignment: .leading, spacing: 8) {
-            Text("How many more could you have done?").font(.headline).foregroundStyle(Palette.text)
+            Text(ids.count == 1 ? "\(names[0]): how many more could you have done?" : "How many more could you have done?")
+                .font(.headline).foregroundStyle(Palette.text)
+            ForEach(Array(ids.enumerated()), id: \.element) { n, id in
+                if ids.count > 1 { Text(names[n]).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary).padding(.top, n == 0 ? 0 : 4) }
+                choices(for: id, current: w?.rating(of: id), name: names[n])
+            }
+            Text("Optional. Tells your assistant whether to add weight.").font(.footnote).foregroundStyle(Palette.secondary)
+        }
+    }
+
+    func choices(for id: UUID, current: RepsLeft?, name: String) -> some View {
             HStack(spacing: 8) {
                 ForEach(RepsLeft.allCases, id: \.self) { r in
                     let on = current == r
                     Button {
-                        model.guide { w, _ in w.rate(on ? nil : r); return [] }
+                        model.guide { w, _ in w.rate(on ? nil : r, item: id); return [] }
                     } label: {
                         Text(["None", "1–2", "3+"][r.rawValue]).font(.headline)
                             .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 6)
@@ -972,12 +997,10 @@ struct RatingView: View {
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(["None left", "One or two left", "Three or more left"][r.rawValue])
+                    .accessibilityLabel("\(name): " + ["none left", "one or two left", "three or more left"][r.rawValue])
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            Text("Optional. Tells your assistant whether to add weight.").font(.footnote).foregroundStyle(Palette.secondary)
-        }
     }
 }
 

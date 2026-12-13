@@ -218,6 +218,7 @@ struct ExerciseHeader: View {
     let index: Int
     var collapse: (() -> Void)?
     @State private var swapping = false
+    @State private var confirmRemove = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -255,10 +256,11 @@ struct ExerciseHeader: View {
                     }
                 }
                 if let collapse { Button(action: collapse) { Label("Collapse", systemImage: "chevron.up") } }
-                if !item.sets.contains(where: \.done) {
-                    Divider()
-                    Button(role: .destructive) { model.removeExercise(index) } label: { Label("Remove exercise", systemImage: "trash") }
-                }
+                Divider()
+                // Logged sets go with it, so that asks first.
+                Button(role: .destructive) {
+                    if item.sets.contains(where: \.done) { confirmRemove = true } else { model.removeExercise(index) }
+                } label: { Label("Remove exercise", systemImage: "trash") }
             } label: {
                 Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(Palette.secondary)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -266,6 +268,12 @@ struct ExerciseHeader: View {
             .accessibilityLabel("\(item.name) options")
         }
         .sheet(isPresented: $swapping) { SwapSheet(index: index) }
+        .confirmationDialog("Remove \(item.name)?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            let n = item.sets.filter(\.done).count
+            Button("Remove it and its \(n) logged set\(n == 1 ? "" : "s")", role: .destructive) { model.removeExercise(index) }
+        } message: {
+            Text("The sets you've logged for it won't be saved with this workout.")
+        }
         .onAppear { if DebugFlags.bool("OpenWeightsSwap"), index == 0 { swapping = true } }
     }
 }

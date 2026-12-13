@@ -221,8 +221,27 @@ extension WorkoutDraft {
         case let .set(i, j): items[i].sets[j].skipped = true
         case let .cardio(k): cardio[k].skipped = true
         }
+        if let rest = restAfterSkipping(step, at: now) { return rest }
         guard let next = nextPending(after: guideIndex) else { return finishGuide(at: now) }
         return goTo(next, at: now, from: step)
+    }
+
+    /// Skips the rest of the current exercise's sets: none of them are logged.
+    public mutating func skipExercise(now: Date) -> [GuideEvent] {
+        guard let g = guide, !g.isPaused, let step = guideStep, case let .set(i, _) = step, g.phase != .rest, g.phase != .done else { return [] }
+        for j in items[i].sets.indices where isPending(.set(item: i, set: j)) { items[i].sets[j].skipped = true }
+        if let rest = restAfterSkipping(step, at: now) { return rest }
+        guard let next = nextPending(after: guideIndex) else { return finishGuide(at: now) }
+        return goTo(next, at: now, from: step)
+    }
+
+    /// A move of a superset or circuit was skipped right after its partner was done in the
+    /// same round: rest as if that partner had ended the round.
+    mutating func restAfterSkipping(_ step: GuideStep, at t: Date) -> [GuideEvent]? {
+        guard case let .set(i, j) = step, items[i].groupKind != nil,
+              let run = displayGroups.first(where: { $0.contains(i) }), run.count > 1,
+              case let .set(k, r)? = lastLoggedStep, run.contains(k), r == j, items[k].sets[r].done else { return nil }
+        return advance(from: .set(item: k, set: r), at: t)
     }
 
     /// Back one step, to look at or redo it. Nothing is unticked.
@@ -325,8 +344,19 @@ extension WorkoutDraft {
 
     /// The answer given so far for this rest's question, if any.
     public var currentRating: RepsLeft? {
-        guard let itemId = guide?.rate?.first, let item = items.first(where: { $0.id == itemId }),
-              let set = item.sets.last(where: \.done) else { return nil }
+        guard let itemId = guide?.rate?.first else { return nil }
+        return rating(of: itemId)
+    }
+
+    /// Records the answer for one exercise of this rest's question (supersets ask per exercise).
+    public mutating func rate(_ left: RepsLeft?, item itemId: UUID) {
+        guard let i = items.firstIndex(where: { $0.id == itemId }), let j = items[i].sets.lastIndex(where: \.done) else { return }
+        items[i].sets[j].rpe = left?.rpe
+    }
+
+    /// The answer given for one exercise, from its last logged set.
+    public func rating(of itemId: UUID) -> RepsLeft? {
+        guard let item = items.first(where: { $0.id == itemId }), let set = item.sets.last(where: \.done) else { return nil }
         return RepsLeft(rpe: set.rpe)
     }
 
@@ -463,7 +493,8 @@ extension WorkoutDraft {
         let exerciseDone = run.allSatisfy { k in !items[k].sets.indices.contains { isPending(.set(item: k, set: $0)) } }
         let roundDone = run.count > 1 && run.allSatisfy { k in items[k].sets.count <= j || !isPending(.set(item: k, set: j)) }
         // Effort is asked after rep sets only: a hold has no "reps left".
-        let rate = exerciseDone && !items[i].measure(of: items[i].sets[j]).isTimed && items[i].phase == nil ? run.map { items[$0].id } : nil
+        let asked = run.filter { k in items[k].sets.contains(where: \.done) && !items[k].measure.isTimed }.map { items[$0].id }
+        let rate = exerciseDone && !items[i].measure(of: items[i].sets[j]).isTimed && items[i].phase == nil && !asked.isEmpty ? asked : nil
         guard flows else { return waitForNext(next, at: t, rate: rate) }
         guard rest > 0 else {
             guide?.rate = rate
