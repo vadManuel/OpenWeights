@@ -24,22 +24,16 @@ struct OpenWeightsApp: App {
                         model.reload()
                         await model.syncNow()
                         model.applyDebugLaunchArguments()
-                        await model.replayHealthAwardsOnce()
-                        await model.celebrateHistory()
+                        await model.launch()
                     }
                     #else
                     .task { // a cold launch may not report a phase change
-                        await model.syncNow()
-                        model.backupIfDue()
-                        await model.readHealth()
-                        // Awards that arrived without a workout (Health, the assistant): once each.
-                        await model.replayHealthAwardsOnce()
-                        await model.celebrateHistory()
+                        await model.launch()
                     }
                     #endif
                     .onChange(of: phase) { _, p in
                         model.sceneChanged(p)
-                        if p == .active { Task { await model.syncNow(); await model.readHealth(); await model.celebrateHistory() } }
+                        if p == .active, !model.launching { Task { await model.syncNow(); await model.readHealth(); await model.celebrateHistory() } }
                         if p == .background { model.backupIfDue() }
                     }
             } else {
@@ -82,7 +76,7 @@ struct RootView: View {
                 .tint(Palette.accentText)
                 .tabBarMinimizeBehavior(.onScrollDown)
                 .tabViewBottomAccessory(isEnabled: model.activeWorkout != nil && !model.workoutOpen) { WorkoutAccessory() }
-                .fullScreenCover(isPresented: .init(get: { model.activeWorkout != nil && model.workoutOpen },
+                .fullScreenCover(isPresented: .init(get: { model.activeWorkout != nil && model.workoutOpen && !model.launching },
                                                     set: { if !$0 { model.workoutOpen = false } })) {
                     WorkoutView()
                 }
@@ -91,6 +85,8 @@ struct RootView: View {
             }
         }
         .toast()
+        // Over everything, messages too, until the app has loaded.
+        .overlay { if model.launching && model.onboarded { LaunchView().transition(.opacity) } }
     }
 }
 

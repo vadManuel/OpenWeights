@@ -53,6 +53,9 @@ final class AppModel {
     var intro: Intro?
     /// The score's change and new awards, shown once after Save.
     var celebration: Celebration?
+    /// The launch screen is up while the app loads; `launchStep` plates of 3 are on its logo.
+    var launching = true
+    var launchStep = 0
     /// History awards that arrived during a workout (or under another sheet): Today's card opens them.
     var pendingHistory: Celebration?
     /// The score and awards, worked out once per change to the data (dropped on reload).

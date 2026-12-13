@@ -26,7 +26,6 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_CFBundleDisplayName: OpenWeights
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_STYLE: Automatic
@@ -59,6 +58,10 @@ targets:
       path: Sources/Info.plist
       properties:
         OpenWeightsServerURL: $(OPENWEIGHTS_SERVER_URL)
+        # The system's launch screen is the floor's color, so the app's own launch screen
+        # (the logo, while it loads) follows it without a flash.
+        UILaunchScreen:
+          UIColorName: LaunchBackground
         OpenWeightsCloudBackup: $(OPENWEIGHTS_CLOUD_BACKUP)
         CFBundleURLTypes:
           - CFBundleURLName: app.openweights.import

@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import OpenWeightsKit
+import SwiftUI
 
 /// The score and the awards, worked out from the history on the phone.
 struct Standing: Sendable {
@@ -121,30 +122,64 @@ extension AppModel {
 
     /// Workouts reached the history another way (Apple Health, the assistant, a restore): the
     /// awards they earned, celebrated now if nothing's in the way, else kept for Today's card.
+    /// (While the app is starting, its launch does this when the loading is done.)
     func celebrateHistory() async {
-        guard onboarded else { return }
+        guard !launching, let c = await historyCelebration() else { return }
+        for _ in 0..<60 where syncing || health.reading { try? await Task.sleep(for: .milliseconds(500)) }
+        await CuePlayer.shared.prepareThuds()
+        present(history: c)
+    }
+
+    /// History awards not celebrated yet, as a celebration (they're marked shown).
+    func historyCelebration() async -> Celebration? {
+        guard onboarded else { return nil }
         let s = await loadStanding()
         let list = takeUnseen(s) { _, _ in true }
-        guard !list.isEmpty else { return }
-        let c = Celebration(kind: .history, workoutName: "", score: nil, change: nil, movers: [],
-                            achievements: Achievement.ordered(bests: [], awards: list))
-        // Not while the app is still busy (a launch syncs and reads Health): wait for quiet,
-        // then a moment more, with the sounds made, so the animation has the phone to itself.
-        for _ in 0..<60 where syncing || health.reading { try? await Task.sleep(for: .milliseconds(500)) }
-        try? await Task.sleep(for: .milliseconds(1200))
-        await CuePlayer.shared.prepareThuds()
-        if activeWorkout == nil, celebration == nil, health.firstRead == nil {
-            celebration = c
-        } else {
-            pendingHistory = c
+        guard !list.isEmpty else { return nil }
+        return Celebration(kind: .history, workoutName: "", score: nil, change: nil, movers: [],
+                           achievements: Achievement.ordered(bests: [], awards: list))
+    }
+
+    private func present(history c: Celebration) {
+        if activeWorkout == nil, celebration == nil, health.firstRead == nil { celebration = c } else { pendingHistory = c }
+    }
+
+    /// Behind the launch screen: the history, the score and awards, a sync (at most a few
+    /// seconds of it), the celebration's sounds. Then the app, and any history awards waiting.
+    func launch() async {
+        guard launching else { return }
+        guard onboarded else { launching = false; return }
+        let started = Date.now
+        launchStep = 1
+        _ = await loadStanding()
+        launchStep = 2
+        if account != nil {
+            Task { await syncNow() }
+            try? await Task.sleep(for: .milliseconds(80))
+            let until = Date.now.addingTimeInterval(4)
+            while syncing, Date.now < until { try? await Task.sleep(for: .milliseconds(100)) }
         }
+        await replayHealthAwardsOnce()
+        let history = await historyCelebration()
+        await CuePlayer.shared.prepareThuds()
+        launchStep = 3
+        // Long enough to see the last plate go on; never a flash.
+        let shown = Date.now.timeIntervalSince(started)
+        if shown < 1.1 { try? await Task.sleep(for: .seconds(1.1 - shown)) }
+        withAnimation(.easeOut(duration: 0.35)) { launching = false }
+        if let history {
+            try? await Task.sleep(for: .milliseconds(450))
+            present(history: history)
+        }
+        backupIfDue()
+        Task { await readHealth() }
     }
 
     /// Once, after the update that celebrates history on arrival: awards earned by workouts that
     /// came from Apple Health were marked shown by the old after-Save celebration (which showed
     /// them as that workout's). Unmark them, so they're celebrated as history once.
     func replayHealthAwardsOnce() async {
-        let flag = "OpenWeightsReplayedHealthAwards2" // 2: once more, for the bigger landings
+        let flag = "OpenWeightsReplayedHealthAwards3" // 3: once more, with the launch screen
         guard onboarded, !UserDefaults.standard.bool(forKey: flag) else { return }
         UserDefaults.standard.set(true, forKey: flag)
         let ids = (try? await db.writer.read { try String.fetchSet($0, sql: "SELECT id FROM session WHERE source = 'healthkit'") }) ?? []
