@@ -28,6 +28,7 @@ import GRDB
 ///   -OpenWeightsOpenGym YES         on Gyms, open the first gym
 ///   -OpenWeightsLeaveOut YES        on a lift's detail, leave its second-latest workout out
 ///   -OpenWeightsCelebrate big       the after-Save celebration (big, light, single, bests)
+///   -OpenWeightsLongHistory YES     Apple Health runs every 3 days back to Sep 2012 (long History, chart axes)
 extension AppModel {
     func seedHealthDemo(first: Bool) {
         var settings = health.settings
@@ -55,9 +56,27 @@ extension AppModel {
         }
     }
 
+    func seedLongHistory() {
+        guard ((try? db.writer.read { try WorkoutSession.filter(Column("source") == "healthkit").fetchCount($0) }) ?? 0) < 500 else { return }
+        var settings = health.settings
+        settings.connected = true
+        setHealthSettings(settings)
+        let start = calendar.date("2012-09-03")!, end = Date.now.addingTimeInterval(-86_400 * 3)
+        var runs: [HealthWorkout] = [], t = start, i = 0
+        while t < end {
+            let minutes = 25.0 + Double(i % 7) * 3, pace = 330.0 - Double(i % 11) * 4 // s per km
+            runs.append(HealthWorkout(id: "long-\(i)", start: t.addingTimeInterval(7 * 3600), end: t.addingTimeInterval(7 * 3600 + minutes * 60),
+                                      modality: "run", name: "Run", sourceName: "Apple Watch", indoor: false, distanceM: minutes * 60 / pace * 1000))
+            t = t.addingTimeInterval(3 * 86_400); i += 1
+        }
+        try? db.writer.write { try HealthSync.apply(runs, window: nil, settings: settings, $0, timeZone: self.calendar.timeZone) }
+        reload()
+    }
+
     func applyDebugLaunchArguments() {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "OpenWeightsDemo"), !onboarded { seedDemo() }
+        if defaults.bool(forKey: "OpenWeightsLongHistory"), onboarded { seedLongHistory() }
         // -OpenWeightsDemoProgram YES: an 8-week program that starts today, with workouts
         // logged earlier this week (the Plan tab's done and remaining days).
         if defaults.bool(forKey: "OpenWeightsDemoProgram"), onboarded, activeProgram == nil { seedDemoProgram() }

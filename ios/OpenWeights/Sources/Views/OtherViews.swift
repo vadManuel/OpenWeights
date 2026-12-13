@@ -6,88 +6,163 @@ import UserNotifications
 
 // MARK: History
 
-/// Per-session numbers for the History list.
-struct SessionStats { var sets = 0; var distanceM = 0.0; var cardioS = 0 }
-
+/// The History list. Pages come in as you scroll (HistoryPages) and the List keeps only the
+/// rows on screen, so years of Apple Health workouts scroll like a week's.
 struct HistoryView: View {
     @Environment(AppModel.self) private var model
+    @State private var sessions: [WorkoutSession] = []
     @State private var stats: [String: SessionStats] = [:]
+    @State private var weekStarts: [String: String] = [:]
+    @State private var items: [Item] = []
+    @State private var next: HistoryPages.Cursor?
+    @State private var loadingMore = false
+    /// The search the loaded pages answer ("" for everything).
+    @State private var shownQuery = ""
+    @State private var loaded = false
     @State private var gymNames: [String: String] = [:]
     @State private var total = 0
     @State private var query = ""
     @State private var opened: String?
     @Environment(\.dynamicTypeSize) private var type
-    /// Exercise names per session, for search.
-    @State private var exerciseNames: [String: String] = [:]
+
+    /// A week's heading, or a workout in it.
+    enum Item: Identifiable {
+        case week(title: String, totals: String, first: Bool)
+        case session(WorkoutSession, last: Bool, index: Int)
+        var id: String {
+            switch self { case let .week(title, _, _): "w:" + title; case let .session(s, _, _): s.id }
+        }
+    }
 
     /// Shown inside Progress (its History view), which owns the navigation stack.
     var body: some View {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if model.history.isEmpty {
-                        ContentUnavailableView("No workouts yet", systemImage: "calendar",
-                                               description: Text("Finished workouts show up here."))
-                            .padding(.top, 60)
-                    } else {
-                        let month = String(model.today.prefix(7))
-                        StatsRow {
-                            HistoryStat(value: "\(model.history.filter { $0.localDate.hasPrefix(month) }.count)", label: "this month")
-                            HistoryStat(value: "\(max(total, model.history.count))", label: "all time")
-                        }
-                        if !query.isEmpty, weeks.isEmpty {
-                            ContentUnavailableView.search(text: query)
-                        }
-                        ForEach(weeks, id: \.title) { week in
-                            let sessions = week.sessions
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(alignment: .firstTextBaseline) {
-                                    Text(week.title).font(.headline).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
-                                    Spacer()
-                                    Text(totals(sessions)).font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
-                                }
-                                VStack(spacing: 0) {
-                                    ForEach(sessions) { s in
-                                        NavigationLink { SessionDetail(session: s, gymName: gymNames[s.gymId ?? ""]) } label: { row(s) }
-                                            .buttonStyle(.plain)
-                                            .contextMenu {
-                                                Button { opened = s.id } label: { Label("Open", systemImage: "chevron.right") }
-                                                Button(role: .destructive) { model.deleteWorkout(s) } label: {
-                                                    Label("Delete workout", systemImage: "trash")
-                                                }
-                                            }
-                                            .accessibilityAction(named: "Delete workout") { model.deleteWorkout(s) }
-                                    }
-                                    Rectangle().fill(Palette.hairline).frame(height: 1)
-                                }
-                            }
+        ScrollViewReader { proxy in
+        List {
+            Group {
+                if model.history.isEmpty {
+                    ContentUnavailableView("No workouts yet", systemImage: "calendar",
+                                           description: Text("Finished workouts show up here."))
+                        .padding(.top, 60)
+                } else {
+                    let month = String(model.today.prefix(7))
+                    StatsRow {
+                        HistoryStat(value: "\(model.history.filter { $0.localDate.hasPrefix(month) }.count)", label: "this month")
+                        HistoryStat(value: "\(max(total, model.history.count))", label: "all time")
+                    }
+                    .padding(.bottom, 2)
+                    if loaded, !shownQuery.isEmpty, sessions.isEmpty {
+                        ContentUnavailableView.search(text: shownQuery)
+                    }
+                    ForEach(items) { item in
+                        switch item {
+                        case let .week(title, totals, first): weekHeader(title, totals).padding(.top, first ? 16 : 26)
+                        case let .session(s, last, index):
+                            // The next page starts loading well before the end comes into view.
+                            row(s, last: last).onAppear { if index >= sessions.count - 25 { loadMore() } }
                         }
                     }
-                    RecentlyDeletedRow()
+                    if next != nil {
+                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 16)
+                            .onAppear(perform: loadMore)
+                    }
                 }
-                .padding(.horizontal, 20).padding(.bottom, 24)
+                RecentlyDeletedRow().padding(.top, 18).padding(.bottom, 24)
             }
-            .task(id: model.history.map(\.id).hashValue) {
-                load()
-                if DebugFlags.bool("OpenWeightsOpenSession"), opened == nil { opened = model.history.first?.id } // simulator screenshots
-            }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search workouts and exercises")
-            .navigationDestination(item: $opened) { id in
-                if let s = model.history.first(where: { $0.id == id }) { SessionDetail(session: s, gymName: gymNames[s.gymId ?? ""]) }
-            }
+            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .environment(\.defaultMinListRowHeight, 0)
+        .onChange(of: items.count) { // simulator: -OpenWeightsScrollEnd YES walks down through every page
+            if DebugFlags.bool("OpenWeightsScrollEnd"), let last = items.last?.id { proxy.scrollTo(last, anchor: .bottom) }
+        }
+        }
+        .task(id: refreshKey) { await refresh() }
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search workouts and exercises")
+        .navigationDestination(item: $opened) { id in
+            if let s = sessions.first(where: { $0.id == id }) { SessionDetail(session: s, gymName: gymNames[s.gymId ?? ""]) }
+        }
+    }
+
+    /// Changes when a workout is added, edited or deleted, or the search changes.
+    var refreshKey: String {
+        "\(model.history.map { "\($0.id)\($0.name ?? "")\($0.endedAt?.timeIntervalSince1970 ?? 0)" }.hashValue)/\(model.trash.count)/\(query)"
+    }
+
+    func weekHeader(_ title: String, _ totals: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.headline).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
+            Spacer()
+            Text(totals).font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary)
+        }
+        .padding(.bottom, 6)
+    }
+
+    // MARK: Loading
+
+    /// The first page again: a new search starts over; otherwise as many as are loaded, so
+    /// the list keeps its place when a workout changes.
+    func refresh() async {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if q != shownQuery, !q.isEmpty {
+            try? await Task.sleep(for: .milliseconds(250)) // typing
+            if Task.isCancelled { return }
+        }
+        let limit = q == shownQuery ? max(HistoryPages.size, sessions.count) : HistoryPages.size
+        guard let page = await Self.read(model.db, model.calendar, after: nil, query: q, limit: limit), !Task.isCancelled else { return }
+        if let (count, gyms) = try? await model.db.writer.read({ db in
+            (try WorkoutSession.fetchCount(db), Dictionary(uniqueKeysWithValues: try Gym.fetchAll(db).map { ($0.id, $0.name) }))
+        }) { total = count; gymNames = gyms }
+        sessions = page.sessions; stats = page.stats; weekStarts = page.weekStarts; next = page.next
+        shownQuery = q; loaded = true
+        rebuild()
+        if DebugFlags.bool("OpenWeightsOpenSession"), opened == nil { opened = sessions.first?.id } // simulator screenshots
+    }
+
+    func loadMore() {
+        guard let cursor = next, !loadingMore else { return }
+        loadingMore = true
+        let q = shownQuery
+        Task {
+            defer { loadingMore = false }
+            guard let page = await Self.read(model.db, model.calendar, after: cursor, query: q, limit: HistoryPages.size),
+                  q == shownQuery, next == cursor else { return }
+            sessions += page.sessions
+            stats.merge(page.stats) { $1 }
+            weekStarts.merge(page.weekStarts) { $1 }
+            next = page.next
+            rebuild()
+        }
+    }
+
+    nonisolated static func read(_ db: AppDatabase, _ calendar: LocalCalendar, after: HistoryPages.Cursor?,
+                                 query: String, limit: Int) async -> HistoryPages.Page? {
+        await Task.detached(priority: .userInitiated) {
+            try? db.writer.read { try HistoryPages.page($0, after: after, matching: query, limit: limit, calendar: calendar) }
+        }.value
     }
 
     /// Workouts by week, newest first: "This week", "Last week", "Week of Nov 23".
-    var weeks: [(title: String, sessions: [WorkoutSession])] {
-        var out: [(title: String, sessions: [WorkoutSession])] = []
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+    func rebuild() {
         let thisWeek = model.calendar.weekStart(model.today), lastWeek = model.calendar.adding(days: -7, to: thisWeek)
-        for s in model.history where q.isEmpty || s.displayName.lowercased().contains(q) || (exerciseNames[s.id] ?? "").contains(q) {
-            let monday = model.calendar.weekStart(s.localDate)
-            let title = monday == thisWeek ? "This week" : monday == lastWeek ? "Last week"
-                : "Week of " + (model.calendar.date(monday)?.formatted(.dateTime.month(.abbreviated).day().year(String(monday.prefix(4)) == String(model.today.prefix(4)) ? .omitted : .defaultDigits)) ?? monday)
-            if out.last?.title == title { out[out.count - 1].sessions.append(s) } else { out.append((title, [s])) }
+        let year = String(model.today.prefix(4))
+        var weeks: [(monday: String, sessions: [WorkoutSession])] = []
+        for s in sessions {
+            let monday = weekStarts[s.id] ?? s.localDate
+            if weeks.last?.monday == monday { weeks[weeks.count - 1].sessions.append(s) } else { weeks.append((monday, [s])) }
         }
-        return out
+        var out: [Item] = [], index = 0
+        for (i, w) in weeks.enumerated() {
+            let title = w.monday == thisWeek ? "This week" : w.monday == lastWeek ? "Last week"
+                : "Week of " + (model.calendar.date(w.monday)?.formatted(.dateTime.month(.abbreviated).day().year(w.monday.hasPrefix(year) ? .omitted : .defaultDigits)) ?? w.monday)
+            out.append(.week(title: title, totals: totals(w.sessions), first: i == 0))
+            for (j, s) in w.sessions.enumerated() {
+                out.append(.session(s, last: j == w.sessions.count - 1, index: index)); index += 1
+            }
+        }
+        items = out
     }
 
     /// "5 workouts, 4 h 10 min"
@@ -97,27 +172,38 @@ struct HistoryView: View {
         return "\(sessions.count) \(sessions.count == 1 ? "workout" : "workouts")" + (minutes > 0 ? ", \(time)" : "")
     }
 
-    func row(_ s: WorkoutSession) -> some View {
+    // MARK: Rows
+
+    func row(_ s: WorkoutSession, last: Bool) -> some View {
         let date = model.calendar.date(s.localDate)
-        return HStack(alignment: type.isAccessibilitySize ? .top : .center, spacing: 12) {
-            VStack(spacing: 0) {
-                Text(date?.formatted(.dateTime.weekday(.abbreviated)) ?? "").font(.caption.weight(.bold)).foregroundStyle(Palette.secondary)
-                Text(date?.formatted(.dateTime.day()) ?? "").font(.stamped(20)).foregroundStyle(Palette.text)
-            }
-            .frame(minWidth: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    Text(ExerciseName.plain(s.displayName)).font(.body.weight(.bold)).foregroundStyle(Palette.text)
-                    if s.source == "healthkit" { TapeTag("Health", .outline).accessibilityLabel("from Apple Health") }
+        return Button { opened = s.id } label: {
+            HStack(alignment: type.isAccessibilitySize ? .top : .center, spacing: 12) {
+                VStack(spacing: 0) {
+                    Text(date?.formatted(.dateTime.weekday(.abbreviated)) ?? "").font(.caption.weight(.bold)).foregroundStyle(Palette.secondary)
+                    Text(date?.formatted(.dateTime.day()) ?? "").font(.stamped(20)).foregroundStyle(Palette.text)
                 }
-                Text(meta(s)).font(.footnote).foregroundStyle(Palette.secondary).lineLimit(2)
+                .frame(minWidth: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text(ExerciseName.plain(s.displayName)).font(.body.weight(.bold)).foregroundStyle(Palette.text)
+                        if s.source == "healthkit" { TapeTag("Health", .outline).accessibilityLabel("from Apple Health") }
+                    }
+                    Text(meta(s)).font(.footnote).foregroundStyle(Palette.secondary).lineLimit(2)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
             }
-            Spacer(minLength: 4)
-            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
+            .padding(.vertical, 8).frame(minHeight: 60)
+            .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+            .overlay(alignment: .bottom) { if last { Rectangle().fill(Palette.hairline).frame(height: 1) } }
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 8).frame(minHeight: 60)
-        .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
-        .contentShape(Rectangle())
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button { opened = s.id } label: { Label("Open", systemImage: "chevron.right") }
+            Button(role: .destructive) { model.deleteWorkout(s) } label: { Label("Delete workout", systemImage: "trash") }
+        }
+        .accessibilityAction(named: "Delete workout") { model.deleteWorkout(s) }
     }
 
     func meta(_ s: WorkoutSession) -> String {
@@ -133,29 +219,6 @@ struct HistoryView: View {
         if let rpe = s.sessionRpe { parts.append("effort \(TrainingMath.number(rpe))") }
         if let g = s.gymId.flatMap({ gymNames[$0] }), gymNames.count > 1 { parts.append(g) }
         return parts.joined(separator: ", ")
-    }
-
-    func load() {
-        try? model.db.writer.read { db in
-            total = try WorkoutSession.fetchCount(db)
-            gymNames = Dictionary(uniqueKeysWithValues: try Gym.fetchAll(db).map { ($0.id, $0.name) })
-            let rows = try Row.fetchAll(db, sql: """
-                SELECT e.session_id AS id, COUNT(l.id) AS sets FROM set_log l
-                JOIN session_exercise e ON e.id = l.session_exercise_id GROUP BY e.session_id
-                """)
-            var out: [String: SessionStats] = [:]
-            for r in rows { out[r["id"], default: .init()].sets = r["sets"] }
-            if let cardio = try? Row.fetchAll(db, sql: "SELECT session_id AS id, SUM(distance_m) AS d, SUM(duration_s) AS t FROM cardio_log GROUP BY session_id") {
-                for r in cardio { out[r["id"], default: .init()].distanceM = r["d"] ?? 0; out[r["id"], default: .init()].cardioS = r["t"] ?? 0 }
-            }
-            stats = out
-            var names: [String: String] = [:]
-            for r in try Row.fetchAll(db, sql: "SELECT session_id AS id, exercise_id AS ex FROM session_exercise") {
-                let id: String = r["id"], ex: String = r["ex"]
-                names[id, default: ""] += " " + (Catalog.shared.exercise(ex)?.name ?? ex).lowercased()
-            }
-            exerciseNames = names
-        }
     }
 }
 
@@ -396,7 +459,9 @@ struct RecentlyDeletedRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        NavigationLink { RecentlyDeletedView() } label: {
+        // The link sits behind: in a List a NavigationLink adds a second chevron.
+        ZStack {
+            NavigationLink { RecentlyDeletedView() } label: { EmptyView() }.opacity(0)
             HStack(spacing: 12) {
                 Image(systemName: "trash").foregroundStyle(Palette.secondary)
                 Text("Recently deleted").foregroundStyle(Palette.text)
@@ -407,7 +472,6 @@ struct RecentlyDeletedRow: View {
             .padding(.horizontal, 16).frame(minHeight: 52)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }

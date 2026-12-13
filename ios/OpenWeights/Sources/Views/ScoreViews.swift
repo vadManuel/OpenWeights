@@ -304,20 +304,38 @@ struct ScoreChart: View {
         }
         .chartYScale(domain: yDomain(points))
         .chartYAxis(.hidden)
-        .chartXAxis {
-            AxisMarks(values: .stride(by: .month, count: monthStep)) {
-                AxisValueLabel(format: monthStep >= 6 ? .dateTime.month(.abbreviated).year(.twoDigits) : .dateTime.month(.abbreviated))
-                    .foregroundStyle(Palette.secondary)
-            }
-        }
+        .chartXAxis { DateAxis(from: points.first?.day, to: points.last?.day).marks }
         .accessibilityChartDescriptor(ScoreDescriptor(points: points))
     }
+}
 
-    /// About four labels across, whatever the span.
-    var monthStep: Int {
-        guard let a = points.first, let b = points.last else { return 1 }
-        let months = max(1, cal.days(from: a.day, to: b.day) / 30)
-        return [1, 2, 3, 6, 12].first { months / $0 <= 4 } ?? 12
+/// Date labels along a chart: about four across, whatever the span. Months up to two years,
+/// then whole years, so ten years of Apple Health history doesn't pile labels on each other.
+struct DateAxis {
+    let component: Calendar.Component
+    let count: Int
+    let format: Date.FormatStyle
+
+    init(from a: String?, to b: String?) {
+        let days = a.flatMap { a in b.map { cal.days(from: a, to: $0) } } ?? 0
+        let months = max(1, days / 30)
+        if months <= 24 {
+            component = .month
+            count = [1, 2, 3, 6].first { months / $0 <= 4 } ?? 6
+            // A year on each label once they're far apart, or the span crosses into another year.
+            let years = Set([a, b].compactMap { $0?.prefix(4) })
+            format = count >= 3 || years.count > 1 ? .dateTime.month(.abbreviated).year(.twoDigits) : .dateTime.month(.abbreviated)
+        } else {
+            component = .year
+            count = [1, 2, 3, 5, 10].first { days / 365 / $0 <= 4 } ?? 10
+            format = .dateTime.year()
+        }
+    }
+
+    var marks: some AxisContent {
+        AxisMarks(values: .stride(by: component, count: count)) {
+            AxisValueLabel(format: format).foregroundStyle(Palette.secondary)
+        }
     }
 }
 

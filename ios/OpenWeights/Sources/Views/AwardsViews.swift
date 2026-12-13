@@ -1,3 +1,4 @@
+import GRDB
 import OpenWeightsKit
 import SwiftUI
 
@@ -6,6 +7,8 @@ struct AwardsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var type
     @State private var standing: Standing?
+    /// "Dec 2012": the first workout, for the history line.
+    @State private var firstMonth: String?
     @State private var open: Award?
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 56
 
@@ -73,12 +76,13 @@ struct AwardsView: View {
         .navigationTitle("Awards")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $open) { AwardSheet(award: $0) }
-        .task { standing = await model.loadStanding() }
+        .task {
+            standing = await model.loadStanding()
+            let first = try? await model.db.writer.read { try String.fetchOne($0, sql: "SELECT MIN(local_date) FROM session") }
+            firstMonth = first.flatMap { $0 }.flatMap { model.calendar.date($0) }?.formatted(.dateTime.month(.abbreviated).year())
+        }
     }
 
-    var firstMonth: String? {
-        model.history.last.map { $0.startedAt.formatted(.dateTime.month(.abbreviated).year()) }
-    }
 
     func header(_ s: String) -> some View {
         Text(s).font(.title3.bold()).foregroundStyle(Palette.text).padding(.top, 28).padding(.bottom, 4).accessibilityAddTraits(.isHeader)

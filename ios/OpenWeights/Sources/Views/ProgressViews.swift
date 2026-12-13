@@ -1,4 +1,5 @@
 import Charts
+import GRDB
 import OpenWeightsKit
 import SwiftUI
 
@@ -195,11 +196,7 @@ struct ConsistencyCard: View {
                 }
             }
             .chartYAxis(.hidden)
-            .chartXAxis {
-                AxisMarks(values: .stride(by: .month, count: c.weeks.count > 60 ? 6 : c.weeks.count > 20 ? 3 : 1)) {
-                    AxisValueLabel(format: .dateTime.month(.abbreviated)).foregroundStyle(Palette.secondary)
-                }
-            }
+            .chartXAxis { DateAxis(from: c.weeks.first?.start, to: c.weeks.last?.start).marks }
             .frame(height: 96)
             .accessibilityChartDescriptor(WeeksDescriptor(weeks: c.weeks))
         }
@@ -606,7 +603,7 @@ struct LiftDetailView: View {
             }
         }
         .navigationDestination(item: $opened) { id in
-            if let s = model.history.first(where: { $0.id == id }) {
+            if let s = model.history.first(where: { $0.id == id }) ?? (try? model.db.writer.read { try WorkoutSession.fetchOne($0, key: id) }) {
                 SessionDetail(session: s, gymName: model.gyms.first { $0.id == s.gymId }?.name)
             }
         }
@@ -704,11 +701,7 @@ struct LiftDetailView: View {
             .chartLegend(.hidden)
             .chartYScale(domain: lo...hi)
             .chartYAxis { AxisMarks(position: .trailing) { AxisGridLine().foregroundStyle(Palette.hairline); AxisValueLabel().foregroundStyle(Palette.secondary) } }
-            .chartXAxis {
-                AxisMarks(values: .stride(by: .month, count: monthStride(pts))) {
-                    AxisValueLabel(format: .dateTime.month(.abbreviated)).foregroundStyle(Palette.secondary)
-                }
-            }
+            .chartXAxis { DateAxis(from: pts.first?.day, to: pts.last?.day).marks }
             .chartXSelection(value: $selected)
             .frame(height: 200)
             .accessibilityChartDescriptor(E1rmDescriptor(points: pts, units: model.units))
@@ -716,12 +709,6 @@ struct LiftDetailView: View {
                 .font(.footnote).foregroundStyle(Palette.secondary)
         }
         .card(padding: 16)
-    }
-
-    func monthStride(_ pts: [ProgressStats.Point]) -> Int {
-        guard let a = pts.first, let b = pts.last else { return 1 }
-        let months = cal.days(from: a.day, to: b.day) / 30
-        return months > 18 ? 6 : months > 8 ? 3 : months > 4 ? 2 : 1
     }
 
     func bests(_ d: ProgressStats.LiftDetail) -> some View {
