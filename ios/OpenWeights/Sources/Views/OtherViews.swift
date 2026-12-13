@@ -779,22 +779,26 @@ struct GymCard: View {
         let areas = GymArea.allCases.filter { !GymSummary(gym: gym, unit: model.units.load.rawValue).ticked($0).isEmpty }
         VStack(alignment: .leading, spacing: 10) {
             Text(gym.name).font(.stamped(nameSize)).foregroundStyle(Palette.text).lineLimit(2).minimumScaleFactor(0.7)
-            HStack(spacing: 8) {
-                if gym.id == model.gymSettings?.default_gym_id { TapeTag("Default") }
-                if gym.temporaryFrom != nil { TapeTag("Trip", .outline) }
-                if gym.updatedBy == "assistant" { Badge(text: "From assistant") }
-                Text(model.gymMeta(gym)).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
-            }
-            if !areas.isEmpty {
+            let isDefault = gym.id == model.gymSettings?.default_gym_id
+            if isDefault || gym.temporaryFrom != nil {
                 HStack(spacing: 8) {
-                    ForEach(areas.prefix(4)) { a in
+                    if isDefault { TapeTag("Default").fixedSize() }
+                    if gym.temporaryFrom != nil { TapeTag("Trip", .outline).fixedSize() }
+                }
+            }
+            Text(model.gymMeta(gym)).font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
+            if !areas.isEmpty {
+                // Three drawn, then a count: four tiles always fit beside the row's chevron.
+                let shown = areas.count > 4 ? 3 : areas.count
+                HStack(spacing: 8) {
+                    ForEach(areas.prefix(shown)) { a in
                         GymAreaDrawing(area: a, gym: gym, size: .tile)
                             .frame(width: 112, height: 78).scaleEffect(0.5)
                             .frame(width: 60, height: 52)
                             .background(Palette.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                    if areas.count > 4 {
-                        Text("+\(areas.count - 4)").font(.headline).foregroundStyle(Palette.secondary)
+                    if areas.count > shown {
+                        Text("+\(areas.count - shown)").font(.headline).foregroundStyle(Palette.secondary)
                             .frame(width: 60, height: 52)
                             .background(Palette.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
