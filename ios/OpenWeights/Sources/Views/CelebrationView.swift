@@ -174,7 +174,7 @@ struct CelebrationView: View {
                 ForEach(Array(items.enumerated()), id: \.element.id) { i, a in
                     piece(a, big: centre == i)
                         .scaleEffect(scale(i))
-                        .opacity(i < landed ? 1 : 0)
+                        .opacity(i < landed && inRing(i) ? 1 : 0)
                         .position(spot(i, in: size))
                         .zIndex(centre == i ? 10 : Double(i))
                         .onTapGesture { if !settled { skip() } else if let award = a.award { open = award } }
@@ -199,11 +199,24 @@ struct CelebrationView: View {
             let n = others.count, gap = min(76, (size.width - 40) / CGFloat(max(n, 1)))
             return CGPoint(x: mid.x + (CGFloat(k) - CGFloat(n - 1) / 2) * gap, y: mid.y)
         }
-        let angles: [Double] = [180, 0, 225, 315, 135, 45, 270, 90]
-        let a = angles[k % angles.count] * .pi / 180
-        let r = 120 + push + (k >= angles.count ? 30 : 0)
+        // Evenly round the centre, the rarest few: past the ring's room the earliest step out
+        // (the list below still names every one).
+        let shown = Array(others.suffix(Self.ringRoom))
+        let j = shown.firstIndex(of: i) ?? 0
+        let a = (180 - Double(j) * 360 / Double(max(shown.count, 1))) * .pi / 180
+        let r = 120 + push
         let x = mid.x + r * cos(a), y = mid.y - r * 0.92 * sin(a)
         return CGPoint(x: min(max(x, 36), size.width - 36), y: min(max(y, 40), size.height - 40))
+    }
+
+    /// How many fit round the centre without touching.
+    private static let ringRoom = 10
+
+    /// Still on the stage: the centre, the row, or one of the ring's rarest.
+    private func inRing(_ i: Int) -> Bool {
+        guard ring, centre != i else { return true }
+        let others = (0..<landed).filter { $0 != centre }
+        return others.suffix(Self.ringRoom).contains(i)
     }
 
     @ViewBuilder private func piece(_ a: Achievement, big: Bool) -> some View {

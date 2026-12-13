@@ -31,7 +31,7 @@ import GRDB
 ///   -OpenWeightsOpenMuscle YES      Progress opens on Legs
 ///   -OpenWeightsOpenGym YES         on Gyms, open the first gym
 ///   -OpenWeightsLeaveOut YES        on a lift's detail, leave its second-latest workout out
-///   -OpenWeightsCelebrate big       the after-Save celebration (big, light, single, bests)
+///   -OpenWeightsCelebrate big       the after-Save celebration (big, light, single, bests, many)
 ///   -OpenWeightsLongHistory YES     Apple Health runs every 3 days back to Sep 2012 (long History, chart axes)
 extension AppModel {
     func seedHealthDemo(first: Bool) {
@@ -176,6 +176,7 @@ extension AppModel {
         case "light": [.bronze, .silver, .bronze]
         case "single": [.gold]
         case "bests": []
+        case "many": [.bronze, .bronze, .silver, .bronze, .silver, .silver, .gold, .bronze, .silver, .gold, .platinum, .obsidian]
         default: [.bronze, .silver, .gold, .platinum, .obsidian]
         }
         for m in metals { if let x = tier(m, skip: used) { list.append(x); used.insert(x.award.id) } }
