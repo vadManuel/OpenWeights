@@ -198,7 +198,10 @@ struct ScoreView: View {
     func content(_ score: Score) -> some View {
         let since = range.start(today: model.today, calendar: cal)
         let shown = score.points.filter { p in since.map { p.day >= $0 } ?? true }
-        let pct = (score.current / Score.start - 1) * 100
+        // Against the range's first day when there's a score before it; else against the start.
+        let base = since.flatMap { score.value(on: cal.adding(days: -1, to: $0)) }
+        let pct = (score.current / (base ?? Score.start) - 1) * 100
+        let ago = "\(range.label) ago"
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 16) {
                 Text(score.current.scoreText).font(.stamped(big, weight: .black)).foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.5)
@@ -206,7 +209,11 @@ struct ScoreView: View {
             }
             .accessibilityElement(children: .ignore).accessibilityLabel("Score \(score.current.scoreText), \(score.rank.name)")
             Text(score.rank.name).font(.headline).foregroundStyle(Palette.text).padding(.top, 2)
-            Text(pct >= 0.5 ? "About \(Int(pct.rounded()))% better than when you started. Everyone starts at 1,000."
+            Text(base != nil
+                 ? (pct >= 0.5 ? "About \(Int(pct.rounded()))% better than \(ago)."
+                    : pct <= -0.5 ? "About \(Int((-pct).rounded()))% below \(ago)."
+                    : "About the same as \(ago).")
+                 : pct >= 0.5 ? "About \(Int(pct.rounded()))% better than when you started. Everyone starts at 1,000."
                  : pct <= -0.5 ? "About \(Int((-pct).rounded()))% below where you started. Everyone starts at 1,000."
                  : "Right where you started. Everyone starts at 1,000.")
                 .font(.body).foregroundStyle(Palette.secondary).padding(.top, 8)
@@ -333,7 +340,8 @@ struct DateAxis {
     }
 
     var marks: some AxisContent {
-        AxisMarks(values: .stride(by: component, count: count)) {
+        // .aligned keeps a label at either edge inside the chart instead of cut off.
+        AxisMarks(preset: .aligned, values: .stride(by: component, count: count)) {
             AxisValueLabel(format: format).foregroundStyle(Palette.secondary)
         }
     }
