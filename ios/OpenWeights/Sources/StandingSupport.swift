@@ -50,6 +50,9 @@ struct Celebration: Identifiable, Equatable {
     var movers: [String]
     /// The highest rank reached (it's kept once reached, even if the score dips).
     var rank: Score.Rank? = nil
+    /// A plate that had come off the tree and went back on with this workout (it slams on like
+    /// a new rank; the Rank award, kept for the best ever, has nothing new to show).
+    var regained: Score.Rank? = nil
     /// The saved workout, which the bests row opens.
     var sessionId: String? = nil
     /// New bests and award tiers, easiest first and rarest last (the order they land).
@@ -116,8 +119,10 @@ extension AppModel {
         let items = Achievement.ordered(bests: bests, awards: list)
         // Every save with a score shows the bar (a quiet day: just the bar filling).
         guard s.score != nil || !items.isEmpty else { return }
+        let regained = rose ? s.score?.plates.filter { $0.reached == today && $0.lostOn != nil }.last?.rank : nil
         celebration = Celebration(workoutName: w.name, score: s.score?.current, change: rose ? last?.change : nil,
-                                  movers: rose ? last?.movers ?? [] : [], rank: s.score?.held, sessionId: sessionId, achievements: items)
+                                  movers: rose ? last?.movers ?? [] : [], rank: s.score?.held, regained: regained,
+                                  sessionId: sessionId, achievements: items)
     }
 
     /// Workouts reached the history another way (Apple Health, the assistant, a restore): the

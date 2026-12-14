@@ -153,7 +153,7 @@ extension AppModel {
         }
         if defaults.bool(forKey: "OpenWeightsList"), activeWorkout != nil { showingList = true }
         if defaults.bool(forKey: "OpenWeightsMinimize"), activeWorkout != nil { workoutOpen = false }
-        // -OpenWeightsCelebrate big|light|single|bests: the after-Save celebration with made-up achievements.
+        // -OpenWeightsCelebrate big|light|single|bests|backon: the after-Save celebration with made-up achievements.
         if let kind = defaults.string(forKey: "OpenWeightsCelebrate") { demoCelebration(kind) }
         if let url = connectorURL { print("OPENWEIGHTS_CONNECTOR_URL \(url.absoluteString)") }
     }
@@ -178,6 +178,7 @@ extension AppModel {
         case "bests": []
         case "many": [.bronze, .bronze, .silver, .bronze, .silver, .silver, .gold, .bronze, .silver, .gold, .platinum, .obsidian]
         case "rankup": [.bronze, .obsidian]
+        case "backon": [.bronze]
         case "history": [.bronze, .silver, .gold]
         default: [.bronze, .silver, .gold, .platinum, .obsidian]
         }
@@ -191,10 +192,11 @@ extension AppModel {
             celebration = Celebration(kind: .history, workoutName: "", score: nil, change: nil, movers: [], achievements: items)
             return
         }
-        let score: Double = kind == "rankup" ? 1606 : kind == "quiet" ? 1609 : 1452
-        let change: Double? = kind == "rankup" ? 14 : kind == "quiet" ? nil : 16
+        let score: Double = ["rankup", "backon"].contains(kind) ? 1606 : kind == "quiet" ? 1609 : 1452
+        let change: Double? = ["rankup", "backon"].contains(kind) ? 14 : kind == "quiet" ? nil : 16
         celebration = Celebration(workoutName: "Lower B", score: score, change: change, movers: ["Back squat"],
-                                  rank: Score.Rank.at(score), sessionId: withBests, achievements: items)
+                                  rank: Score.Rank.at(score), regained: kind == "backon" ? .blue : nil,
+                                  sessionId: withBests, achievements: items)
     }
 
     private func seedDemoProgram() {

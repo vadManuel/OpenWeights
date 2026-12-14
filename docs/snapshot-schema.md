@@ -155,6 +155,7 @@ interface Gym {
 interface AvailableWeights {
   dumbbells?: number[] | { min: number; max: number; step: number };
   kettlebells?: number[];
+  kettlebell_unit?: "lb" | "kg";       // printed on the bells when not the user's unit; kettlebells are then in it
   barbell?: number;                   // bar weight: 45 lb / 20 kg
   plates?: number[];                  // one per pair: [45, 35, 25, 10, 5, 2.5]
   machine_step?: number;              // stack increment for machines and cables
@@ -184,6 +185,8 @@ interface MachineWeights {
   addons?: number[];                  // small weights that add to any pin, any combination
   sled?: number;                      // plate-loaded: what the sled counts as; absent = not counted
   stacks?: 1 | 2;                     // cable_machine: one stack or two
+  name?: string;                      // what the user calls this one, when the gym has more than one
+  others?: MachineWeights[];          // more of the same machine, each with its own numbers and name
 }
 // "My lat pulldown is a kg stack in 5s with a 2.5 add-on" →
 //   machines: { lat_pulldown: { unit: "kg", step: 5, addons: [2.5] } }

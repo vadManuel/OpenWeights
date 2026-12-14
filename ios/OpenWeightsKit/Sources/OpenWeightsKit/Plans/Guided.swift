@@ -636,7 +636,7 @@ extension LoadResolver {
             options = subsetSums(pairs).map { bar + 2 * $0 }.sorted()
         case let .dumbbells(list)?, let .kettlebells(list)?:
             options = list.sorted()
-        case let .machine(m)?:
+        case let .machine(m)?, let .bells(m)?:
             options = m.loads
         case let .stack(step, max)?:
             let v = up ? load + step : load - step

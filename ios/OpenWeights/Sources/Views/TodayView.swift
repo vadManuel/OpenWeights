@@ -412,6 +412,7 @@ struct SessionPreview: View {
     @State private var gym: Gym?
     @State private var draft: WorkoutDraft?
     @State private var showWarmup = false
+    @State private var moving = false
 
     var body: some View {
         let session = item.session
@@ -449,8 +450,23 @@ struct SessionPreview: View {
                         .buttonStyle(PrimaryButtonStyle(height: 60))
                 }
             }
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
+                if item.entry != nil || item.plan != nil {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { moving = true } label: { Label("Move to another day", systemImage: "calendar") }
+                    }
+                }
+            }
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $moving) {
+                MoveDaySheet(item: item) { day in
+                    moving = false
+                    dismiss()
+                    model.move(item, to: day)
+                }
+            }
+            .task { if DebugFlags.bool("OpenWeightsMove") { moving = true } } // simulator screenshots
         }
         .presentationDetents([.large])
         .task(id: chosen?.id ?? "") {
@@ -496,7 +512,7 @@ struct SessionPreview: View {
             let picture = LoadPicture(implement: it.implement, load: load, unit: unit)
             var dose = "\(it.sets.count) × " + (working?.targetReps?.label ?? working?.targetTimeS.map { "\($0)s" } ?? "1")
             if let words = picture.words, picture.isStack { dose += ", \(words.lowercased())" }
-            else if let load, load > 0 { dose += ", \(TrainingMath.number(load)) \(unit)" + (it.implement.map { if case .dumbbells = $0 { " each" } else { "" } } ?? "") }
+            else if let load, load > 0 { dose += ", \(TrainingMath.number(it.shown(load))) \(it.shownUnit(unit))" + (it.implement.map { if case .dumbbells = $0 { " each" } else { "" } } ?? "") }
             return SessionLiftRow.Row(name: it.name, dose: dose, picture: picture)
         }
         let cardio = draft.cardio.filter { $0.phase == nil }.map { c in
@@ -506,3 +522,66 @@ struct SessionPreview: View {
     }
 }
 
+
+/// Another day for a planned workout: today and the next 13, each with what's on it.
+struct MoveDaySheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let item: Startable
+    let pick: (String) -> Void
+
+    var body: some View {
+        let now = model.day(of: item)
+        let choices = model.moveChoices(for: item)
+        let cal = model.calendar
+        let thisMonday = cal.weekStart(model.today)
+        // Calendar weeks, Monday to Sunday, like Plan.
+        let mondays = choices.map { cal.weekStart($0.day) }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        let weeks: [(String, [(day: String, planned: [String], trained: Bool)])] = mondays.map { monday in
+            let heading = monday == thisMonday ? "This week" : monday == cal.adding(days: 7, to: thisMonday) ? "Next week"
+                : "Week of " + (cal.date(monday)?.formatted(.dateTime.month(.abbreviated).day()) ?? monday)
+            return (heading, choices.filter { cal.weekStart($0.day) == monday })
+        }
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Metrics.groupSpacing) {
+                    // On no day yet, or on a day that's gone: say where it is now.
+                    if now.map({ $0 < model.today }) ?? true {
+                        CardGroup(heading: "Now") {
+                            CardRow(title: now.map { model.relativeDay($0) } ?? "Not on a day", chevron: false) {
+                                Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Palette.text)
+                            }
+                        }
+                    }
+                    ForEach(weeks, id: \.0) { week in
+                        CardGroup(heading: week.0) {
+                            ForEach(week.1, id: \.day) { c in
+                                let here = c.day == now
+                                Button { pick(c.day) } label: {
+                                    CardRow(title: model.relativeDay(c.day), value: here ? nil : words(c), chevron: false) {
+                                        if here { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Palette.text) }
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(here)
+                                .accessibilityAddTraits(here ? .isSelected : [])
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
+            }
+            .screenBackground()
+            .navigationTitle("Move \(item.session.name)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    /// "Upper B", "Trained", or "Rest".
+    func words(_ c: (day: String, planned: [String], trained: Bool)) -> String {
+        if !c.planned.isEmpty { return c.planned.joined(separator: ", ") }
+        return c.trained ? "Trained" : "Rest"
+    }
+}

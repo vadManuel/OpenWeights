@@ -41,6 +41,8 @@ extension AppModel {
                 lift.kind = "horn"; lift.plates = LoadResolver.platesPerSide(load: load!, implement: it.implement!)
             case .dumbbells?: lift.kind = "dumbbells"
             case .kettlebells?: lift.kind = "kettlebell"
+            case let .bells(m)?:
+                lift.kind = "kettlebell"; lift.load = load.map { TrainingMath.number(m.onStack($0)) }; lift.unit = m.unit
             case .stack?: lift.kind = "stack"; lift.load = load.map { "pin " + TrainingMath.number($0) }
             case let .machine(m)?:
                 lift.kind = "stack"

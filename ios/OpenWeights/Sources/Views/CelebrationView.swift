@@ -173,13 +173,18 @@ struct CelebrationView: View {
 
     // MARK: What's in it
 
-    /// The rank this workout reached for the first time (its plate slams on).
+    /// The rank this workout reached for the first time, or a plate it put back on the tree
+    /// (either way its plate slams on).
     private var rankUp: Score.Rank? {
         guard c.kind == .workout else { return nil }
-        return c.achievements.compactMap { a -> Score.Rank? in
+        let reached = c.achievements.compactMap { a -> Score.Rank? in
             if case let .award(award, tier) = a.kind, award.id == "rank" { tier.rank } else { nil }
-        }.max { $0.threshold < $1.threshold }
+        }
+        return (reached + [c.regained].compactMap { $0 }).max { $0.threshold < $1.threshold }
     }
+
+    /// The plate went back on rather than on for the first time.
+    private var backOn: Bool { rankUp != nil && rankUp == c.regained }
 
     private var bests: [Best] {
         c.achievements.compactMap { if case let .bests(l) = $0.kind { l } else { nil } }.first ?? []
@@ -301,7 +306,7 @@ struct CelebrationView: View {
             VStack(spacing: 8) {
                 if slammed, let r = rankUp, (scoreShown ?? 0) < (c.score ?? 0) || flood > 0.3 {
                     Text(r.name).font(.stamped(46, weight: .black)).foregroundStyle(Palette.text)
-                    Text("Rank up").font(.headline).foregroundStyle(Palette.text)
+                    Text(backOn ? "Plate back on" : "Rank up").font(.headline).foregroundStyle(Palette.text)
                 } else {
                     Text(nextLine).font(.title3.weight(.bold)).foregroundStyle(Palette.text)
                     if !c.movers.isEmpty, (scoreShown ?? 0) >= (c.score ?? 0) {

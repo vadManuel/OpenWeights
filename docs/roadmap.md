@@ -96,6 +96,16 @@ Where things stand and what's next. Update this as items land.
   and run/row pace, with plate-colour ranks and its history over time; 96 awards in 24 families,
   each its own artwork, worked out from the whole history and shown once after Save; the
   assistant sees the score and recent awards (snapshot long_term)
+- Apple Health (#13): workouts and body data read in, workouts saved out
+- Gym editor: drawn areas, every machine named with its own numbers (unit, even or uneven
+  stack, add-ons, plates and sled, cable stacks); a second machine of a kind with its own
+  name and numbers, picked per exercise from the set screen; kettlebells marked in kg or lb;
+  a stack's unit guessed from round numbers in the history; sets on a stack marked in the
+  other unit show and take its own numbers
+- Plate tree: a plate comes off after 12 weeks under its number; earned again, it slams back
+  on in the celebration
+- App color (black and white, pink, cyan), with an icon to match; in the "Everything" export
+- Move a planned workout to another day (the preview's calendar button), with Undo
 
 ## Next (agreed, not started)
 
@@ -114,7 +124,6 @@ Where things stand and what's next. Update this as items land.
 - Guided intervals for distance-only segments (needs live distance, e.g. from a watch)
 - Measurement reminders: once tape measurements and the body details are in, a reminder
   every two weeks to update them (tape, calipers, weight), from You › Body
-- Move a planned workout to another day ("Move to…" in the session preview)
 - Pace/zone guidance during cardio; Apple Watch app
 - Check the program screens on a device (built and tested, not yet looked at in use)
 - Share from the celebration's shelf: an image of the workout's rank bar, bests and awards,

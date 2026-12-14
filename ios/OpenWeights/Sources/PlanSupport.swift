@@ -78,3 +78,51 @@ extension AppModel {
         })
     }
 }
+
+// MARK: Moving a workout to another day
+
+extension AppModel {
+    /// The day a planned workout is on now (nil: a plan session with no day).
+    func day(of s: Startable) -> String? { s.entry?.date ?? s.session.date }
+
+    /// Moves a planned workout to another day: the program's entry, or the plan's session.
+    func move(_ s: Startable, to day: String) {
+        let from = self.day(of: s)
+        do {
+            if let e = s.entry, let program = activeProgram {
+                try programs.move(planId: program.id, ref: e.id, to: day)
+            } else if let plan = s.plan {
+                try programs.move(planId: plan.id, ref: s.session.ref, to: day)
+            } else { return }
+        } catch {
+            message = "Couldn't move it: \(error.localizedDescription)"
+            return
+        }
+        reload()
+        let words = relativeDay(day)
+        message = "\(s.session.name) moved to \(["Today", "Tomorrow"].contains(words) ? words.lowercased() : words)"
+        // Undo puts it back on the day it was on.
+        if let from {
+            undo = { [weak self] in
+                guard let self else { return }
+                var back = s
+                back.entry?.date = day
+                back.session.date = day
+                self.move(back, to: from)
+                self.undo = nil
+            }
+        }
+    }
+
+    /// Days a workout can move to: today and the 13 after, each with what's planned on it.
+    func moveChoices(for s: Startable) -> [(day: String, planned: [String], trained: Bool)] {
+        let monday = calendar.weekStart(today)
+        let weeks = planDays(from: monday) + planDays(from: calendar.adding(days: 7, to: monday)) + planDays(from: calendar.adding(days: 14, to: monday))
+        return (0..<14).map { i in
+            let day = calendar.adding(days: i, to: today)
+            let d = weeks.first { $0.day == day }
+            let planned = (d?.open ?? []).filter { $0.startable.id != s.id }.map(\.startable.session.name)
+            return (day, planned, !(d?.done.isEmpty ?? true))
+        }
+    }
+}

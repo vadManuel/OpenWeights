@@ -424,12 +424,18 @@ struct SetupCard: View {
 
     var body: some View {
         let s = model.setup(for: item.exerciseId)
+        let choices = model.machineChoices(for: item.exerciseId)
         Button(action: edit) {
             VStack(alignment: .leading, spacing: 3) {
-                if s.isEmpty {
+                if s.isEmpty, let choices {
+                    Label("\(choices.labels[0]), or another", systemImage: "slider.horizontal.3").font(.subheadline.weight(.semibold))
+                } else if s.isEmpty {
                     Label(item.isCable ? "Save the pulley and attachment" : { if case .plateLoaded? = item.implement { "Save the sled and seat" } else { "Save the seat setting" } }(),
                           systemImage: "slider.horizontal.3").font(.subheadline.weight(.semibold))
                 } else {
+                    if let choices, let m = s.machine, choices.labels.indices.contains(m) {
+                        Text(choices.labels[m]).font(.subheadline.weight(.bold))
+                    }
                     if let p = s.pulley { Text("Pulley: notch \(p) from the bottom").font(.subheadline.weight(.bold)) }
                     if let a = s.attachment, !a.isEmpty { Text("Attachment: \(a.lowercased())").font(.subheadline) }
                     if let n = s.note, !n.isEmpty { Text(n).font(.subheadline.weight(s.pulley == nil ? .bold : .regular)) }
@@ -460,6 +466,14 @@ struct SetupSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let choices = model.machineChoices(for: item.exerciseId) {
+                    Section {
+                        Picker("Machine", selection: Binding(get: { setup.machine ?? 0 }, set: { setup.machine = $0 == 0 ? nil : $0 })) {
+                            ForEach(choices.labels.indices, id: \.self) { Text(choices.labels[$0]).tag($0) }
+                        }
+                        .pickerStyle(.inline).labelsHidden()
+                    } header: { Text("Which \(GymArea.name(choices.id).lowercased())") }
+                }
                 if item.isCable {
                     Section {
                         Stepper(value: Binding(get: { setup.pulley ?? 0 }, set: { setup.pulley = $0 == 0 ? nil : $0 }), in: 0...40) {
@@ -540,7 +554,9 @@ struct SetHero: View {
         }
         guard measure == .loadReps, let load = self.set.load else { return nil }
         if case .plateLoaded(nil, _)? = item.implement { return (TrainingMath.number(load), "\(unit) of plates, for") }
-        return (TrainingMath.number(load), each ? "\(unit) each\(item.perSide == true ? " hand" : ""), for" : "\(unit) for")
+        // A kg stack in a pound gym: the number on the stack, in its unit.
+        let unit = item.shownUnit(unit)
+        return (TrainingMath.number(item.shown(load)), each ? "\(unit) each\(item.perSide == true ? " hand" : ""), for" : "\(unit) for")
     }
 
     var body: some View {
@@ -646,7 +662,7 @@ struct Steppers: View {
                         binding.wrappedValue.load = -min(top, max(0, abs(s.load ?? 0) + (up ? step : -step)))
                     }
                 } else if measure.hasLoad {
-                    row("weight", value: "\(TrainingMath.number(s.load ?? 0)) \(model.units.load.rawValue)") { up in
+                    row("weight", value: "\(TrainingMath.number(it.shown(s.load ?? 0))) \(it.shownUnit(model.units.load.rawValue))") { up in
                         let next = LoadResolver.nextLoad(after: s.load ?? 0, up: up, implement: it.measure == .bodyweight ? .free(step: model.units.load == .kg ? 2.5 : 5) : it.implement)
                         binding.wrappedValue.load = next
                     }

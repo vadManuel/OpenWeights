@@ -347,7 +347,8 @@ struct InclineView: View {
 
 /// What a set's load is, physically: the drawing and the words that go with it.
 struct LoadPicture {
-    enum Kind { case barbell([Double], bar: String), dumbbells(Double, pair: Bool), kettlebell(Double), stack(Double, step: Double),
+    /// A kettlebell's unit is set only when it's marked in another unit than the user's.
+    enum Kind { case barbell([Double], bar: String), dumbbells(Double, pair: Bool), kettlebell(Double, unit: String? = nil), stack(Double, step: Double),
                 machine(Double, pins: [Double]), plateLoaded([Double], sled: Double?), belt(Double), none }
 
     var isStack: Bool { switch kind { case .stack, .machine: true; default: false } }
@@ -382,6 +383,10 @@ struct LoadPicture {
             kind = .dumbbells(load, pair: !oneDumbbell)
             words = oneDumbbell ? "One \(TrainingMath.number(load))" : "Pair of \(TrainingMath.number(load))s"
         case .kettlebells: kind = .kettlebell(load); words = "\(TrainingMath.number(load)) \(unit) kettlebell"
+        case let .bells(m):
+            // As printed on the bell: "16 kg kettlebell" in a pound gym.
+            let bell = m.onStack(load)
+            kind = .kettlebell(bell, unit: m.unit); words = "\(TrainingMath.number(bell)) \(m.unit) kettlebell"
         case let .stack(step, _): kind = .stack(load, step: step); words = "Pin at \(TrainingMath.number(load))"
         case let .machine(m):
             // In the stack's own numbers: "Pin at 45 + 2.5 kg" on a kilogram stack.
@@ -405,7 +410,7 @@ struct EquipmentThumb: View {
         case let .plateLoaded(plates, _): BarbellView(plates: plates, kg: kg, scale: 0.34, kind: "horn")
         case let .belt(w): BeltView(weight: w, kg: kg, scale: 0.28)
         case let .dumbbells(w, pair): DumbbellPairView(weight: w, unit: kg ? "kg" : "lb", scale: 0.32, pair: pair)
-        case let .kettlebell(w): KettlebellView(label: TrainingMath.number(w) + (kg ? " kg" : " lb"), scale: 0.28)
+        case let .kettlebell(w, u): KettlebellView(label: TrainingMath.number(w) + " " + (u ?? (kg ? "kg" : "lb")), scale: 0.28)
         case .stack, .machine: MiniStackView()
         case .none: EmptyView()
         }
@@ -426,7 +431,7 @@ struct EquipmentHero: View {
         case let .plateLoaded(plates, _): EdgeBarView(plates: plates, kg: kg, unit: unit, machine: true)
         case let .belt(w): BeltView(weight: w, kg: kg, scale: 1.1)
         case let .dumbbells(w, pair): DumbbellSideView(weight: w, unit: unit, pair: pair)
-        case let .kettlebell(w): KettlebellView(label: "\(TrainingMath.number(w)) \(unit)", scale: 1.1)
+        case let .kettlebell(w, u): KettlebellView(label: "\(TrainingMath.number(w)) \(u ?? unit)", scale: 1.1)
         case let .stack(pin, step): WeightStackView(pin: pin, step: step, rows: 9, scale: 0.9).frame(width: 190)
         case let .machine(pin, pins): WeightStackView(pins: pins, pin: pin, rows: 9, scale: 0.9).frame(width: 190)
         case .none: EmptyView()

@@ -248,6 +248,9 @@ public final class AppDatabase: Sendable {
                 try db.execute(sql: "UPDATE gym SET items = ? WHERE id = ?", arguments: [out, id])
             }
         }
+        m.registerMigration("v12: which machine, when a gym has two") { db in
+            try db.alter(table: "exercise_setup") { t in t.add(column: "machine", .integer) }
+        }
         return m
     }
 }

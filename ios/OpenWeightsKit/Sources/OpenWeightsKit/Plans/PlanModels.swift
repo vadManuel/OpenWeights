@@ -31,6 +31,8 @@ public struct ProgramPlan: Codable, Sendable, Equatable {
     public var rotation: [String]
     public var weeks: [Week]
     public var new_exercises: [NewExercise]?
+    /// Workouts the user moved to another day on the phone, by entry id ("w2-3") → day.
+    public var moved: [String: String]?
 }
 
 public struct SessionPlan: Codable, Sendable, Equatable, Identifiable {

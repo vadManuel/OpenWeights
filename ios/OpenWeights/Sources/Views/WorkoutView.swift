@@ -257,6 +257,19 @@ struct ExerciseHeader: View {
                         Label(toHold ? "Switch remaining sets to holds" : "Switch remaining sets to reps", systemImage: "arrow.left.arrow.right.circle")
                     }
                 }
+                // Two of the same machine here: which one this exercise is on.
+                if let choices = model.machineChoices(for: item.exerciseId) {
+                    let setup = model.setup(for: item.exerciseId)
+                    Picker(selection: Binding(get: { setup.machine ?? 0 }, set: { n in
+                        var new = setup
+                        new.machine = n == 0 ? nil : n
+                        new.updatedAt = .now
+                        model.saveSetup(new)
+                    })) {
+                        ForEach(choices.labels.indices, id: \.self) { Text(choices.labels[$0]).tag($0) }
+                    } label: { Label("Which \(GymArea.name(choices.id).lowercased())", systemImage: "square.stack.3d.up") }
+                    .pickerStyle(.menu)
+                }
                 if let collapse { Button(action: collapse) { Label("Collapse", systemImage: "chevron.up") } }
                 Divider()
                 // Logged sets go with it, so that asks first.
@@ -339,7 +352,10 @@ struct SetRow: View {
         }
         if let rpe = set.targetRpe { parts.append("RPE \(TrainingMath.number(rpe))") }
         // The suggested load is already in the field; say so only once it's been changed.
-        if let l = set.suggestedLoad, set.load != l { parts.append("suggested \(TrainingMath.number(l)) \(unit)") }
+        if let l = set.suggestedLoad, set.load != l {
+            let m = implement?.marked
+            parts.append("suggested \(TrainingMath.number(m.map { $0.onStack(l) } ?? l)) \(m?.unit ?? unit)")
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -353,7 +369,14 @@ struct SetRow: View {
                     .foregroundStyle(set.done ? Palette.done : Palette.secondary)
                     .frame(width: 32)
                 if measure.hasLoad {
-                    NumberWell(unit: unit, value: $set.load, done: set.done, height: height)
+                    // A kg stack in a pound gym takes the number on the stack.
+                    if let m = implement?.marked {
+                        NumberWell(unit: m.unit, value: Binding(get: { set.load.map { m.onStack($0) } },
+                                                                set: { set.load = $0.map { ($0 * m.factor * 1000).rounded() / 1000 } }),
+                                   done: set.done, height: height)
+                    } else {
+                        NumberWell(unit: unit, value: $set.load, done: set.done, height: height)
+                    }
                 }
                 if measure.isTimed {
                     NumberWell(unit: "sec", value: Binding(get: { set.timeS.map(Double.init) }, set: { set.timeS = $0.map { Int($0) } }),

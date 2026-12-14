@@ -242,6 +242,7 @@ struct GymSummary {
             return "\(n) here"
         case .kettlebells:
             guard n > 0 else { return nil }
+            let unit = w?.kettlebell_unit ?? unit
             let list = (w?.kettlebells ?? []).sorted()
             guard let lo = list.first, let hi = list.last else { return "Weights not set" }
             return lo == hi ? "\(TrainingMath.number(lo)) \(unit)" : "\(TrainingMath.number(lo))–\(TrainingMath.number(hi)) \(unit)"
@@ -707,10 +708,17 @@ struct KettlebellsEditor: View {
         VStack(alignment: .leading, spacing: 18) {
             ItemList(rows: GymArea.kettlebells.items.map { GymCheckRow.item($0, gym: $gym) })
             if gym.items.contains("kettlebells") {
+                let user = model.units.load.rawValue
+                let unit = gym.weights?.kettlebell_unit ?? user
+                // The numbers stay as typed: switching says what's printed on them.
+                ChoiceRow(label: "Marked in", options: [("lb", "lb"), ("kg", "kg")], selection: Binding(
+                    get: { unit }, set: { $gym.weights.wrappedValue.kettlebell_unit = $0 == user ? nil : $0 }))
                 VStack(alignment: .leading, spacing: 8) {
-                    GroupHeading("Bells here", inset: false)
-                    Text("Tap one to take it off.").font(.subheadline).foregroundStyle(Palette.secondary)
-                    NumberChips(unit: model.units.load.rawValue, values: Binding(
+                    GroupHeading("Bells here, \(unit)", inset: false)
+                    if !(gym.weights?.kettlebells ?? []).isEmpty {
+                        Text("Tap one to take it off.").font(.subheadline).foregroundStyle(Palette.secondary)
+                    }
+                    NumberChips(unit: unit, values: Binding(
                         get: { gym.weights?.kettlebells ?? [] },
                         set: { $gym.weights.wrappedValue.kettlebells = $0.isEmpty ? nil : $0 }))
                 }
@@ -776,6 +784,7 @@ enum MachineSummary {
             if id == "leg_press" { return ("Plates", true) }
             return ("\(TrainingMath.number(w?.machine_step ?? (unit == "kg" ? 5 : 10))) \(unit) steps", true)
         }
+        if m.all.count > 1 { return ("\(m.all.count) here", false) }
         if m.plates ?? (id == "leg_press") { return ("Plates", false) }
         if m.values != nil { return ("Uneven", false) }
         let u = m.unit ?? unit
@@ -786,17 +795,119 @@ enum MachineSummary {
 /// One machine's numbers: how it loads, what's printed on its stack, and add-ons.
 struct MachineEditor: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     let id: String
     @Binding var gym: Gym
     @State private var adding: Double?
+    /// Which of the gym's machines of this kind is open (0 is the first).
+    @State private var index = 0
+    @State private var guess: MachineHistory.Guess?
+    @State private var confirmRemove = false
 
-    var m: Binding<MachineWeights> {
+    /// Every machine of this kind: the entry, with its others.
+    var base: Binding<MachineWeights> {
         Binding(get: { gym.weights?.machines?[id] ?? MachineWeights() },
                 set: { new in
                     var all = gym.weights?.machines ?? [:]
                     all[id] = new == MachineWeights() ? nil : new
                     $gym.weights.wrappedValue.machines = all.isEmpty ? nil : all
                 })
+    }
+
+    /// The one open now.
+    var m: Binding<MachineWeights> {
+        Binding(get: { base.wrappedValue.variant(index) },
+                set: { new in
+                    var b = base.wrappedValue
+                    if index == 0 {
+                        var first = new
+                        first.others = b.others
+                        b = first
+                    } else if (b.others ?? []).indices.contains(index - 1) {
+                        let k = index - 1
+                        var o = new
+                        o.others = nil
+                        b.others?[k] = o
+                    }
+                    base.wrappedValue = b
+                })
+    }
+
+    var count: Int { base.wrappedValue.all.count }
+    var label: (Int) -> String { { base.wrappedValue.label($0, machine: GymArea.name(id)) } }
+
+    /// Two or more of this machine: pick the one to edit, and its name.
+    @ViewBuilder var whichOne: some View {
+        if count > 1 {
+            if count <= 3 {
+                ChoiceRow(label: "Which one", options: (0..<count).map { (label($0), $0) }, selection: $index)
+            } else {
+                Picker("Which one", selection: $index) { ForEach(0..<count, id: \.self) { Text(label($0)).tag($0) } }
+                    .pickerStyle(.menu).tint(Palette.text)
+            }
+            CardGroup {
+                LabeledField(label: "Name") {
+                    TextField("\(GymArea.name(id)) \(index + 1)", text: Binding(get: { m.wrappedValue.name ?? "" },
+                                                                             set: { m.wrappedValue.name = $0.isEmpty ? nil : $0 }))
+                }
+            }
+        }
+    }
+
+    /// "+ Another lat pulldown", and taking an extra one away.
+    @ViewBuilder var anotherOne: some View {
+        HStack(spacing: 10) {
+            if count < 6 {
+                Button {
+                    var b = base.wrappedValue
+                    b.others = (b.others ?? []) + [MachineWeights()]
+                    base.wrappedValue = b
+                    index = count - 1
+                } label: {
+                    Text("+ Another \(GymArea.name(id).lowercased())").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44)
+                        .foregroundStyle(Palette.text).overlay { Capsule().strokeBorder(Palette.stroke, lineWidth: 1.5) }
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
+            if index > 0 {
+                Button(role: .destructive) { confirmRemove = true } label: {
+                    Text("Remove").font(.subheadline.weight(.semibold)).padding(.horizontal, 12).frame(minHeight: 44)
+                }
+                .buttonStyle(.plain).foregroundStyle(Palette.danger)
+                .accessibilityLabel("Remove \(label(index))")
+                .confirmationDialog("Remove \(label(index))?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                    Button("Remove", role: .destructive) {
+                        var b = base.wrappedValue
+                        b.others?.remove(at: index - 1)
+                        if b.others?.isEmpty == true { b.others = nil }
+                        index -= 1
+                        base.wrappedValue = b
+                    }
+                }
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    /// "47.5 and 70 kg, logged as 104.5 and 154 lb": round numbers in the other unit.
+    @ViewBuilder func history(unit: String, userUnit: String) -> some View {
+        // The history can't tell two of a kind apart, so it speaks only when there's one.
+        if let g = guess, count == 1 {
+            let list = { (v: [Double]) in v.map { TrainingMath.number($0) }.joined(separator: " and ") }
+            VStack(alignment: .leading, spacing: 6) {
+                GroupHeading("In your history", inset: false)
+                Text("\(list(g.printed)) \(g.unit), logged as \(list(g.logged)) \(userUnit)")
+                    .font(.body).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
+                if unit != g.unit {
+                    Button { m.wrappedValue.unit = g.unit == userUnit ? nil : g.unit } label: {
+                        Text("Mark it in \(g.unit)").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44)
+                            .foregroundStyle(Palette.text).overlay { Capsule().strokeBorder(Palette.stroke, lineWidth: 1.5) }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 
     var body: some View {
@@ -808,6 +919,7 @@ struct MachineEditor: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 drawing(plates: plates, unit: unit, fallback: fallback).frame(maxWidth: .infinity).frame(minHeight: 120)
+                if id != "smith_machine" { whichOne }
                 if id == "smith_machine" {
                     LabeledWell(label: "The bar counts as", unit: userUnit, value: Binding(
                         get: { gym.weights?.smith_bar }, set: { $gym.weights.wrappedValue.smith_bar = $0.flatMap { $0 >= 0 ? $0 : nil } }))
@@ -822,13 +934,27 @@ struct MachineEditor: View {
                         ChoiceRow(label: "Loads with", options: [("Weight stack", false), ("Plates", true)], selection: Binding(
                             get: { plates }, set: { m.wrappedValue.plates = $0 == (id == "leg_press") ? nil : $0 }))
                     }
-                    if plates && id != "cable_machine" { plateSettings(userUnit: userUnit, unit: unit) } else { stackSettings(unit: unit, userUnit: userUnit, fallback: fallback) }
+                    if plates && id != "cable_machine" { plateSettings(userUnit: userUnit, unit: unit) } else {
+                        stackSettings(unit: unit, userUnit: userUnit, fallback: fallback)
+                        history(unit: unit, userUnit: userUnit)
+                    }
+                    anotherOne
                 }
             }
             .padding(.horizontal, 20).padding(.bottom, 32)
         }
         .screenBackground()
         .navigationTitle(GymArea.name(id))
+        .task {
+            let (db, units, gymId, machine) = (model.db, model.units, gym.id, id)
+            guess = await Task.detached { MachineHistory.guess(kg: (try? MachineHistory.loads(db, machine: machine, gymId: gymId)) ?? [], units: units) }.value
+            if DebugFlags.bool("OpenWeightsGymAnother"), count == 1 { // simulator screenshots
+                var b = base.wrappedValue
+                b.others = [MachineWeights(unit: "kg", min: 5, step: 5, max: 100, name: "By the window")]
+                base.wrappedValue = b
+                index = 1
+            }
+        }
     }
 
     @ViewBuilder func drawing(plates: Bool, unit: String, fallback: Double) -> some View {

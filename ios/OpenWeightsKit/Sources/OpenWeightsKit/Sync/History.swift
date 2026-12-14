@@ -139,7 +139,9 @@ public enum DataExport {
     static let skippedTables: Swift.Set<String> = ["setting", "applied_item", "grdb_migrations", "sqlite_sequence"]
     static let skippedSettings: Swift.Set<String> = ["account"]
 
-    public static func json(_ db: AppDatabase, appVersion: String, now: Date = .now) throws -> Data {
+    /// `deviceSettings` are kept outside the database (the App color lives in the App Group so the
+    /// widgets can read it); they join `settings` under their own keys.
+    public static func json(_ db: AppDatabase, appVersion: String, deviceSettings: [String: JSONValue] = [:], now: Date = .now) throws -> Data {
         try db.writer.read { db in
             var root: [String: JSONValue] = [
                 "format": .string(format),
@@ -155,6 +157,7 @@ public enum DataExport {
                 let text: String = row["value"]
                 settings[key] = (try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))) ?? .string(text)
             }
+            settings.merge(deviceSettings) { stored, _ in stored }
             root["settings"] = .object(settings)
             root["history"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(history(db)))
             var tables: [String: JSONValue] = [:]

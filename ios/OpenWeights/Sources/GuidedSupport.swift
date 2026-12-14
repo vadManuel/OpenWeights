@@ -313,11 +313,11 @@ extension WorkoutDraft {
     /// "280 × 5", "+20 × 8", "12 reps", "0:45", "100 · 40 m".
     func hero(item i: Int, set j: Int) -> (main: String, unit: String?) {
         let s = items[i].sets[j]
-        let load = s.load.map { TrainingMath.number($0) }
+        let load = s.load.map { TrainingMath.number(items[i].shown($0)) }
         switch items[i].measure(of: s) {
         case .loadTime:
             let t = Duration.seconds(s.timeS ?? s.targetTimeS ?? 0).formatted(.time(pattern: .minuteSecond))
-            if let l = s.load, l != 0 { return ("\(t) · \(TrainingMath.number(l))", nil) }
+            if let l = s.load, l != 0 { return ("\(t) · \(TrainingMath.number(items[i].shown(l)))", nil) }
             return (t, nil)
         case .loadReps: return ("\(load ?? "–") × \(s.reps.map(String.init) ?? "–")", nil)
         case .bodyweight:
@@ -348,13 +348,14 @@ extension WorkoutDraft {
         let weight = { (x: Double) in "\(TrainingMath.number(x)) \(unit)" }
         let held = Self.heldWords
         let gear = gearInWords(item: i, set: j, unit: unit)
+        let unit = it.shownUnit(unit)
         var line: String
         switch it.measure(of: s) {
         case .time, .loadTime:
             line = "Hold \(held(s.timeS ?? s.targetTimeS ?? 0))" + (gear.map { " with \($0)" } ?? "")
         case .loadReps:
             switch it.implement {
-            case .dumbbells?, .kettlebells?: line = "\(reps) \(repWord)" + (gear.map { " with \($0)" } ?? "")
+            case .dumbbells?, .kettlebells?, .bells?: line = "\(reps) \(repWord)" + (gear.map { " with \($0)" } ?? "")
             default: line = "\(gear ?? "–") × \(reps)" + (it.perSide == true ? " each \(it.sideWord)" : "")
             }
         case .bodyweight:
@@ -382,10 +383,10 @@ extension WorkoutDraft {
     func gearInWords(item i: Int, set j: Int, unit: String) -> String? {
         let it = items[i]
         guard let l = it.sets[j].load, l != 0 else { return nil }
-        let weight = "\(TrainingMath.number(l)) \(unit)"
+        let weight = "\(TrainingMath.number(it.shown(l))) \(it.shownUnit(unit))"
         switch it.implement {
         case .dumbbells?: return it.oneDumbbell ? "a \(weight) dumbbell" : "\(weight) dumbbells"
-        case .kettlebells?: return "a \(weight) kettlebell"
+        case .kettlebells?, .bells?: return "a \(weight) kettlebell"
         case .plateLoaded(nil, _)?: return "\(weight) of plates"
         default: return weight
         }
@@ -402,7 +403,8 @@ extension WorkoutDraft {
             parts.append(newExercise || grouped ? (grouped ? items[i].name : "Next: \(items[i].name)") : "Set \(j + 1) of \(items[i].sets.count)")
             switch items[i].measure(of: s) {
             case .loadReps, .loadDistance:
-                if let l = s.load { parts.append("\(TrainingMath.number(l)) \(unit)") }
+                let said = items[i].mark.map { $0.unit == "kg" ? "kilos" : "pounds" } ?? unit
+                if let l = s.load { parts.append("\(TrainingMath.number(items[i].shown(l))) \(said)") }
                 if let r = s.reps { parts.append("\(r) reps") }
             case .bodyweight, .reps:
                 if let r = s.reps { parts.append("\(r) reps") }

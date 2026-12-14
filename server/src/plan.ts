@@ -427,8 +427,7 @@ const MACHINE_SET = new Set<string>([...MACHINE_IDS, ...LEGACY_MACHINE_IDS]);
 const MachineLoad = z.number().positive().max(1000);
 
 /** One machine's own numbers (docs/snapshot-schema.md → MachineWeights), in its unit. */
-export const MachineWeights = z
-  .strictObject({
+const MachineFields = {
     unit: z
       .enum(["lb", "kg"], { error: 'unit is "lb" or "kg"' })
       .optional()
@@ -446,11 +445,28 @@ export const MachineWeights = z
     addons: z.array(z.number().positive().max(50)).max(6).optional().describe("Small weights that add to any pin, in any combination."),
     sled: MachineLoad.optional().describe("Plate-loaded: what the sled counts as. Omit if unknown."),
     stacks: int(1, 2).optional().describe("cable_machine: one stack or two."),
+    name: z.string().trim().min(1).max(40).optional().describe("What the user calls this one, when the gym has more than one."),
+};
+
+function checkMachine(m: { min?: number; max?: number; values?: number[] }, ctx: z.RefinementCtx) {
+  const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
+  if (m.min !== undefined && m.max !== undefined && m.min > m.max) issue("min", `min (${m.min}) is more than max (${m.max})`);
+  if (m.values?.some((v, i) => i > 0 && v <= m.values![i - 1]!)) issue("values", "values go lightest first, each heavier than the last");
+}
+
+const OtherMachine = z.strictObject(MachineFields).superRefine(checkMachine);
+
+export const MachineWeights = z
+  .strictObject({
+    ...MachineFields,
+    others: z
+      .array(OtherMachine)
+      .max(5)
+      .optional()
+      .describe("More of the same machine with their own numbers (a second lat pulldown in kg), each with a name the user knows it by."),
   })
   .superRefine((m, ctx) => {
-    const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
-    if (m.min !== undefined && m.max !== undefined && m.min > m.max) issue("min", `min (${m.min}) is more than max (${m.max})`);
-    if (m.values?.some((v, i) => i > 0 && v <= m.values![i - 1]!)) issue("values", "values go lightest first, each heavier than the last");
+    checkMachine(m, ctx);
     // With plates: true any pin numbers are kept but unused (the phone keeps them so
     // switching back to the stack doesn't lose them).
   });
@@ -483,6 +499,10 @@ export const AvailableWeights = z.strictObject({
     ])
     .optional(),
   kettlebells: z.array(z.number().positive()).max(30).optional(),
+  kettlebell_unit: z
+    .enum(["lb", "kg"], { error: 'kettlebell_unit is "lb" or "kg"' })
+    .optional()
+    .describe("What's printed on the bells, when it isn't the user's load unit; kettlebells are then in this unit."),
   barbell: z.number().positive().optional(),
   plates: z.array(z.number().positive()).max(30).optional().describe("One per pair."),
   machine_step: z.number().positive().optional(),

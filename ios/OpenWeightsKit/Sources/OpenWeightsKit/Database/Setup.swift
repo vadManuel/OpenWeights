@@ -20,16 +20,20 @@ public struct ExerciseSetup: Codable, FetchableRecord, PersistableRecord, Sendab
     public var attachment: String?
     /// Seat, pad or anything else: "Thigh pad on notch 4".
     public var note: String?
+    /// Which of the gym's machines of this kind (0 = the first), when it has more than one.
+    public var machine: Int?
     public var updatedAt: Date
 
     public init(gymId: String, exerciseId: String, sledKg: Double? = nil, pulley: Int? = nil,
-                attachment: String? = nil, note: String? = nil, updatedAt: Date = .now) {
+                attachment: String? = nil, note: String? = nil, machine: Int? = nil, updatedAt: Date = .now) {
         self.gymId = gymId; self.exerciseId = exerciseId; self.sledKg = sledKg; self.pulley = pulley
-        self.attachment = attachment; self.note = note; self.updatedAt = updatedAt
+        self.attachment = attachment; self.note = note; self.machine = machine; self.updatedAt = updatedAt
     }
 
     /// Nothing saved worth showing.
-    public var isEmpty: Bool { sledKg == nil && pulley == nil && (attachment ?? "").isEmpty && (note ?? "").isEmpty }
+    public var isEmpty: Bool {
+        sledKg == nil && pulley == nil && (attachment ?? "").isEmpty && (note ?? "").isEmpty && (machine ?? 0) == 0
+    }
 
     /// Attachments to pick from on a cable.
     public static let attachments = ["Single handle", "Two handles", "Straight bar", "V-handle", "Rope", "Lat bar", "Ankle strap"]

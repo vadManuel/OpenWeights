@@ -90,12 +90,13 @@ struct HistoryTests {
         try db.setSetting(.account, AccountSettings(token: "SECRET-TOKEN", server: URL(string: "https://x.example")!))
         try db.writer.write { try Gym(name: "Home garage", items: ["barbell"]).insert($0) }
 
-        let data = try DataExport.json(db, appVersion: "test")
+        let data = try DataExport.json(db, appVersion: "test", deviceSettings: ["app_color": .string("pink")])
         let text = String(decoding: data, as: UTF8.self)
         #expect(!text.contains("SECRET-TOKEN"))
         let root = try JSONDecoder().decode(JSONValue.self, from: data)
         #expect(root["format"] == .string("openweights-export"))
         #expect(root["settings"]?["units"]?["load"] == .string("lb"))
+        #expect(root["settings"]?["app_color"] == .string("pink"))
         if case .array(let gyms)? = root["tables"]?["gym"] { #expect(gyms.count == 1) } else { Issue.record("no gyms") }
         if case .array(let sets)? = root["tables"]?["set_log"] { #expect(sets.count == 4) } else { Issue.record("no sets") }
 

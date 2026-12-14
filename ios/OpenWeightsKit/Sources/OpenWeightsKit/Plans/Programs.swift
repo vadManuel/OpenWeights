@@ -26,13 +26,14 @@ public struct ProgramSchedule: Sendable, Equatable {
             let weekStart = calendar.adding(days: 7 * (week.week - 1), to: program.start_date)
             for (i, ref) in program.rotation.enumerated() {
                 guard var s = templates[ref] else { continue }
-                let date: String
+                var date: String
                 if useDays, let day = program.days?[i] {
                     date = (0..<7).map { calendar.adding(days: $0, to: weekStart) }.first { calendar.weekdayKey($0) == day } ?? weekStart
                 } else {
                     date = calendar.adding(days: i * 7 / max(1, program.rotation.count), to: weekStart)
                 }
                 s.ref = "w\(week.week)-\(i + 1)"
+                if let moved = program.moved?[s.ref] { date = moved }
                 s.date = date
                 s.encouragement = week.encouragement.flatMap { i < $0.count ? $0[i] : nil }
                 s.blocks = s.blocks.map { Self.adjust($0, rpeOffset: week.rpe_offset ?? 0, volume: week.volume_scale ?? 1) }
@@ -105,6 +106,35 @@ public struct Programs: Sendable {
         try db.writer.read { db in
             let ids = try String.fetchAll(db, sql: "SELECT plan_id FROM session WHERE plan_id LIKE ?", arguments: ["\(programId):%"])
             return Set(ids.map { String($0.dropFirst(programId.count + 1)) })
+        }
+    }
+
+    /// Moves one planned workout to another day: a program's entry ("w2-3") or a plan's
+    /// session (by ref). Kept in the plan as received, so backups and the week views carry it.
+    public func move(planId: String, ref: String, to day: String) throws {
+        try db.writer.write { db in
+            guard var record = try PlanRecord.fetchOne(db, key: planId) else { return }
+            if record.kind == "program" {
+                guard case .object(var root) = record.payload, case .object(var program)? = root["program"] else { return }
+                var moved: [String: JSONValue] = [:]
+                if case .object(let m)? = program["moved"] { moved = m }
+                moved[ref] = .string(day)
+                program["moved"] = .object(moved)
+                root["program"] = .object(program)
+                record.payload = .object(root)
+            } else {
+                guard case .object(var root) = record.payload, case .object(var plan)? = root["plan"],
+                      case .array(var sessions)? = plan["sessions"] else { return }
+                for i in sessions.indices {
+                    guard case .object(var o) = sessions[i], o["ref"] == .string(ref) else { continue }
+                    o["date"] = .string(day)
+                    sessions[i] = .object(o)
+                }
+                plan["sessions"] = .array(sessions)
+                root["plan"] = .object(plan)
+                record.payload = .object(root)
+            }
+            try record.update(db)
         }
     }
 

@@ -23,6 +23,17 @@ public struct LoadResolver: Sendable {
         case plateLoaded(sled: Double?, platePairs: [Double])
         /// A stack with its own numbers: uneven pins, add-ons, or marked in the other unit.
         case machine(MachineStack)
+        /// Kettlebells marked in the other unit (16 kg bells in a pound gym): the bells are
+        /// the stack's pins, with no add-ons.
+        case bells(MachineStack)
+
+        /// Numbers printed in another unit than the user's: sets show and take loads in it.
+        public var marked: MachineStack? {
+            switch self {
+            case let .machine(m) where abs(m.factor - 1) > 1e-9, let .bells(m) where abs(m.factor - 1) > 1e-9: m
+            default: nil
+            }
+        }
     }
 
     /// A stack set up in the gym editor, resolved: every load it makes in the user's unit,
@@ -60,6 +71,9 @@ public struct LoadResolver: Sendable {
 
     /// Sled weights for this gym's plate-loaded machines, by exercise id, in the user's units.
     public var sleds: [String: Double] = [:]
+    /// Which of the gym's machines of a kind an exercise uses, by exercise id (0 = the first),
+    /// when the gym has more than one (two lat pulldowns).
+    public var machineChoice: [String: Int] = [:]
 
     /// Equipment that loads through a stack or horns: the named machines, cables, the leg
     /// press, and the old "machines" item.
@@ -102,7 +116,7 @@ public struct LoadResolver: Sendable {
         let lb = units.load == .lb
         let plates = w?.plates ?? (lb ? [45, 45, 45, 45, 25, 10, 5, 5, 2.5] : [20, 20, 20, 20, 10, 5, 2.5, 2.5, 1.25])
         let machine = usable.first { Self.machineIds.contains($0) }
-        let settings = machine.flatMap { machineWeights($0, gym: gym) }
+        let settings = machine.flatMap { machineWeights($0, gym: gym)?.variant(machineChoice[exercise.id]) }
         if let machine, settings?.plates ?? (machine == "leg_press") {
             let sled = sleds[exercise.id] ?? settings?.sled.map { $0 * factor(settings?.unit) }
             return .plateLoaded(sled: sled, platePairs: plates)
@@ -122,6 +136,11 @@ public struct LoadResolver: Sendable {
             return .dumbbells(list)
         }
         if usable.contains("kettlebells") {
+            if let bells = w?.kettlebells, let unit = w?.kettlebell_unit, unit != units.load.rawValue {
+                let f = factor(unit)
+                let sorted = bells.sorted()
+                return .bells(MachineStack(loads: sorted.map { ($0 * f * 1000).rounded() / 1000 }, pins: sorted, addons: [], unit: unit, factor: f))
+            }
             return .kettlebells(w?.kettlebells ?? (lb ? [18, 26, 35, 44, 53, 62, 70] : [8, 12, 16, 20, 24, 28, 32]))
         }
         if machine != nil {
@@ -167,7 +186,7 @@ public struct LoadResolver: Sendable {
         case .dumbbells(let list), .kettlebells(let list):
             let sorted = list.sorted()
             return sorted.last { $0 <= target + 1e-6 } ?? sorted.first ?? target
-        case .machine(let m):
+        case .machine(let m), .bells(let m):
             return m.loads.last { $0 <= target + 1e-6 } ?? m.loads.first ?? target
         case let .stack(step, max):
             let v = Swift.max(step, (target / step).rounded(.down) * step)

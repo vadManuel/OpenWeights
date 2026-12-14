@@ -11,11 +11,38 @@ extension AppModel {
         setups[exerciseId] ?? ExerciseSetup(gymId: activeWorkout?.gymId ?? "", exerciseId: exerciseId)
     }
 
+    /// The gym's machines of an exercise's kind when it has more than one (two lat pulldowns):
+    /// the machine's id and each one's name, in order.
+    func machineChoices(for exerciseId: String) -> (id: String, labels: [String])? {
+        guard let ex = Catalog.shared.exercise(exerciseId), let gym = gyms.first(where: { $0.id == activeWorkout?.gymId }) else { return nil }
+        let owned = Catalog.shared.owned(gym.items)
+        let ids = ([ex.equipment] + ex.equipment_alternatives).flatMap { $0 }
+        guard let id = ids.first(where: { LoadResolver.machineIds.contains($0) && owned.contains($0) }),
+              let m = LoadResolver(units: units).machineWeights(id, gym: gym), m.all.count > 1 else { return nil }
+        return (id, m.all.indices.map { m.label($0, machine: GymArea.name(id)) })
+    }
+
     /// Saves a setup. A new sled weight changes what open sets of that machine weigh in
-    /// total (the plates stay the same), so their loads move by the difference.
+    /// total (the plates stay the same), so their loads move by the difference. Another
+    /// machine of the kind loads differently: open sets round onto its numbers.
     func saveSetup(_ new: ExerciseSetup) {
         let old = setups[new.exerciseId]?.sledKg
+        let oldMachine = setups[new.exerciseId]?.machine ?? 0
         do { try db.saveSetup(new) } catch { message = "Couldn't save the setup: \(error.localizedDescription)"; return }
+        if oldMachine != new.machine ?? 0, var w = activeWorkout, let ex = Catalog.shared.exercise(new.exerciseId) {
+            let gym = gyms.first { $0.id == w.gymId }
+            if let r = try? workouts.resolver(units, gym: gym) {
+                let imp = r.implement(for: ex, gym: gym)
+                for i in w.items.indices where w.items[i].exerciseId == new.exerciseId {
+                    w.items[i].implement = imp
+                    for j in w.items[i].sets.indices where !w.items[i].sets[j].done {
+                        w.items[i].sets[j].load = w.items[i].sets[j].load.map { r.round($0, with: imp) }
+                        w.items[i].sets[j].suggestedLoad = w.items[i].sets[j].suggestedLoad.map { r.round($0, with: imp) }
+                    }
+                }
+                activeWorkout = w
+            }
+        }
         if old != new.sledKg, var w = activeWorkout {
             let delta = units.load(fromKg: new.sledKg ?? 0) - units.load(fromKg: old ?? 0)
             for i in w.items.indices where w.items[i].exerciseId == new.exerciseId {
@@ -51,6 +78,23 @@ extension AppModel {
 }
 
 extension WorkoutDraft.Item {
+    /// Loads as printed on the stack or bell when it's marked in the other unit (a kg stack
+    /// in a pound gym): sets show and take this number. Stored loads stay in the user's unit.
+    var mark: LoadResolver.MachineStack? { implement?.marked }
+
+    /// A load in the user's unit, as shown: on a marked stack, its own number.
+    func shown(_ load: Double) -> Double { mark.map { $0.onStack(load) } ?? load }
+
+    /// The unit sets show: the stack's own when it's marked in the other unit.
+    func shownUnit(_ user: String) -> String { mark?.unit ?? user }
+
+    /// A field's binding for a load, typed as shown and stored in the user's unit.
+    func shownBinding(_ load: Binding<Double?>) -> Binding<Double?> {
+        guard let m = mark else { return load }
+        return Binding(get: { load.wrappedValue.map { m.onStack($0) } },
+                       set: { load.wrappedValue = $0.map { ($0 * m.factor * 1000).rounded() / 1000 } })
+    }
+
     /// One dumbbell, one hand: a one-arm row or press holds a single dumbbell.
     var oneDumbbell: Bool {
         guard case .dumbbells? = implement else { return false }

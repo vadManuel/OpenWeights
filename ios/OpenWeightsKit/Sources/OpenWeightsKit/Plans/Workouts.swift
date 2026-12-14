@@ -592,7 +592,9 @@ public struct Workouts: Sendable {
     /// A load resolver for a gym, with its saved sled weights.
     public func resolver(_ units: Units, gym: Gym?) throws -> LoadResolver {
         var r = LoadResolver(units: units, catalog: catalog)
-        r.sleds = try db.setups(gymId: gym?.id).compactMapValues { $0.sledKg.map { units.load(fromKg: $0) } }
+        let setups = try db.setups(gymId: gym?.id)
+        r.sleds = setups.compactMapValues { $0.sledKg.map { units.load(fromKg: $0) } }
+        r.machineChoice = setups.compactMapValues(\.machine)
         return r
     }
 

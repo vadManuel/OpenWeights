@@ -34,6 +34,9 @@ public struct AvailableWeights: Codable, Sendable, Equatable, Hashable {
 
     public var dumbbells: Dumbbells?
     public var kettlebells: [Double]?
+    /// What's printed on the bells, "lb" or "kg", when it isn't the user's load unit; the
+    /// numbers in `kettlebells` are then in this unit (a kilogram set in a pound gym).
+    public var kettlebell_unit: String?
     public var barbell: Double?
     public var plates: [Double]?
     public var machine_step: Double?
@@ -50,8 +53,8 @@ public struct AvailableWeights: Codable, Sendable, Equatable, Hashable {
     public init(dumbbells: Dumbbells? = nil, kettlebells: [Double]? = nil, barbell: Double? = nil,
                 plates: [Double]? = nil, machine_step: Double? = nil, machine_max: Double? = nil,
                 ez_bar: Double? = nil, trap_bar: Double? = nil, smith_bar: Double? = nil,
-                machines: [String: MachineWeights]? = nil) {
-        self.dumbbells = dumbbells; self.kettlebells = kettlebells; self.barbell = barbell
+                machines: [String: MachineWeights]? = nil, kettlebell_unit: String? = nil) {
+        self.dumbbells = dumbbells; self.kettlebells = kettlebells; self.kettlebell_unit = kettlebell_unit; self.barbell = barbell
         self.plates = plates; self.machine_step = machine_step; self.machine_max = machine_max
         self.ez_bar = ez_bar; self.trap_bar = trap_bar; self.smith_bar = smith_bar
         self.machines = machines
@@ -78,11 +81,38 @@ public struct MachineWeights: Codable, Sendable, Equatable, Hashable {
     public var sled: Double?
     /// Cable machines: one stack or two.
     public var stacks: Int?
+    /// What the user calls this one when the gym has more than one ("By the window").
+    public var name: String?
+    /// More of the same machine with their own numbers (a second lat pulldown in kg). Their
+    /// own `others` are ignored.
+    public var others: [MachineWeights]?
 
     public init(unit: String? = nil, plates: Bool? = nil, min: Double? = nil, step: Double? = nil, max: Double? = nil,
-                values: [Double]? = nil, addons: [Double]? = nil, sled: Double? = nil, stacks: Int? = nil) {
+                values: [Double]? = nil, addons: [Double]? = nil, sled: Double? = nil, stacks: Int? = nil,
+                name: String? = nil, others: [MachineWeights]? = nil) {
         self.unit = unit; self.plates = plates; self.min = min; self.step = step; self.max = max
         self.values = values; self.addons = addons; self.sled = sled; self.stacks = stacks
+        self.name = name; self.others = others
+    }
+
+    /// Every machine of this kind at the gym: this one first, then the others.
+    public var all: [MachineWeights] {
+        var first = self
+        first.others = nil
+        return [first] + (others ?? []).map { var o = $0; o.others = nil; return o }
+    }
+
+    /// One of them by its place in `all` (0 is this one); the first when it's out of range.
+    public func variant(_ index: Int?) -> MachineWeights {
+        let list = all
+        return list.indices.contains(index ?? 0) ? list[index ?? 0] : list[0]
+    }
+
+    /// The name to show for the one at `index`: its own, else "<Machine> 1", "<Machine> 2".
+    public func label(_ index: Int, machine: String) -> String {
+        let list = all
+        let n = list.indices.contains(index) ? (list[index].name ?? "").trimmingCharacters(in: .whitespaces) : ""
+        return n.isEmpty ? "\(machine) \(index + 1)" : n
     }
 
     /// The pins, lightest first, in the machine's unit. Without a heaviest, an even stack

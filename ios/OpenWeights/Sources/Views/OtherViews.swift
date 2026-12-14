@@ -1517,7 +1517,12 @@ struct YourDataSection: View {
         let url = FileManager.default.temporaryDirectory.appending(path: "OpenWeights-\(json ? "export" : "workouts")-\(day).\(json ? "json" : "csv")")
         do {
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
-            let data = json ? try DataExport.json(model.db, appVersion: version)
+            let group = UserDefaults(suiteName: AccentChoice.appGroup)
+            let device: [String: JSONValue] = [
+                "app_color": .string(AccentChoice.saved.rawValue),
+                "app_color_icon": .bool(group?.bool(forKey: AccentChoice.iconKey) ?? false),
+            ]
+            let data = json ? try DataExport.json(model.db, appVersion: version, deviceSettings: device)
                             : Data(try DataExport.csv(model.db, units: model.units).utf8)
             try data.write(to: url, options: .atomic)
             shared = SharedFile(url: url)

@@ -611,6 +611,30 @@ describe("live-test fixes", () => {
     expect(payload.gyms[0].weights.machines.cable_machine).toEqual({ unit: "kg", step: 2.5 });
   });
 
+  it("keeps a second machine of a kind with its own name and numbers, and kettlebells marked in kg", async () => {
+    const { client } = await setup();
+    const g = await callJson(client, "save_gym", {
+      id: WORK,
+      add_items: ["lat_pulldown", "kettlebells"],
+      weights: {
+        kettlebells: [8, 12, 16, 20],
+        kettlebell_unit: "kg",
+        machines: { lat_pulldown: { step: 10, name: "Old one", others: [{ unit: "kg", step: 5, max: 100, name: "By the window" }] } },
+      },
+    });
+    expect(g.isError, g.text).toBe(false);
+    expect(g.body.gym.weights.kettlebell_unit).toBe("kg");
+    expect(g.body.gym.weights.machines.lat_pulldown.others).toEqual([{ unit: "kg", step: 5, max: 100, name: "By the window" }]);
+
+    const bad = await callJson(client, "save_gym", {
+      id: WORK,
+      weights: { kettlebell_unit: "stone", machines: { lat_pulldown: { others: [{ min: 50, max: 10, others: [] }] } } },
+    });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toMatch(/kettlebell_unit is "lb" or "kg"/);
+    expect(bad.text).toMatch(/min \(50\) is more than max \(10\)/);
+  });
+
   it("refuses machine entries that don't make sense", async () => {
     const { client } = await setup();
     const save = (machines: Record<string, unknown>) => callJson(client, "save_gym", { id: WORK, weights: { machines } });
