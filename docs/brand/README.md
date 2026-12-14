@@ -12,11 +12,9 @@ whiteboard in the default icon, chalk plates on rubber black in dark mode.
 | `AppIcon-Pink.svg`, `AppIcon-Pink-Dark.svg` | Alternate icon for App color › Pink: `#C42A82` plates (light), `#EC5AA8` (dark) |
 | `AppIcon-Cyan.svg`, `AppIcon-Cyan-Dark.svg` | Alternate icon for App color › Cyan: `#0E7793` plates (light), `#2EC7FF` (dark) |
 
-The PNGs in `ios/OpenWeights/Sources/Assets.xcassets/AppIcon.appiconset` are 1024 px renders
-of these files with no alpha channel (render, then round-trip through JPEG with `sips`). The
-alternate icons (`AppIconPink.appiconset`, `AppIconCyan.appiconset`) share the default tinted
-PNG: tinting removes the color anyway.
-
-For Liquid Glass on the home screen, import the layers into Icon Composer, back to front:
-`icon-layer-0-background.svg`, `icon-layer-1-bar.svg` (bar and collars),
-`icon-layer-2-plates.svg`.
+The app's icons are Icon Composer documents in `ios/OpenWeights/Icons` (`AppIcon.icon`,
+`AppIconPink.icon`, `AppIconCyan.icon`), so the home screen draws them in Liquid Glass: the
+background is the icon's fill, then two glass groups, the bar and collars behind and the plates
+in front, with their own images for dark mode (the colors of `AppIcon-Dark.svg`). iOS makes the
+tinted and clear looks from them. `make_icons.py` writes all three; open one in Icon Composer
+to adjust the glass by hand. The SVGs above stay as the flat reference drawings.

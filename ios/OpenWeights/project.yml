@@ -16,7 +16,16 @@ targets:
   OpenWeights:
     type: application
     platform: iOS
-    sources: [Sources, Shared]
+    sources:
+      - Sources
+      - Shared
+      # Icon Composer documents (layers in glass): the app icon and the App color icons.
+      - path: Icons/AppIcon.icon
+        type: file
+      - path: Icons/AppIconPink.icon
+        type: file
+      - path: Icons/AppIconCyan.icon
+        type: file
     dependencies:
       - package: OpenWeightsKit
       - target: OpenWeightsWidgets
