@@ -161,7 +161,7 @@ struct EarnedSection: View {
                 ForEach(Array(awards.enumerated()), id: \.offset) { _, e in
                     let tier = e.award.tiers[e.tier]
                     Button { open = e.award } label: {
-                        CardRow(title: tier.title, subtitle: "\(tier.metal.rawValue.capitalized), \(e.award.group.rawValue)") {
+                        CardRow(title: tier.title, subtitle: "\(tier.finish), \(e.award.group.rawValue)") {
                             AwardArt(e.award, tier: tier, earned: true, size: 40)
                         } trailing: { EmptyView() }
                     }

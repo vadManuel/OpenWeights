@@ -32,6 +32,10 @@ public struct Award: Sendable, Identifiable, Equatable {
         public var icon: Icon? = nil
         /// For belts: the rank.
         public var rank: Score.Rank? = nil
+
+        /// The finish in words: the metal, or for a rank its plate ("Blue plate"), since six
+        /// plates don't map onto five metals.
+        public var finish: String { rank?.name ?? metal.rawValue.capitalized }
     }
 
     public var id: String
@@ -77,30 +81,42 @@ public enum AwardBook {
         let b = Builder(log: log, units: units, calendar: calendar, today: today)
         let awards = b.all(score: score, target: max(1, targetPerWeek))
         let byDay = Dictionary(grouping: b.sessions, by: \.day)
+        let ordered = b.sessions.sorted { $0.startedAt < $1.startedAt }
         return awards.map { a in
             var a = a
-            a.earnedIn = a.earned.map { day in workout(for: a.id, on: day, byDay[day] ?? [], calendar: calendar) }
+            if a.id == "workouts" {
+                // The 10th workout earned "10 workouts", not whichever came last that day.
+                a.earnedIn = a.earned.indices.map { i in
+                    let k = Int(a.tiers[i].threshold) - 1
+                    return ordered.indices.contains(k) ? ordered[k].id : nil
+                }
+            } else {
+                a.earnedIn = a.earned.map { day in workout(for: a.id, on: day, byDay[day] ?? [], calendar: calendar, log: log) }
+            }
             return a
         }
     }
 
     /// The day's workout that earned an award: the last one that fits it (the run for distance on
     /// foot, a lifting workout for a plate club), else the day's last workout.
-    static func workout(for id: String, on day: String, _ sessions: [TrainingLog.Session], calendar: LocalCalendar) -> String? {
+    static func workout(for id: String, on day: String, _ sessions: [TrainingLog.Session], calendar: LocalCalendar,
+                        log: TrainingLog? = nil) -> String? {
         let hour = { (s: TrainingLog.Session) in Calendar.current.dateComponents(in: calendar.timeZone, from: s.startedAt).hour ?? 12 }
+        let sorted = sessions.sorted { $0.startedAt < $1.startedAt }
+        if id == "first" { return sorted.first?.id }
         let fits: (TrainingLog.Session) -> Bool = switch id {
         case "foot": { $0.cardio.contains { ["run", "walk", "hike"].contains($0.modality) } }
         case "longrun": { $0.cardio.contains { $0.modality == "run" } }
         case "climb": { $0.cardio.contains { $0.modality == "climb" } }
-        case "rank", "bests", "plates", "dumbbell", "memory", "bodyweight", "moved", "explorer", "fullhouse": { !$0.sets.isEmpty }
-        case "hold": { $0.sets.contains { $0.timeS != nil } }
-        case "early": { hour($0) < 7 }
-        case "night": { hour($0) >= 21 }
+        case "rank": { $0.sets.contains { $0.counts && ($0.reps ?? 0) > 0 } }
+        case "bests", "plates", "dumbbell", "memory", "bodyweight", "moved", "explorer", "fullhouse": { !$0.sets.isEmpty }
+        case "hold": { $0.sets.contains { Builder.isHold($0, log?.exercise($0.exerciseId)) } }
+        case "early": { Builder.isEarly(hour($0)) }
+        case "night": { Builder.isNight(hour($0)) }
         case "planned", "programs": { $0.planId != nil }
         case "passport": { $0.gymId != nil }
         default: { _ in true }
         }
-        let sorted = sessions.sorted { $0.startedAt < $1.startedAt }
         return (sorted.last(where: fits) ?? sorted.last)?.id
     }
 
@@ -118,6 +134,22 @@ public enum AwardBook {
         var mi: Bool { units.distance == .mi }
 
         static func metal(_ i: Int) -> Award.Metal { Award.Metal.allCases[min(i, 4)] }
+
+        /// Before 7 am, but not the small hours: a 1 am workout is a late night, not an early start.
+        static func isEarly(_ hour: Int) -> Bool { (4..<7).contains(hour) }
+        static func isNight(_ hour: Int) -> Bool { hour >= 21 || hour < 4 }
+
+        /// A hold, in one go: a plank, a hang, a wall sit, a set done as a hold. Not a stretch or
+        /// foam rolling, a timed conditioning drill (jumping jacks) or a carry.
+        static func isHold(_ set: TrainingLog.WorkSet, _ info: TrainingLog.ExerciseInfo?) -> Bool {
+            guard set.timeS != nil, set.reps == nil else { return false }
+            if set.exerciseId == "one_handed_hang" { return true }
+            guard let info else { return true }
+            return info.measure != .loadDistance && !["mobility", "conditioning", "carry"].contains(info.pattern)
+        }
+
+        /// Stretching and foam rolling: real movement, but not training a muscle group.
+        func isMobility(_ id: String) -> Bool { log.exercise(id)?.pattern == "mobility" }
 
         /// First day a running value reached each threshold.
         func ladder(_ timeline: [(String, Double)], _ thresholds: [Double]) -> [String] {
@@ -186,28 +218,30 @@ public enum AwardBook {
             // Perfect weeks: the weekly target hit.
             var perfect: [(String, Double)] = []
             for (_, list) in byWeek {
-                let sorted = list.sorted { $0.startedAt < $1.startedAt }
-                if sorted.count >= target { perfect.append((sorted[target - 1].day, 1)) }
+                // Days trained, like the target ("days a week"): two workouts on Monday are one day.
+                let days = Set(list.map(\.day)).sorted()
+                if days.count >= target { perfect.append((days[target - 1], 1)) }
             }
-            out.append(make("perfect", "Perfect weeks", .showingUp, .pennant, rule: "Weeks with \(target) or more workouts, your weekly target.",
+            out.append(make("perfect", "Perfect weeks", .showingUp, .pennant, rule: "Weeks you trained on \(target) or more days, your weekly target.",
                             tiers: [1, 5, 10, 25, 52].map { (Double($0), "×\($0)", $0 == 1 ? "A perfect week" : "\($0) perfect weeks") },
                             timeline: cumulative(perfect.sorted { $0.0 < $1.0 }), text: { n($0) }))
 
             // Early bird, night owl.
             var tz = Calendar(identifier: .gregorian); tz.timeZone = calendar.timeZone
             let hour = { (d: Date) in tz.component(.hour, from: d) }
-            out.append(make("early", "Early bird", .showingUp, .stamp, rule: "Workouts started before 7 am.",
+            out.append(make("early", "Early bird", .showingUp, .stamp, rule: "Workouts started between 4 and 7 am.",
                             tiers: [1, 10, 25].map { (Double($0), "\($0)", $0 == 1 ? "Before 7 am" : "\($0) before 7 am") },
-                            timeline: cumulative(s.filter { hour($0.startedAt) < 7 }.map { ($0.day, 1) }), text: { n($0) }))
-            out.append(make("night", "Night owl", .showingUp, .stamp, rule: "Workouts started after 9 pm.",
+                            timeline: cumulative(s.filter { Self.isEarly(hour($0.startedAt)) }.map { ($0.day, 1) }), text: { n($0) }))
+            out.append(make("night", "Night owl", .showingUp, .stamp, rule: "Workouts started after 9 pm, or in the small hours.",
                             tiers: [1, 10, 25].map { (Double($0), "\($0)", $0 == 1 ? "After 9 pm" : "\($0) after 9 pm") },
-                            timeline: cumulative(s.filter { hour($0.startedAt) >= 21 }.map { ($0.day, 1) }), text: { n($0) }))
+                            timeline: cumulative(s.filter { Self.isNight(hour($0.startedAt)) }.map { ($0.day, 1) }), text: { n($0) }))
 
             // Comeback: 4 weeks in a row of training after 3+ weeks off.
             var comebacks: [String] = []
             var prev: String?
             for x in s {
-                if let p = prev, CivilDay.number(x.day) - CivilDay.number(p) >= 21 {
+                // Three weeks off: 21 days with no workout between the two.
+                if let p = prev, CivilDay.number(x.day) - CivilDay.number(p) >= 22 {
                     let w0 = CivilDay.weekStart(CivilDay.number(x.day))
                     let w3 = CivilDay.string(w0 + 21)
                     if (0..<4).allSatisfy({ weeks.contains(w0 + 7 * $0) }),
@@ -227,7 +261,7 @@ public enum AwardBook {
             if let first = s.first {
                 out.append(Award(id: "first", name: "First workout", group: .showingUp, art: .ticket,
                                  tiers: [.init(threshold: 1, mark: "First workout", title: "First workout", metal: .gold)],
-                                 rule: "Your first workout logged.", earned: [first.day], progress: 1, progressText: first.day))
+                                 rule: "Your first workout logged.", earned: [first.day], progress: 1, progressText: "Done"))
             }
             let planned = s.filter { $0.planId != nil }
             out.append(make("planned", "From the plan", .showingUp, .patch(.clipboard), rule: "Workouts done from your assistant's plan.",
@@ -260,7 +294,7 @@ public enum AwardBook {
                 for set in x.sets {
                     let info = log.exercise(set.exerciseId)
                     if seenEx.insert(set.exerciseId).inserted { exercises.append((x.day, 1)) }
-                    if let t = set.timeS, set.reps == nil { holds.append((x.day, Double(t))) }
+                    if Self.isHold(set, info), let t = set.timeS { holds.append((x.day, Double(t))) }
                     guard let load = set.loadKg, load > 0, let reps = set.reps, reps > 0 else { continue }
                     if info?.measure ?? .loadReps == .loadReps { volume += load * Double(reps) }
                     let eq = info?.equipment ?? []
@@ -332,7 +366,7 @@ public enum AwardBook {
             for (_, list) in byWeek {
                 var hit = Set<String>()
                 for x in list.sorted(by: { $0.startedAt < $1.startedAt }) {
-                    for set in x.sets {
+                    for set in x.sets where !isMobility(set.exerciseId) {
                         let prim = Set(log.exercise(set.exerciseId)?.primaryMuscles ?? [])
                         for g in ProgressStats.groups where !g.muscles.isDisjoint(with: prim) { hit.insert(g.name) }
                     }

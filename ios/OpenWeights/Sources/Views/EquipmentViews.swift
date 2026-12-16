@@ -638,51 +638,73 @@ struct ClimbingWallView: View {
 /// its color with its score stamped on, and the next rank is a dashed plate that fills from the
 /// bottom as the score gets closer (after a workout, and anywhere the rank is shown).
 struct RankBarView: View {
-    /// Ranks held, lightest first (no .bar).
+    /// Ranks on the bar, lightest first (no .bar).
     let held: [Score.Rank]
-    /// The next rank, if any, and how full it is (0–1).
+    /// The next rank's dashed place at the end of the plates, and how full it is (0–1).
     var next: Score.Rank?
     var fill: Double = 0
     /// The plate that just landed: outlined in chalk.
     var landed: Score.Rank? = nil
     var scale: CGFloat = 1
-    /// Plates still on their way (the celebration): their place is kept, empty.
-    var hidden: Set<Score.Rank> = []
+    /// A plate sliding on from the right: drawn in the place after `held`, this far right of it.
+    var incoming: Score.Rank? = nil
+    var incomingOffset: CGFloat = 0
+
+    /// The sleeve holds every rank's plate, and no more: it doesn't run on empty.
+    static let places = Score.Rank.allCases.count - 1
 
     var body: some View {
-        let pw = 26 * scale, ph = 150 * scale
-        HStack(spacing: 3 * scale) {
-            // The shaft from the edge, then the collar.
-            Capsule().fill(Palette.steel).overlay { Capsule().strokeBorder(Palette.edge, lineWidth: 1) }
-                .frame(height: 12 * scale).frame(maxWidth: .infinity)
-            RoundedRectangle(cornerRadius: 2).fill(Palette.steel).overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(Palette.edge, lineWidth: 1) }
-                .frame(width: 8 * scale, height: 28 * scale)
-            ForEach(held, id: \.self) { r in
-                RankSidePlate(rank: r, landed: r == landed, scale: scale)
-                    .frame(width: pw, height: ph)
-                    .opacity(hidden.contains(r) ? 0 : 1)
-                    .anchorPreference(key: RankSlots.self, value: .bounds) { [r: $0] }
-                    .transition(.asymmetric(insertion: .scale(scale: 1.6).combined(with: .opacity), removal: .opacity))
-            }
-            if let next {
-                let color = RankPlate(rank: next).color
-                ZStack(alignment: .bottom) {
-                    RoundedRectangle(cornerRadius: 4 * scale).fill(Palette.text.opacity(0.03))
-                    RoundedRectangle(cornerRadius: 3 * scale).fill(color.opacity(0.85))
-                        .frame(height: max(0, (ph - 4) * min(1, max(0, fill)))).padding(2)
-                    RoundedRectangle(cornerRadius: 4 * scale).strokeBorder(color, style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
+        let pw = 26 * scale, ph = 150 * scale, gap = 3 * scale
+        GeometryReader { g in
+            // From the right: a margin, the end cap, the sleeve, the collar; the shaft runs from
+            // the collar to past the screen's left edge.
+            let cap = 12 * scale
+            let sleeveEnd = g.size.width - 38 * scale - cap
+            let sleeveStart = sleeveEnd - CGFloat(Self.places) * (pw + gap) - 6 * scale
+            let collar = sleeveStart - 10 * scale
+            let x = { (i: Int) in sleeveStart + 3 * scale + CGFloat(i) * (pw + gap) }
+            ZStack(alignment: .topLeading) {
+                steel(Capsule(), width: collar + 8, height: 12 * scale, x: -8, mid: ph / 2)
+                steel(RoundedRectangle(cornerRadius: 2), width: 10 * scale, height: 30 * scale, x: collar, mid: ph / 2)
+                steel(RoundedRectangle(cornerRadius: 3), width: sleeveEnd - sleeveStart, height: 18 * scale, x: sleeveStart, mid: ph / 2)
+                steel(RoundedRectangle(cornerRadius: 3), width: cap, height: 22 * scale, x: sleeveEnd, mid: ph / 2)
+                ForEach(Array(held.enumerated()), id: \.element) { i, r in
+                    RankSidePlate(rank: r, landed: r == landed, scale: scale)
+                        .frame(width: pw, height: ph)
+                        .offset(x: x(i))
+                        .anchorPreference(key: RankSlots.self, value: .bounds) { [r: $0] }
                 }
-                .frame(width: pw, height: ph)
-                .anchorPreference(key: RankSlots.self, value: .bounds) { [next: $0] }
+                if let next {
+                    let color = RankPlate(rank: next).color
+                    ZStack(alignment: .bottom) {
+                        RoundedRectangle(cornerRadius: 4 * scale).fill(Palette.text.opacity(0.03))
+                        // Fills from the bottom, like a progress bar.
+                        RoundedRectangle(cornerRadius: 3 * scale).fill(color.opacity(0.85))
+                            .frame(height: max(0, (ph - 4) * min(1, max(0, fill)))).padding(2)
+                        RoundedRectangle(cornerRadius: 4 * scale).strokeBorder(color, style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
+                    }
+                    .frame(width: pw, height: ph)
+                    .offset(x: x(held.count))
+                    .anchorPreference(key: RankSlots.self, value: .bounds) { [next: $0] }
+                    .transition(.opacity)
+                }
+                if let incoming {
+                    RankSidePlate(rank: incoming, scale: scale)
+                        .frame(width: pw, height: ph)
+                        .offset(x: x(held.count) + incomingOffset)
+                }
             }
-            RoundedRectangle(cornerRadius: 3).fill(Palette.steel).overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(Palette.edge, lineWidth: 1) }
-                .frame(width: 22 * scale, height: 16 * scale)
-            Spacer(minLength: 0).frame(maxWidth: 40 * scale)
         }
         .frame(height: ph)
         .accessibilityElement()
         .accessibilityLabel(held.last.map { "\($0.name)" } ?? "No rank yet")
         .accessibilityValue(next.map { "\(Int((fill * 100).rounded())) percent of the way to \($0.name)" } ?? "Top rank")
+    }
+
+    private func steel<S: Shape>(_ shape: S, width: CGFloat, height: CGFloat, x: CGFloat, mid: CGFloat) -> some View {
+        shape.fill(Palette.steel).overlay { shape.stroke(Palette.edge, lineWidth: 1) }
+            .frame(width: max(0, width), height: height)
+            .offset(x: x, y: mid - height / 2)
     }
 
     static func number(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(0))) }
@@ -716,43 +738,56 @@ struct RankSidePlate: View {
     }
 }
 
-/// A rank plate on its way to the bar: it shows face-on (`appear`), turns edge-on and
-/// comes round side-on (`flip`), then is carried onto its place (`travel`), growing or
-/// shrinking to fit it. Drawn in its container's space: `face` is where the disc shows,
-/// `slot` its place on the bar.
-struct FlyingPlate: View, Animatable {
+/// The plate a workout reached, shown big over everything: it grows in face-on (`appear`),
+/// then spins about its upright axis while it shrinks and heads for `end` (`spin`), finishing
+/// edge-on, where the side-on plate takes over and slides onto the bar.
+struct BigRankPlate: View, Animatable {
     let rank: Score.Rank
     var appear: Double
-    var flip: Double
-    var travel: Double
-    let face: CGRect
-    let slot: CGRect
+    var spin: Double
+    let center: CGPoint
+    let end: CGPoint
+    var diameter: CGFloat = 300
 
-    nonisolated var animatableData: AnimatablePair<Double, AnimatablePair<Double, Double>> {
-        get { .init(appear, .init(flip, travel)) }
-        set { appear = newValue.first; flip = newValue.second.first; travel = newValue.second.second }
+    nonisolated var animatableData: AnimatablePair<Double, Double> {
+        get { .init(appear, spin) }
+        set { appear = newValue.first; spin = newValue.second }
     }
 
     var body: some View {
-        let d = face.height
-        if flip < 0.5 {
-            // Face-on, turning away: narrower as it turns.
-            RankBumper(rank: rank, top: RankBarView.number(rank.threshold), diameter: d)
-                .scaleEffect(x: max(0.03, cos(flip * .pi)), y: 1)
-                .scaleEffect(0.6 + 0.4 * appear)
-                .opacity(appear)
-                .position(x: face.midX, y: face.midY)
-        } else {
-            // Side-on: the edge comes round, then the plate is carried to the bar.
-            let start = CGRect(x: face.midX - d * slot.width / slot.height / 2, y: face.minY,
-                               width: d * slot.width / slot.height, height: d)
-            let t = min(1, max(0, travel))
-            let r = CGRect(x: start.minX + (slot.minX - start.minX) * t, y: start.minY + (slot.minY - start.minY) * t,
-                           width: start.width + (slot.width - start.width) * t, height: start.height + (slot.height - start.height) * t)
-            RankSidePlate(rank: rank, scale: r.height / 150)
-                .frame(width: r.width * max(0.08, sin((flip - 0.5) * .pi)), height: r.height)
-                .position(x: r.midX, y: r.midY)
+        let t = spin * spin // slow to start, fast away
+        RankBumper(rank: rank, top: RankBarView.number(rank.threshold), diameter: diameter)
+            .scaleEffect((0.6 + 0.4 * appear) * (1 - 0.7 * spin))
+            .rotation3DEffect(.degrees(450 * spin), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
+            .opacity(appear)
+            .position(x: center.x + (end.x - center.x) * t, y: center.y + (end.y - center.y) * t)
+    }
+}
+
+/// The wave a slammed plate sends out: rings from where it hit, each wider and further
+/// left than the last, fading as they go (`t` 0–1).
+struct ShoveWaves: View, Animatable {
+    var t: Double
+    let origin: CGPoint
+
+    nonisolated var animatableData: Double { get { t } set { t = newValue } }
+
+    var body: some View {
+        Canvas { ctx, _ in
+            guard t > 0, t < 1 else { return }
+            for k in 0..<4 {
+                // Each ring starts a little after the one before.
+                let p = min(1, max(0, (t - Double(k) * 0.08) / (1 - Double(k) * 0.08)))
+                guard p > 0 else { continue }
+                let r = 20 + p * (110 + Double(k) * 70)
+                let c = CGPoint(x: origin.x - p * (40 + Double(k) * 60), y: origin.y)
+                let alpha = (1 - p) * (0.7 - Double(k) * 0.12)
+                ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
+                           with: .color(Palette.text.opacity(alpha)), lineWidth: 3 - Double(k) * 0.5)
+            }
         }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

@@ -199,10 +199,9 @@ struct ExerciseCard: View {
                                    isCurrent: current == .init(item: index, set: j),
                                    canHold: item.canHold == true,
                                    onHold: { on in model.setHold(on, item: index, set: j) },
-                                   onTime: { timing = j }) { done in
+                                   onTime: { timing = j }, onRemove: { model.removeSet(item: index, set: j) }) { done in
                                 model.toggled(item: index, set: j, done: done)
                             }
-                            .removableSet(name: "set \(j + 1)") { model.removeSet(item: index, set: j) }
                         }
                     }
                     Button("Add set") { model.addSet(item: index) }
@@ -332,6 +331,9 @@ struct SetRow: View {
     var canHold = false
     var onHold: (Bool) -> Void = { _ in }
     var onTime: () -> Void = {}
+    /// Swipe the row of fields to remove the set (the swipe covers just that row, so the
+    /// Remove button is the row's height and lines up with it).
+    var onRemove: (() -> Void)? = nil
     var onToggle: (Bool) -> Void = { _ in }
     @ScaledMetric(relativeTo: .title3) private var height: CGFloat = 52
 
@@ -396,6 +398,7 @@ struct SetRow: View {
                 }
                 .accessibilityLabel("Set \(label) done")
             }
+            .removableSet(name: "set \(label)", remove: onRemove)
             if isCurrent, let plates {
                 Label(plates, systemImage: "circle.grid.2x1").font(.footnote).monospacedDigit()
                     .foregroundStyle(Palette.secondary).padding(.leading, 40)
@@ -588,10 +591,9 @@ struct GroupCard: View {
                             if let item = w.items[safe: i], r < item.sets.count, item.sets[r].standIn != true {
                                 SetRow(set: model.binding(item: i, set: r), label: "\(letter)\(n + 1)", measure: item.measure,
                                        unit: model.units.load.rawValue, implement: item.implement,
-                                       isCurrent: current == .init(item: i, set: r)) { done in
+                                       isCurrent: current == .init(item: i, set: r), onRemove: { model.removeSet(item: i, set: r) }) { done in
                                     model.toggled(item: i, set: r, done: done)
                                 }
-                                .removableSet(name: "\(letter)\(n + 1), round \(r + 1)") { model.removeSet(item: i, set: r) }
                             }
                         }
                     }
@@ -1048,14 +1050,19 @@ struct HoldTimerSheet: View {
 
 extension View {
     /// Swipe a set away (iOS 27: rows in the workout's scroll view). Earlier systems: long-press.
-    @ViewBuilder func removableSet(name: String, remove: @escaping () -> Void) -> some View {
-        if #available(iOS 27, *) {
-            swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                Button(role: .destructive, action: remove) { Label("Remove", systemImage: "trash") }
+    @ViewBuilder func removableSet(name: String, remove: (() -> Void)?) -> some View {
+        if let remove {
+            if #available(iOS 27, *) {
+                // Words, no icon: it sits centred in the row's 52 pt.
+                swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button("Remove", role: .destructive, action: remove)
+                }
+                .accessibilityAction(named: "Remove \(name)", remove)
+            } else {
+                contextMenu { Button(role: .destructive, action: remove) { Label("Remove \(name)", systemImage: "trash") } }
             }
-            .accessibilityAction(named: "Remove \(name)", remove)
         } else {
-            contextMenu { Button(role: .destructive, action: remove) { Label("Remove \(name)", systemImage: "trash") } }
+            self
         }
     }
 

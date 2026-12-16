@@ -185,7 +185,7 @@ struct AwardSheet: View {
                     AwardArt(award, size: 180).padding(.top, 8)
                     Text(title).font(.stamped(28, weight: .black)).foregroundStyle(Palette.text).multilineTextAlignment(.center).padding(.top, 18)
                     if let top = award.top, let day = award.lastEarned {
-                        Text("\(top.metal.rawValue.capitalized) · earned \(longDay(day))").font(.subheadline.weight(.bold)).foregroundStyle(Palette.secondary).padding(.top, 6)
+                        Text("\(top.finish) · earned \(longDay(day))").font(.subheadline.weight(.bold)).foregroundStyle(Palette.secondary).padding(.top, 6)
                     }
                     Text(award.group == .secret && !award.isEarned ? "Found by doing something a little unusual. Keep training." : award.rule)
                         .font(.body).foregroundStyle(Palette.text).multilineTextAlignment(.center).padding(.top, 12)
@@ -223,7 +223,7 @@ struct AwardSheet: View {
                 let tier = award.tiers[i]
                 let id = i < award.earnedIn.count ? award.earnedIn[i] : nil
                 let name = id.flatMap { workouts[$0] }
-                let row = CardRow(overline: tier.metal.rawValue.capitalized, title: tier.title,
+                let row = CardRow(overline: tier.finish, title: tier.title,
                                   subtitle: longDay(day) + (name.map { ", \($0)" } ?? (id == nil ? "" : ", workout deleted")), chevron: name != nil)
                 if let id, name != nil {
                     Button { dismiss(); model.openWorkout(id) } label: { row }
@@ -251,7 +251,7 @@ struct AwardSheet: View {
                         .frame(width: 44, height: 44)
                         .background(Circle().fill(got ? Palette.text : .clear))
                         .overlay(Circle().stroke(got ? .clear : Palette.stroke, style: .init(lineWidth: 1.5, dash: [3, 3])))
-                    Text(t.metal.rawValue.capitalized).font(.caption2.weight(.semibold)).foregroundStyle(Palette.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(t.finish).font(.caption2.weight(.semibold)).foregroundStyle(Palette.secondary).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore)

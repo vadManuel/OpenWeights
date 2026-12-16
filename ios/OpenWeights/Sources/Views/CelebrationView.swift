@@ -154,16 +154,26 @@ struct CelebrationView: View {
     @State private var scoreShown: Double?
     /// The rank crossed this workout, once its plate has landed.
     @State private var slammed = false
-    /// Plates on their way to the bar: shown face-on, turned side-on, carried onto it.
-    @State private var flights: [Score.Rank: Flight] = [:]
-    /// Every held plate is on the bar: the next one's place and the words under it show.
-    @State private var loaded = true
-
-    struct Flight: Equatable {
-        var appear = 0.0, flip = 0.0, travel = 0.0
-        /// The rank crossed this workout: shown big, on its own.
-        var big = false
-    }
+    /// How many of the held plates are on the bar (they go on one at a time).
+    @State private var onBar = Int.max
+    /// The plate sliding on from the right, and how far it still has to go.
+    @State private var incoming: Score.Rank?
+    @State private var incomingOffset: CGFloat = 0
+    /// The next plate's dashed place at the end of the bar (fades in once the plates are on).
+    @State private var nextShown = true
+    /// The whole bar, shoved left by a plate landing; it springs back.
+    @State private var shove: CGFloat = 0
+    /// The plate reached this workout, big in the middle: `appear` 0–1, then `spin` 0–1 as it
+    /// turns, shrinks and heads for the bar's end.
+    @State private var bigPlate: Score.Rank?
+    @State private var bigAppear = 0.0
+    @State private var bigSpin = 0.0
+    /// The wave a slammed plate sends out, rolling left (0–1), and where it started.
+    @State private var shoveWave = 0.0
+    /// The shelf's buttons, faded in on their own when the shelf follows the bar (the rest of
+    /// the screen is the same, so it doesn't fade).
+    @State private var buttonsIn = 1.0
+    @State private var waveRank: Score.Rank?
     @State private var flood = 0.0
     @State private var bestsShown = 0
     @State private var landed = false
@@ -283,12 +293,15 @@ struct CelebrationView: View {
             Text(c.kind == .history ? "From your history" : "\(c.workoutName) saved")
                 .font(.subheadline.weight(.bold)).foregroundStyle(Palette.secondary)
             if let shown = scoreShown ?? c.score, c.kind == .workout {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(shown.scoreText).font(.stamped(step == .rank ? 64 : 44, weight: .black)).foregroundStyle(Palette.text)
+                // "+14" sits centred under the score in a slot of its own, so the score never moves.
+                let big = step == .rank || step == .shelf
+                VStack(spacing: 6) {
+                    Text(shown.scoreText).font(.stamped(big ? 64 : 44, weight: .black)).foregroundStyle(Palette.text)
                         .contentTransition(.numericText(value: shown))
-                    if let ch = c.change, step != .rank || (scoreShown ?? 0) >= (c.score ?? 0) {
+                    if let ch = c.change {
                         Text("+\(ch.scoreText)").font(.headline.weight(.heavy)).foregroundStyle(Palette.onAccent)
                             .padding(.horizontal, 10).padding(.vertical, 3).background(Palette.accent, in: Capsule())
+                            .opacity(step != .rank || (scoreShown ?? 0) >= (c.score ?? 0) ? 1 : 0)
                     }
                 }
                 .accessibilityElement(children: .ignore)
@@ -306,23 +319,23 @@ struct CelebrationView: View {
         return "\(max(1, Int((n.threshold - (c.score ?? start)).rounded(.up)))) to \(n.name)"
     }
 
-    private var rankStage: some View {
+    /// The score, the bar and the line under it. The rank step and the shelf both start with
+    /// it, at the same place, so going on to the shelf moves nothing: Done just appears.
+    private var rankBlock: some View {
         VStack(spacing: 0) {
-            header
-            Spacer(minLength: 16)
-            // Where the plates show face-on before they turn and go onto the bar.
-            // (Reported as `.bar`, which is never a plate on it.)
-            Color.clear.frame(height: 190)
-                .anchorPreference(key: RankSlots.self, value: .bounds) { [.bar: $0] }
-            RankBarView(held: held, next: loaded ? nextRank : nil, fill: fill, landed: slammed ? rankUp : nil,
-                        hidden: Set(flights.keys))
-                .padding(.trailing, 20)
-            Spacer(minLength: 24)
+            header.padding(.horizontal, 20)
+            Spacer().frame(height: 64)
+            // From the screen's left edge: no side padding.
+            RankBarView(held: Array(held.prefix(onBar)), next: nextShown ? nextRank : nil, fill: fill,
+                        landed: slammed ? rankUp : nil, incoming: incoming, incomingOffset: incomingOffset)
+                .offset(x: shove)
+            Spacer().frame(height: 32)
             VStack(spacing: 8) {
                 if slammed, let r = rankUp, (scoreShown ?? 0) < (c.score ?? 0) || flood > 0.3 {
                     Text(r.name).font(.stamped(46, weight: .black)).foregroundStyle(Palette.text)
                     Text(backOn ? "Plate back on" : "Rank up").font(.headline).foregroundStyle(Palette.text)
-                } else if loaded, flights.isEmpty {
+                } else if nextShown, incoming == nil, rankUp == nil || slammed {
+                    // (Before a new plate lands, "to" the plate it's about to reach would read wrong.)
                     Text(nextLine).font(.title3.weight(.bold)).foregroundStyle(Palette.text)
                     if !c.movers.isEmpty, (scoreShown ?? 0) >= (c.score ?? 0) {
                         Text("\(c.movers.joined(separator: " and ")) moved it").font(.subheadline).foregroundStyle(Palette.secondary)
@@ -330,37 +343,34 @@ struct CelebrationView: View {
                 }
             }
             .multilineTextAlignment(.center)
-            .frame(minHeight: 90, alignment: .top)
+            .frame(maxWidth: .infinity, minHeight: 90, alignment: .top)
+            .padding(.horizontal, 20)
             .transaction { $0.animation = nil } // the rank's name gives way at once, never on top of the next line
-            Spacer(minLength: 40)
         }
-        .padding(.horizontal, 20)
+    }
+
+    private var rankStage: some View {
+        VStack(spacing: 0) {
+            rankBlock
+            Spacer(minLength: 0)
+        }
         .overlayPreferenceValue(RankSlots.self) { slots in
             GeometryReader { geo in
-                ForEach(flights.keys.sorted { $0.threshold < $1.threshold }, id: \.self) { r in
-                    if let f = flights[r], let slot = slots[r] {
-                        FlyingPlate(rank: r, appear: f.appear, flip: f.flip, travel: f.travel,
-                                    face: faceRect(r, f, tray: slots[.bar].map { geo[$0] } ?? geo.frame(in: .local)), slot: geo[slot])
-                    }
+                if let w = waveRank, let slot = slots[w] {
+                    ShoveWaves(t: shoveWave, origin: CGPoint(x: geo[slot].midX, y: geo[slot].midY))
+                }
+                if let r = bigPlate {
+                    // Over everything: the floor dims under the new plate while it's big.
+                    Palette.ground.opacity(0.82 * bigAppear * (1 - bigSpin)).ignoresSafeArea()
+                    let slot = slots[r].map { geo[$0] } ?? CGRect(x: geo.size.width - 60, y: geo.size.height / 2, width: 26, height: 150)
+                    BigRankPlate(rank: r, appear: bigAppear, spin: bigSpin,
+                                 center: CGPoint(x: geo.size.width / 2, y: geo.size.height * 0.46),
+                                 end: CGPoint(x: geo.size.width + 10, y: slot.midY))
                 }
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
-    }
-
-    /// Where a plate shows face-on: the held ones in a row, the new one big and alone.
-    private func faceRect(_ r: Score.Rank, _ f: Flight, tray: CGRect) -> CGRect {
-        if f.big {
-            let d = min(tray.height, 180)
-            return CGRect(x: tray.midX - d / 2, y: tray.midY - d / 2, width: d, height: d)
-        }
-        let row = flights.filter { !$0.value.big }.keys.sorted { $0.threshold < $1.threshold }
-        let n = CGFloat(max(1, row.count)), gap: CGFloat = 12
-        let d = min(110, tray.height * 0.7, (tray.width - gap * (n - 1)) / n)
-        let i = CGFloat(row.firstIndex(of: r) ?? 0)
-        let x0 = tray.midX - (n * d + (n - 1) * gap) / 2
-        return CGRect(x: x0 + i * (d + gap), y: tray.midY - d / 2, width: d, height: d)
     }
 
     private var bestsStage: some View {
@@ -427,7 +437,7 @@ struct CelebrationView: View {
                 VStack(spacing: 6) {
                     Text(tier.title).font(.stamped(big ? 38 : 34, weight: .black)).foregroundStyle(Palette.text).multilineTextAlignment(.center)
                         .lineLimit(2).minimumScaleFactor(0.7)
-                    Text("\(tier.metal.rawValue.capitalized) · \(award.name)").font(.headline).foregroundStyle(Palette.secondary)
+                    Text("\(tier.finish) · \(award.name)").font(.headline).foregroundStyle(Palette.secondary)
                 }
                 .opacity(landed ? 1 : 0)
                 .padding(.top, 14)
@@ -451,18 +461,9 @@ struct CelebrationView: View {
     private var shelf: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                header
-                if hasRank {
-                    // Only the bar to show (a quiet day): it stays big.
-                    let alone = bests.isEmpty && awards.isEmpty
-                    VStack(spacing: alone ? 18 : 8) {
-                        RankBarView(held: held, next: nextRank, fill: fill, scale: alone ? 1 : 0.55).padding(.trailing, alone ? 20 : 60)
-                        Text(([held.last?.name].compactMap { $0 } + [nextLine]).joined(separator: " · "))
-                            .font(alone ? .title3.weight(.bold) : .subheadline.weight(.semibold)).foregroundStyle(Palette.text)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, alone ? 90 : 0)
-                }
+                // Exactly the rank step's top, so nothing moves when the shelf comes.
+                if hasRank { rankBlock } else { header.padding(.horizontal, 20) }
+                VStack(alignment: .leading, spacing: 18) {
                 if !bests.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(bests.count == 1 ? "New best" : "\(bests.count) new bests").font(.headline).foregroundStyle(Palette.text)
@@ -501,7 +502,7 @@ struct CelebrationView: View {
                                             AwardArt(award, tier: tier, size: 84).frame(height: 96)
                                             Text(tier.title).font(.subheadline.weight(.bold)).foregroundStyle(Palette.text)
                                                 .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
-                                            Text(tier.metal.rawValue.capitalized).font(.caption).foregroundStyle(Palette.secondary)
+                                            Text(tier.finish).font(.caption).foregroundStyle(Palette.secondary)
                                         }
                                         .padding(12).frame(maxWidth: .infinity, minHeight: 168)
                                         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -515,8 +516,10 @@ struct CelebrationView: View {
                     }
                 }
                 if showReminder { SupportReminderCard().transition(.opacity) }
+                }
+                .padding(.horizontal, 20)
             }
-            .padding(.horizontal, 20).padding(.bottom, 12)
+            .padding(.bottom, 12)
         }
     }
 
@@ -526,6 +529,7 @@ struct CelebrationView: View {
         VStack(spacing: 4) {
             if step == .shelf {
                 Button("Done") { dismiss() }.buttonStyle(PrimaryButtonStyle())
+                    .opacity(buttonsIn)
                 if !awards.isEmpty {
                     Button("See all awards") {
                         dismiss()
@@ -657,16 +661,23 @@ struct CelebrationView: View {
         case .intro:
             break
         case .rank:
-            // The plates held show face-on, turn side-on and go onto the bar one by one.
-            let plates = reduceMotion ? [] : held
-            flights = Dictionary(uniqueKeysWithValues: plates.map { ($0, Flight()) })
-            loaded = plates.isEmpty
+            // The plates held go on one at a time, each sliding in from the right.
+            let plates = held
+            onBar = reduceMotion ? plates.count : 0
+            nextShown = reduceMotion
+            incoming = nil; shove = 0; bigPlate = nil
             step = .rank
             scoreShown = start
-            try? await Task.sleep(for: .milliseconds(250))
-            if !plates.isEmpty {
-                await load(plates)
-                if Task.isCancelled { return }
+            try? await Task.sleep(for: .milliseconds(300))
+            if !reduceMotion {
+                for r in plates {
+                    if Task.isCancelled { return }
+                    await slideOn(r, hard: false)
+                    try? await Task.sleep(for: .milliseconds(140))
+                }
+                // The next plate's place fades in at the end, and fills as the score counts.
+                withAnimation(.easeOut(duration: 0.35)) { nextShown = true }
+                try? await Task.sleep(for: .milliseconds(350))
             }
             let target = c.score ?? start
             if let r = rankUp, r.threshold > start, r.threshold <= target + 0.5 {
@@ -674,25 +685,29 @@ struct CelebrationView: View {
                 try? await Task.sleep(for: .milliseconds(750))
                 if Task.isCancelled { return }
                 if !reduceMotion {
-                    // The new plate: big and face-on for a beat, then it turns and goes on.
-                    flights[r] = Flight(big: true)
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.65)) { flights[r]?.appear = 1 }
+                    // The new plate covers the middle, face-on, for a beat...
+                    bigPlate = r; bigAppear = 0; bigSpin = 0
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.68)) { bigAppear = 1 }
                     Haptics.land(2)
                     CuePlayer.shared.play(.clank)
-                    try? await Task.sleep(for: .milliseconds(900))
+                    try? await Task.sleep(for: .milliseconds(1000))
                     if Task.isCancelled { return }
-                    withAnimation(.easeInOut(duration: 0.32)) { flights[r]?.flip = 1 }
-                    try? await Task.sleep(for: .milliseconds(340))
-                    withAnimation(.easeIn(duration: 0.26)) { flights[r]?.travel = 1 }
-                    try? await Task.sleep(for: .milliseconds(260))
-                    if Task.isCancelled { return }
-                    flights[r] = nil
+                    // ...spins, shrinks and heads off to the right of the bar...
+                    withAnimation(.easeIn(duration: 0.6)) { bigSpin = 1 }
+                    try? await Task.sleep(for: .milliseconds(600))
+                    bigPlate = nil
+                    // ...and comes on side-on, hard.
+                    nextShown = false
+                    await slideOn(r, hard: true)
+                } else {
+                    slammed = true
                 }
-                withAnimation(reduceMotion ? .easeOut(duration: 0.25) : .spring(response: 0.3, dampingFraction: 0.55)) { slammed = true }
-                hit(4, sound: .rankUp)
+                Haptics.land(4)
+                CuePlayer.shared.play(.rankUp)
                 if !reduceMotion { withAnimation(.easeOut(duration: 0.25)) { flood = 1 } }
                 try? await Task.sleep(for: .milliseconds(1300))
                 withAnimation(.easeOut(duration: 0.6)) { flood = 0 }
+                withAnimation(.easeOut(duration: 0.35)) { nextShown = true }
             }
             withAnimation(.easeOut(duration: 0.6)) { scoreShown = target }
             slammed = slammed || rankUp == nil
@@ -747,32 +762,32 @@ struct CelebrationView: View {
         }
     }
 
-    /// The held plates: all show face-on in a row, turn side-on together, then go onto the
-    /// bar lightest first, each with a clank.
-    private func load(_ plates: [Score.Rank]) async {
-        for r in plates {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { flights[r]?.appear = 1 }
-            CuePlayer.shared.play(.tick)
-            try? await Task.sleep(for: .milliseconds(80))
+    /// One plate slides on from the right and hits the one before it (or the collar): the
+    /// bar is shoved left and springs back, a different distance each time. A new plate
+    /// (`hard`) shoves much further, overshoots, and sends a wave rolling out to the left.
+    private func slideOn(_ r: Score.Rank, hard: Bool) async {
+        incoming = r
+        incomingOffset = 300
+        withAnimation(.easeIn(duration: hard ? 0.22 : 0.3)) { incomingOffset = 0 }
+        try? await Task.sleep(for: .milliseconds(hard ? 220 : 300))
+        if Task.isCancelled { return }
+        var t = Transaction(); t.disablesAnimations = true
+        withTransaction(t) {
+            incoming = nil
+            if hard { slammed = true; onBar = Int.max } else { onBar = min(onBar, held.count) + 1 }
         }
-        try? await Task.sleep(for: .milliseconds(450))
-        for r in plates {
-            withAnimation(.easeInOut(duration: 0.3)) { flights[r]?.flip = 1 }
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        try? await Task.sleep(for: .milliseconds(320))
-        for r in plates {
-            if Task.isCancelled { return }
-            withAnimation(.easeIn(duration: 0.24)) { flights[r]?.travel = 1 }
-            try? await Task.sleep(for: .milliseconds(240))
-            guard flights[r] != nil else { continue }
-            flights[r] = nil
+        let distance = hard ? CGFloat.random(in: 24...32) : CGFloat.random(in: 5...12)
+        withAnimation(.easeOut(duration: 0.05)) { shove = -distance }
+        if hard {
+            waveRank = r
+            shoveWave = 0
+            withAnimation(.easeOut(duration: 1.5)) { shoveWave = 1 }
+        } else {
             Haptics.land(1)
             CuePlayer.shared.play(.clank)
-            try? await Task.sleep(for: .milliseconds(60))
         }
-        withAnimation(.smooth(duration: 0.25)) { loaded = true }
-        try? await Task.sleep(for: .milliseconds(200))
+        try? await Task.sleep(for: .milliseconds(50))
+        withAnimation(.spring(response: hard ? 0.55 : 0.32, dampingFraction: hard ? 0.3 : 0.45)) { shove = 0 }
     }
 
     /// A tap: finish what's moving and go on to the next step.
@@ -780,15 +795,27 @@ struct CelebrationView: View {
         guard step != .shelf else { return }
         Haptics.stop()
         scoreShown = scoreShown.map { _ in c.score ?? start }
-        if step == .rank { slammed = true; flood = 0; scoreShown = c.score; flights = [:]; loaded = true }
+        if step == .rank { slammed = true; flood = 0; scoreShown = c.score; settleBar() }
         start(steps(after: step))
+    }
+
+    /// Everything on the bar, still.
+    private func settleBar() {
+        onBar = Int.max; nextShown = true; incoming = nil; shove = 0; bigPlate = nil; shoveWave = 0; waveRank = nil
     }
 
     private func toShelf() {
         run?.cancel()
         Haptics.stop()
-        scoreShown = c.score; slammed = true; flood = 0; bestsShown = bests.count; flash = 0; flights = [:]; loaded = true
-        withAnimation(.smooth(duration: 0.3)) { step = .shelf }
+        scoreShown = c.score; slammed = true; flood = 0; bestsShown = bests.count; flash = 0; settleBar()
+        if step == .rank {
+            // Same score, bar and line: swap without a fade, so nothing dims or moves; only Done comes in.
+            var t = Transaction(); t.disablesAnimations = true
+            withTransaction(t) { buttonsIn = 0; step = .shelf }
+            withAnimation(.easeOut(duration: 0.3)) { buttonsIn = 1 }
+        } else {
+            withAnimation(.smooth(duration: 0.3)) { step = .shelf }
+        }
     }
 
     private func title(_ a: Achievement) -> String {

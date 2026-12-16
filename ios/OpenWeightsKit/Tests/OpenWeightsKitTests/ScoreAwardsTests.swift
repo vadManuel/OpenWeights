@@ -211,7 +211,7 @@ struct AwardTests {
         #expect(a["longrun"]!.earned.count == 1)
         #expect(a["newyear"]!.isEarned && a["double"]!.isEarned && a["hundred"]!.isEarned && a["friday13"]!.isEarned)
         #expect(a["leap"]!.art == .secret)
-        #expect(a["perfect"]!.earned == ["2026-01-01"]) // 2 in a week, the target
+        #expect(a["perfect"]!.earned.isEmpty) // 2 workouts, but one day: the target is days
     }
 
     @Test func bodyWeightAwardStaysHiddenWithoutAWeight() {
@@ -307,4 +307,60 @@ private func pts(_ list: [(String, Double)]) -> [Score.Point] { list.map { Score
     let again = Score.plates(points: pts([("2026-01-05", 1260), ("2026-02-02", 1200), ("2026-06-01", 1200), ("2026-07-06", 1270)]), today: "2026-07-10", calendar: cal)
     let g = again.first { $0.rank == .green }!
     #expect(g.isOn && g.reached == "2026-07-06" && g.lostOn == "2026-06-01")
+}
+
+extension AwardTests {
+    /// A session of timed sets: (exercise, seconds).
+    func timed(_ day: String, _ sets: [(String, Int)], hour: Int = 12) -> TrainingLog.Session {
+        let date = cal.date(day)!.addingTimeInterval(Double(hour) * 3600)
+        return .init(id: "\(day)-\(hour)", day: day, startedAt: date, gymId: nil, planId: nil,
+                     sets: sets.map { .init(exerciseId: $0.0, loadKg: nil, reps: nil, timeS: $0.1, rpe: nil, counts: true) }, cardio: [])
+    }
+
+    @Test func holdsArePlanksAndHangsNotStretchesOrDrills() {
+        let stretch = awards([timed("2026-02-02", [("childs_pose", 130), ("jumping_jacks", 120)])], today: "2026-02-03")
+        #expect(!stretch["hold"]!.isEarned)
+        let held = awards([timed("2026-02-02", [("childs_pose", 130), ("plank", 65), ("dead_hang", 40)])], today: "2026-02-03")
+        #expect(held["hold"]!.earned.count == 2) // 0:30 and 1:00, from the plank
+        #expect(held["hold"]!.earnedIn.allSatisfy { $0 == "2026-02-02-12" })
+    }
+
+    @Test func aFullHouseNeedsTrainingNotStretches() {
+        let lifts = [("barbell_back_squat", 100.0, 5)]
+        let stretches = timed("2026-02-03", [("behind_head_chest_stretch", 30), ("childs_pose", 30), ("triceps_stretch", 30),
+                                              ("seated_front_deltoid", 30), ("overhead_stretch", 30)], hour: 13)
+        #expect(!awards([w("2026-02-03", lifts), stretches], today: "2026-02-08")["fullhouse"]!.isEarned)
+        let all = w("2026-02-04", [("barbell_bench_press", 60, 5), ("lat_pulldown", 50, 8), ("dumbbell_shoulder_press", 20, 8),
+                                   ("barbell_curl", 30, 8), ("barbell_back_squat", 100, 5)])
+        let full = awards([all, timed("2026-02-05", [("plank", 45)])], today: "2026-02-08")["fullhouse"]!
+        #expect(full.earned == ["2026-02-05"])
+    }
+
+    @Test func smallHoursAreNightNotEarly() {
+        let a = awards([w("2026-02-02", [("lat_pulldown", 60, 8)], hour: 1), w("2026-02-03", [("lat_pulldown", 60, 8)], hour: 5)],
+                       today: "2026-02-04")
+        #expect(a["night"]!.earned == ["2026-02-02"])
+        #expect(a["early"]!.earned == ["2026-02-03"])
+    }
+
+    @Test func perfectWeeksCountDaysAndAComebackNeedsThreeFullWeeksOff() {
+        let lift = [("lat_pulldown", 60.0, 8)]
+        let a = awards([w("2026-02-02", lift, hour: 9), w("2026-02-02", lift, hour: 18), w("2026-02-04", lift)], today: "2026-02-08")
+        #expect(a["perfect"]!.earned == ["2026-02-04"]) // Monday twice and Wednesday: two days
+        // Last workout Mon Mar 2, back Mon Mar 23: 20 days off, not three weeks.
+        let back = (0..<4).map { w(CivilDay.string(CivilDay.number("2026-03-23") + 7 * $0), lift) }
+        #expect(!awards([w("2026-03-02", lift)] + back, today: "2026-04-30")["comeback"]!.isEarned)
+        let later = (0..<4).map { w(CivilDay.string(CivilDay.number("2026-03-24") + 7 * $0), lift) }
+        #expect(awards([w("2026-03-02", lift)] + later, today: "2026-04-30")["comeback"]!.isEarned)
+    }
+
+    @Test func theTenthWorkoutEarnsTenWorkoutsAndRankTiersNameTheirPlate() {
+        let lift = [("barbell_back_squat", 100.0, 5)]
+        var s = (1...9).map { w(String(format: "2026-02-%02d", $0), lift) }
+        s += [w("2026-02-10", lift, hour: 7), w("2026-02-10", lift, hour: 19)]
+        let a = awards(s, today: "2026-02-11")
+        #expect(a["workouts"]!.earnedIn.first == "2026-02-10-7")
+        #expect(a["rank"]!.tiers.last?.finish == "Chrome plate")
+        #expect(a["streak"]!.tiers[0].finish == "Bronze")
+    }
 }

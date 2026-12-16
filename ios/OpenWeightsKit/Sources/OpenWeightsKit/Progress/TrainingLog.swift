@@ -95,9 +95,22 @@ public struct TrainingLog: Sendable {
             }
             let weights = try BodyMetric.filter(Column("type") == "weight_kg").order(Column("date")).fetchAll(db).map { (day: $0.date, kg: $0.value) }
             var done: [String] = []
+            // A program counts as done once there's a workout from it in every one of its weeks
+            // ("finished, every week"), dated the day the last week was covered. Reaching its end
+            // date alone isn't finishing it.
             for p in try PlanRecord.filter(Column("kind") == "program" && Column("status") == "completed").fetchAll(db) {
-                if let last = try String.fetchOne(db, sql: "SELECT MAX(local_date) FROM session WHERE plan_id LIKE ?", arguments: ["\(p.id):%"]) {
-                    done.append(last)
+                let weeks = p.programPlan?.weeks.count ?? 0
+                guard weeks > 0 else { continue }
+                let rows = try Row.fetchAll(db, sql: "SELECT plan_id, local_date FROM session WHERE plan_id LIKE ? ORDER BY local_date",
+                                            arguments: ["\(p.id):%"])
+                var covered = Set<Int>()
+                for row in rows {
+                    let planId: String = row["plan_id"], day: String = row["local_date"]
+                    // "<program id>:w3-2": week 3.
+                    guard let ref = planId.split(separator: ":").last, ref.hasPrefix("w"),
+                          let week = Int(ref.dropFirst().prefix { $0.isNumber }) else { continue }
+                    covered.insert(week)
+                    if covered.count >= weeks { done.append(day); break }
                 }
             }
             return TrainingLog(sessions: list, bodyWeights: weights, programsDone: done.sorted(), info: info, catalog: catalog)

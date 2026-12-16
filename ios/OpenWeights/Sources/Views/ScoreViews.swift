@@ -235,6 +235,8 @@ struct AwardsCard: View {
 /// "3 of 26", "61 of 100 mi".
 func progressLine(_ a: Award) -> String {
     guard let n = a.next else { return a.progressText }
+    // One-time awards (Comeback, Muscle memory, Your weight) have no count to be "0 of".
+    if a.tiers.count == 1 { return "Not yet" }
     switch a.id {
     case "streak": return "\(Int(a.progress)) of \(Int(n.threshold))"
     case "plates", "dumbbell", "longrun", "hold", "moved", "foot": return a.progressText.replacingOccurrences(of: "best ", with: "") + " of " + n.mark
