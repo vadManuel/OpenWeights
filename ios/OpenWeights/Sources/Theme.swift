@@ -1,12 +1,10 @@
 import SwiftUI
 import UIKit
-import WidgetKit
 
-/// Chalk and ink, with the app color the person picks (You › App color: black and white by
-/// default, or pink or cyan). Light mode is the gym whiteboard, dark mode rubber floor and cast
-/// iron. The main action and "now" take the app color; colour keeps one meaning each: green =
-/// done, yellow = a personal best, red = errors and deleting, and real competition colours only
-/// on drawn plates. Every colour adapts to light and dark mode.
+/// Chalk and ink with one cyan accent. Light mode is the gym whiteboard, dark mode rubber floor
+/// and cast iron. Cyan marks what to press, what's done, today and links; colour keeps one
+/// meaning each beside it: yellow = a personal best, red = errors and deleting, and real
+/// competition colours only on drawn plates. Every colour adapts to light and dark mode.
 enum Palette {
     /// Screen background: light and dark rubber floor (the flecks are drawn by `RubberFloor`).
     static let ground = dynamic(light: 0xE9EAE7, dark: 0x1A1B1D)
@@ -26,16 +24,16 @@ enum Palette {
     /// Captions and column labels: at least 4.5:1 on ground, surface and raised.
     static let tertiary = dynamic(light: 0x5F656C, dark: 0x9EA4AA)
 
-    /// The fill for the main action and "now", in the app color (`AccentStore`). Text on it is
-    /// `onAccent`. "Now" next to other ink uses shape (a filled disc, a thicker edge), never
-    /// colour alone. Reading these inside a view's body redraws it when the color changes.
-    @MainActor static var accent: Color { AccentStore.shared.choice.color(.fill) }
-    @MainActor static var onAccent: Color { AccentStore.shared.choice.color(.onFill) }
+    /// The cyan accent (`Accent`): the main action, links, today and done. Text on it is
+    /// `onAccent`. Done vs today vs to-press is told by shape (a tick disc, a ring, a labelled
+    /// button), never by color alone.
+    static let accent = Accent.color(.fill)
+    static let onAccent = Accent.color(.onFill)
     /// The accent as text or an icon on a surface.
-    @MainActor static var accentText: Color { AccentStore.shared.choice.color(.text) }
-    /// Done: ticks, trained days. Text on it is `onDone`.
-    static let done = dynamic(light: 0x1B7A47, dark: 0x4CC082)
-    static let onDone = dynamic(light: 0xFFFFFF, dark: 0x0E0F10)
+    static let accentText = Accent.color(.text)
+    /// Done: ticks, trained days, done sets. The accent, as a fill; as text use `accentText`.
+    static let done = accent
+    static let onDone = onAccent
     /// A personal best, always as a fill with ink text on it.
     static let best = Color(hex: 0xF2C230)
     static let onBest = Color(hex: 0x17191C)
@@ -61,22 +59,6 @@ enum Palette {
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
     }
-}
-
-/// The app color the person picked, shared with the widgets and the Live Activity through the
-/// App Group. Observable, so every view that reads `Palette.accent` redraws when it changes.
-@MainActor @Observable final class AccentStore {
-    static let shared = AccentStore()
-
-    var choice: AccentChoice {
-        didSet {
-            guard choice != oldValue else { return }
-            choice.save()
-            WidgetCenter.shared.reloadAllTimelines()
-        }
-    }
-
-    private init() { choice = AccentChoice.saved }
 }
 
 extension UIColor {

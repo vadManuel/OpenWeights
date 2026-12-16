@@ -166,7 +166,7 @@ extension ProgressRange {
 
 struct ConsistencyCard: View {
     let c: ProgressStats.Consistency
-    /// Workouts a week the user aims for: weeks that reach it are green.
+    /// Workouts a week the user aims for: weeks that reach it are cyan.
     var target = 0
     private let cal = LocalCalendar(timeZone: .current)
 
@@ -381,7 +381,7 @@ struct MuscleRow: View {
                     Capsule().fill(Palette.raised).frame(height: 12)
                     // 10–20 sets: a common target for growth.
                     Rectangle().fill(Palette.done.opacity(0.35)).frame(width: max(0, x(20) - x(10)), height: 12).offset(x: x(10))
-                    // In the 10–20 range green; under or over, the darker grey (told apart by lightness too).
+                    // In the 10–20 range cyan; under or over, the darker grey (told apart by lightness too).
                     Capsule().fill(row.thisWeek >= 10 && row.thisWeek <= 20 ? Palette.done : Palette.stroke)
                         .frame(width: max(row.thisWeek > 0 ? 6 : 0, x(row.thisWeek)), height: 12)
 

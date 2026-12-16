@@ -96,7 +96,7 @@ struct GuidedView: View {
                         HStack(spacing: 3) {
                             ForEach(1...max(total, 1), id: \.self) { k in
                                 Capsule()
-                                    .fill(finished || k < n ? Palette.text : k == n ? Palette.accent : Palette.chartMark)
+                                    .fill(finished || k < n ? Palette.accent : k == n ? Palette.text : Palette.chartMark)
                                     .frame(height: 5)
                             }
                         }
@@ -176,7 +176,7 @@ struct SetStepView: View {
                                       barKind: it.barKind, bodyweight: it.measure == .bodyweight && it.assisted != true, oneDumbbell: it.oneDumbbell)
             StepLayout(spacing: 0) {
                 StepStateLine(w.setLabel(item: item, set: set)) {
-                    if s.done { Label("Logged", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.done) }
+                    if s.done { Label("Logged", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.accentText) }
                 }
                 if run.count > 1 { SupersetChain(run: run, current: item, round: set).padding(.top, 4) }
                 SetHero(item: it, set: s, unit: unit, hero: w.hero(item: item, set: set), centered: true)
@@ -953,7 +953,7 @@ struct BetweenExercises: View {
                       color: left > 0 ? Palette.text : Palette.secondary, barColor: left > 0 ? Palette.text : Palette.done,
                       countsDown: left > 0, size: size)
             if left <= 0 {
-                Label("Rested enough", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Palette.done)
+                Label("Rested enough", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Palette.accentText)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -1304,7 +1304,7 @@ struct IntervalStrip: View {
                 ForEach(Array(intervals.enumerated()), id: \.offset) { k, it in
                     let w = max(4, (geo.size.width - gaps) * CGFloat(Double(it.seconds) / max(total, 1)))
                     RoundedRectangle(cornerRadius: 5)
-                        .fill(k < current ? Palette.chartMark : k == current ? Palette.accent : Color.clear)
+                        .fill(k < current ? Palette.accent : k == current ? Palette.text : Color.clear)
                         .overlay { if k > current { RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.stroke, lineWidth: 1.5) } }
                         .frame(width: w, height: it.kind == "work" ? 28 : 18)
                         .frame(height: 28, alignment: .bottom)

@@ -3,8 +3,8 @@ import WidgetKit
 
 /// The Training widget (#14). With a program: the program, the week you're in as days (small)
 /// and the whole block as a grid of days (medium). Without one: this week (small), and the
-/// next workout beside the last 8 weeks (medium). Done days are green, missed ones dashed,
-/// today a thick ink ring, planned ones a thin grey outline. Follows light and dark; reads by shape when tinted.
+/// next workout beside the last 8 weeks (medium). Done days are cyan discs with a tick, missed
+/// ones dashed, today a thick cyan ring, planned ones a thin ring, as in the app. Follows light and dark; reads by shape when tinted.
 struct ProgramWidgetView: View {
     @Environment(\.widgetFamily) private var envFamily
     let summary: WidgetSummary?
@@ -202,16 +202,21 @@ struct DayCell: View {
     let isToday: Bool
     let size: CGFloat
 
+    /// The app's day marks (DayMark), small: done = cyan disc with a tick, today = thick cyan
+    /// ring, planned = thin ring, missed = dashed ring, rest = a dot.
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
         ZStack {
             switch state {
-            case "d": shape.fill(WColor.done).widgetAccentable()
-            case "m": shape.strokeBorder(WColor.secondary, style: StrokeStyle(lineWidth: 1.2, dash: [2, 1.5]))
-            case "p": shape.strokeBorder(WColor.stroke, lineWidth: 1.5)
-            default: Circle().fill(WColor.stroke).frame(width: 3, height: 3)
+            case "d":
+                Circle().fill(WColor.done).widgetAccentable()
+                Image(systemName: "checkmark").font(.system(size: size * 0.5, weight: .heavy)).foregroundStyle(WColor.onAccent)
+            case "m": Circle().strokeBorder(WColor.secondary, style: StrokeStyle(lineWidth: 1.2, dash: [2, 1.5]))
+            case "p" where isToday: Circle().strokeBorder(WColor.accent, lineWidth: max(2.5, size * 0.16)).widgetAccentable()
+            case "p": Circle().strokeBorder(WColor.text, lineWidth: 1.5)
+            default:
+                if isToday { Circle().strokeBorder(WColor.accent, lineWidth: max(2.5, size * 0.16)).widgetAccentable() }
+                Circle().fill(WColor.stroke).frame(width: 3, height: 3)
             }
-            if isToday { shape.strokeBorder(WColor.accent, lineWidth: 2.5).widgetAccentable() }
         }
         .frame(width: size, height: size)
     }
@@ -238,10 +243,10 @@ enum WColor {
     static let text = dynamic(0x17191C, 0xECEEEA)
     static let secondary = dynamic(0x5A6067, 0xA9AEB3)
     static let stroke = dynamic(0x7A8086, 0x737980)
-    /// The app color the person picked (You › App color), read fresh for each widget render.
-    static var accent: Color { AccentChoice.saved.color(.fill) }
-    static let done = dynamic(0x1B7A47, 0x4CC082)
-    static var onAccent: Color { AccentChoice.saved.color(.onFill) }
+    /// The cyan accent, as in the app: today, done and Start.
+    static let accent = Accent.color(.fill)
+    static let done = accent
+    static let onAccent = Accent.color(.onFill)
     static let hairline = dynamic(0xC3C7C2, 0x3A3D42)
     static let iron = dynamic(0x2E3136, 0xC9CDD2)
     static let steel = dynamic(0x7A8086, 0x9AA0A6)

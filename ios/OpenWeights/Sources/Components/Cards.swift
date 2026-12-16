@@ -160,7 +160,7 @@ struct LinkLabel: View {
             Text(text)
             Image(systemName: "chevron.right").font(.footnote.weight(.bold))
         }
-        .font(.body.weight(.semibold)).foregroundStyle(Palette.text)
+        .font(.body.weight(.semibold)).foregroundStyle(Palette.accentText)
         .frame(minHeight: 44)
         .contentShape(Rectangle())
     }

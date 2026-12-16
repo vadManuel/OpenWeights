@@ -368,7 +368,7 @@ struct SetRow: View {
             }
             HStack(spacing: 8) {
                 Text(label).font(.subheadline.weight(.heavy)).monospacedDigit()
-                    .foregroundStyle(set.done ? Palette.done : Palette.secondary)
+                    .foregroundStyle(set.done ? Palette.accentText : Palette.secondary)
                     .frame(width: 32)
                 if measure.hasLoad {
                     // A kg stack in a pound gym takes the number on the stack.

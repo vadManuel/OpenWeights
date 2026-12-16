@@ -14,13 +14,11 @@ struct OpenWeightsWidgets: WidgetBundle {
     }
 }
 
-/// The lock screen card is dark iron in every mode; the app color (You › App color; chalk by
-/// default) is the main action and "now". Read fresh on each update, so a new color shows at the
-/// next set.
-private var volt: Color { AccentChoice.saved.darkColor(.fill) }
-/// The app color as text or a ring on the dark card.
-private var voltText: Color { AccentChoice.saved.darkColor(.text) }
-private var ink: Color { AccentChoice.saved.darkColor(.onFill) }
+/// The lock screen card is dark iron in every mode; the cyan accent is the main action and "now".
+private let volt = Accent.darkColor(.fill)
+/// The accent as text or a ring on the dark card.
+private let voltText = Accent.darkColor(.text)
+private let ink = Accent.darkColor(.onFill)
 private let card = Color(red: 0x2A / 255, green: 0x2D / 255, blue: 0x31 / 255)
 private let grey = Color(red: 0xA3 / 255, green: 0xA9 / 255, blue: 0xB3 / 255)
 

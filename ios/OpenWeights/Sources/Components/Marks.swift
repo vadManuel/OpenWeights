@@ -1,8 +1,8 @@
 import OpenWeightsKit
 import SwiftUI
 
-/// Done, planned and missed, by shape and color (no words): the same everywhere a day or a
-/// session shows its state.
+/// Done, planned and missed, by shape (no words): the same everywhere a day or a session shows
+/// its state. Done is a cyan disc with a tick, today a thick cyan ring, planned a thin ink ring.
 enum DayMark {
     case done, planned, missed, today
 
@@ -16,12 +16,12 @@ enum DayMark {
             .frame(width: size, height: size)
         case .planned: Circle().strokeBorder(Palette.text, lineWidth: 2).frame(width: size, height: size)
         case .missed: Circle().strokeBorder(Palette.secondary, style: StrokeStyle(lineWidth: 2, dash: [3, 3])).frame(width: size, height: size)
-        case .today: Circle().fill(Palette.accent).frame(width: size, height: size)
+        case .today: Circle().strokeBorder(Palette.accent, lineWidth: max(3, size * 0.14)).frame(width: size, height: size)
         }
     }
 }
 
-/// The green tick disc for done.
+/// The cyan tick disc for done.
 struct DoneMark: View {
     var size: CGFloat = 28
     var body: some View { DayMark.done.view(size: size).accessibilityHidden(true) }
@@ -78,7 +78,7 @@ struct StatsRow<Content: View>: View {
 struct StateLine: View {
     let lead: String
     var rest: String? = nil
-    var color: Color = Palette.text
+    var color: Color = Palette.accentText
     var body: some View {
         (Text(lead).foregroundStyle(color) + Text(rest.map { ", \($0)" } ?? "").fontWeight(.medium).foregroundStyle(Palette.secondary))
             .font(.headline)

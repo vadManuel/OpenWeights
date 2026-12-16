@@ -138,7 +138,7 @@ struct ThanksView: View {
 struct SupportRow<Leading: View>: View {
     @State private var open = false
     @State private var store = SupportStore.shared
-    /// Rows above Support in the same group (App color, on You).
+    /// Rows above Support in the same group.
     @ViewBuilder var leading: Leading
 
     var body: some View {

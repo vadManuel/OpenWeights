@@ -167,7 +167,7 @@ struct RestToday: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 DoneMark(size: 26)
-                StateLine(lead: "Done today", color: Palette.done)
+                StateLine(lead: "Done today")
             }
             HeroTitle(ExerciseName.plain(s.displayName), size: 40).padding(.top, 12)
             WorkoutStats(session: s).padding(.top, 18)
