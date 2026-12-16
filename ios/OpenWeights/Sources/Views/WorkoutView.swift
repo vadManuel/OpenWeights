@@ -1036,24 +1036,10 @@ struct HoldTimerSheet: View {
 }
 
 extension View {
-    /// Swipe a set away (iOS 27: rows in the workout's scroll view). Earlier systems: long-press.
-    @ViewBuilder func removableSet(name: String, remove: (() -> Void)?) -> some View {
-        if let remove {
-            if #available(iOS 27, *) {
-                // Words, no icon: it sits centred in the row's 52 pt.
-                swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                    Button("Remove", role: .destructive, action: remove)
-                }
-                .accessibilityAction(named: "Remove \(name)", remove)
-            } else {
-                contextMenu { Button(role: .destructive, action: remove) { Label("Remove \(name)", systemImage: "trash") } }
-            }
-        } else {
-            self
-        }
+    /// Swipe a set away: the app's one swipe-to-delete (Components/Cards.swift).
+    func removableSet(name: String, remove: (() -> Void)?) -> some View {
+        swipeToDelete(name: name, perform: remove)
     }
 
-    @ViewBuilder func setSwipeContainer() -> some View {
-        if #available(iOS 27, *) { swipeActionsContainer() } else { self }
-    }
+    func setSwipeContainer() -> some View { swipeContainer() }
 }

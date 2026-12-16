@@ -476,38 +476,30 @@ struct BodyHistoryView: View {
         let _ = model.bodyRevision
         let days = model.bodyDays(kind)
         let months = Dictionary(grouping: days) { String($0.date.prefix(7)) }.sorted { $0.key > $1.key }
-        List {
-            Group {
-            if days.isEmpty {
-                Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.groupSpacing) {
+                if days.isEmpty {
                     VStack(alignment: .leading, spacing: 14) {
                         Text("No \(kind == .weight ? "weights" : kind == .tape ? "tape measurements" : "caliper readings") yet")
                             .font(.headline).foregroundStyle(Palette.text)
                         Button("Log \(kind.title.lowercased())") { adding = true }.buttonStyle(PrimaryButtonStyle())
                     }
-                    .padding(.vertical, 8)
+                    .card()
                 }
-            }
-            ForEach(months, id: \.key) { month, entries in
-                Section(monthTitle(month)) {
-                    ForEach(entries) { d in
-                        Button { editing = d } label: { BodyDayRow(kind: kind, day: d) }
-                            .buttonStyle(.plain)
-                            .swipeActions {
-                                if !d.fromHealth {
-                                    Button("Delete", role: .destructive) { model.deleteBody(kind, d) }
-                                }
-                            }
-                            .accessibilityActions {
-                                if !d.fromHealth { Button("Delete") { model.deleteBody(kind, d) } }
-                            }
+                ForEach(months, id: \.key) { month, entries in
+                    CardGroup(heading: monthTitle(month)) {
+                        ForEach(entries) { d in
+                            Button { editing = d } label: { BodyDayRow(kind: kind, day: d).cardRowPadding() }
+                                .buttonStyle(.plain)
+                                .swipeToDelete(name: "\(model.shortDay(d.date)), \(model.bodySummary(kind, d))",
+                                               perform: d.fromHealth ? nil : { model.deleteBody(kind, d) })
+                        }
                     }
                 }
             }
-            }
-            .solidRows()
+            .padding(16)
         }
-        .scrollContentBackground(.hidden)
+        .swipeContainer()
         .screenBackground()
         .navigationTitle(kind.title)
         .navigationBarTitleDisplayMode(.inline)

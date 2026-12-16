@@ -193,3 +193,28 @@ struct LinkLabel: View {
         .contentShape(Rectangle())
     }
 }
+
+extension View {
+    /// Swipe left to delete, the same everywhere (owner, Dec 16): the app's red, words not an
+    /// icon, a full swipe does it, and VoiceOver gets the action. Rows in a scroll view need
+    /// `swipeContainer()` on it (iOS 27); before that a long press offers it instead.
+    @ViewBuilder func swipeToDelete(_ label: String = "Delete", name: String, perform: (() -> Void)?) -> some View {
+        if let perform {
+            if #available(iOS 27, *) {
+                swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button(label, role: .destructive, action: perform).tint(Palette.danger)
+                }
+                .accessibilityAction(named: "\(label) \(name)", perform)
+            } else {
+                contextMenu { Button(role: .destructive, action: perform) { Label("\(label) \(name)", systemImage: "trash") } }
+            }
+        } else {
+            self
+        }
+    }
+
+    /// Lets rows inside a scroll view (cards of rows) swipe (iOS 27).
+    @ViewBuilder func swipeContainer() -> some View {
+        if #available(iOS 27, *) { swipeActionsContainer() } else { self }
+    }
+}

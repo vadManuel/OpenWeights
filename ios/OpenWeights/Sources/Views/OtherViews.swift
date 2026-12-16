@@ -496,7 +496,7 @@ struct RecentlyDeletedView: View {
                 .accessibilityLabel("\(action) \(title(t))")
         }
         .frame(minHeight: 56)
-        .swipeActions { Button("Delete for good", role: .destructive) { purging = t } }
+        .swipeToDelete("Delete for good", name: title(t)) { purging = t }
     }
 
     func title(_ t: TrashEntry) -> String {
@@ -570,8 +570,7 @@ struct LimitsSection: View {
             .accessibilityLabel("Options for \(title)")
         }
         .padding(.vertical, 4)
-        .swipeActions { Button("Remove", role: .destructive) { removing = c } }
-        .accessibilityAction(named: "Remove") { removing = c }
+        .swipeToDelete("Remove", name: title) { removing = c }
     }
 }
 
@@ -715,7 +714,7 @@ struct GymsView: View {
                             .listRowBackground(Palette.surface)
                             .swipeActions {
                                 if g.id != model.gymSettings?.default_gym_id {
-                                    Button("Archive", role: .destructive) { model.archive(g) }
+                                    Button("Archive", role: .destructive) { model.archive(g) }.tint(Palette.danger)
                                     Button("Default") { model.makeDefault(g) }.tint(Palette.accent)
                                 }
                             }
