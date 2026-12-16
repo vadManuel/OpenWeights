@@ -215,6 +215,14 @@ interface CardioTarget {
 }
 ```
 
+**Growing cardio.** A cardio block can set `progression: "auto"` with a ceiling
+(`max_minutes` and/or `max_distance`). In a program, after each session the user
+finished and called easy or about right, the phone grows its main part about 10%
+(longer steady and work pieces, one more interval round; warm-up and cool-down pieces
+stay). Hard keeps it; hard twice in a row backs off 5%. The phone keeps where each
+block stands in the program (`cardio_progress`). A week's `cardio_scale` multiplies on
+top, for easier weeks. Default `fixed`: as planned.
+
 The phone shows segment prompts live, with zone and pace alerts. The Apple Watch
 handles this later.
 
@@ -261,6 +269,7 @@ interface ProgramPlan {
     phase: "accumulation" | "intensification" | "realization" | "deload" | "test";
     rpe_offset?: number;              // added to every RPE target: −2 to +1
     volume_scale?: number;            // multiplies set counts: 0.4 to 1.3 (min 1 set)
+    cardio_scale?: number;            // multiplies cardio: 0.4 to 1.5 (main pieces longer, more interval rounds)
     note?: string;
     encouragement: string[];          // required: one new line per workout, in rotation order
   }[];

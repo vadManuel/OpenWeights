@@ -274,7 +274,7 @@ extension AppModel {
         {"plan_id":"demo-plan","plan":{"based_on_snapshot_id":"demo","rationale":"An incline walk for the engine.",
          "sessions":[{"ref":"A","name":"Incline walk","estimated_minutes":45,"blocks":[
            {"type":"cardio","modality":"walk","indoor":true,"segments":[{"kind":"steady","duration_s":1800,"target":{"zone":2},"incline_pct":12}]},
-           {"type":"cardio","modality":"run","segments":[{"kind":"steady","distance":2}]}]}]}}
+           {"type":"cardio","modality":"run","progression":"auto","max_distance":3,"segments":[{"kind":"steady","distance":2}]}]}]}}
         """#
         // -OpenWeightsDemoPlan climb: an elliptical at a planned level, a row, and a climb.
         let climb = #"""

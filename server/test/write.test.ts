@@ -416,6 +416,30 @@ describe("programs and plan management", () => {
     ],
   });
 
+  it("takes cardio that grows: week cardio_scale and auto blocks with a ceiling", async () => {
+    const { client } = await setup();
+    const run = (extra: Record<string, unknown>) => ({
+      type: "cardio", modality: "run", indoor: true, progression: "auto", ...extra,
+      segments: [{ kind: "repeat", times: 7, segments: [
+        { kind: "recover", duration_s: 60, target: { rpe: 3 } }, { kind: "work", duration_s: 120, target: { zone: 2 } }] }],
+    });
+    const withRun = (block: Record<string, unknown>) => {
+      const p: any = program();
+      p.templates[1].blocks.push(block);
+      p.weeks[3].cardio_scale = 0.7;
+      return p;
+    };
+    const capped = await callJson(client, "save_program", withRun(run({ max_minutes: 30 })));
+    expect(capped.isError, capped.text).toBe(false);
+    expect(JSON.stringify(capped.body.warnings ?? [])).not.toContain("set a ceiling");
+    const open = await callJson(client, "save_program", withRun(run({})));
+    expect(open.isError, open.text).toBe(false);
+    expect(JSON.stringify(open.body.warnings)).toContain("set a ceiling");
+    const onLifts: any = program();
+    onLifts.templates[0].blocks[0].progression = "auto";
+    expect((await callJson(client, "save_program", onLifts)).text).toMatch(/are for cardio blocks/);
+  });
+
   it("saves a program and rejects bad structure", async () => {
     const { client, phoneOutbox } = await setup();
     const ok = await callJson(client, "save_program", program());

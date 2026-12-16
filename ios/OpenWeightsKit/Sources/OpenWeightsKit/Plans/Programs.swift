@@ -7,6 +7,8 @@ public struct ProgramSchedule: Sendable, Equatable {
     public struct Entry: Sendable, Equatable, Identifiable {
         public var id: String // "w2-3": week 2, third session of the rotation
         public var week: Int
+        /// The template it comes from ("A").
+        public var template: String = ""
         public var index: Int
         public var date: String
         public var phase: String
@@ -41,8 +43,15 @@ public struct ProgramSchedule: Sendable, Equatable {
                 if let moved = program.moved?[s.ref] { date = moved }
                 s.date = date
                 s.encouragement = week.encouragement.flatMap { i < $0.count ? $0[i] : nil }
-                s.blocks = s.blocks.map { Self.adjust($0, rpeOffset: week.rpe_offset ?? 0, volume: week.volume_scale ?? 1) }
-                out.append(Entry(id: s.ref, week: week.week, index: i, date: date, phase: week.phase, note: week.note, session: s))
+                s.blocks = s.blocks.enumerated().map { k, b in
+                    guard b.type == "cardio" else { return Self.adjust(b, rpeOffset: week.rpe_offset ?? 0, volume: week.volume_scale ?? 1) }
+                    // Warm-up and cool-down cardio stays as planned; the rest follows the week's
+                    // cardio scale and, for "auto" blocks, how the last sessions went.
+                    guard b.phase == nil || b.phase == "main" else { return b }
+                    let auto = b.progression == "auto" ? program.cardio_progress?[CardioProgress.key(template: ref, block: k)]?.factor ?? 1 : 1
+                    return b.scalingCardio(by: (week.cardio_scale ?? 1) * auto)
+                }
+                out.append(Entry(id: s.ref, week: week.week, template: ref, index: i, date: date, phase: week.phase, note: week.note, session: s))
             }
         }
         entries = out.sorted { ($0.date, $0.index) < ($1.date, $1.index) }

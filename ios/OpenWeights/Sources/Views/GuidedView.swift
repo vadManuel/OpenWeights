@@ -922,25 +922,40 @@ struct RatingView: View {
     }
 
     func choices(for id: UUID, current: RepsLeft?, name: String) -> some View {
-            HStack(spacing: 8) {
-                ForEach(RepsLeft.allCases, id: \.self) { r in
-                    let on = current == r
-                    Button {
-                        model.guide { w, _ in w.rate(on ? nil : r, item: id); return [] }
-                    } label: {
-                        Text(["None", "1–2", "3+"][r.rawValue]).font(.headline)
-                            .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 6)
-                            .frame(maxWidth: .infinity, minHeight: 50)
-                            .foregroundStyle(on ? Palette.onAccent : Palette.text)
-                            .background(on ? Palette.accent : .clear, in: Capsule())
-                            .overlay { if !on { Capsule().strokeBorder(Palette.text, lineWidth: 2) } }
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(name): " + ["none left", "one or two left", "three or more left"][r.rawValue])
-                    .accessibilityAddTraits(on ? .isSelected : [])
+        ChoiceButtons(options: RepsLeft.allCases.map { r in
+            (["None", "1–2", "3+"][r.rawValue], "\(name): " + ["none left", "one or two left", "three or more left"][r.rawValue], r)
+        }, selected: current) { r in
+            model.guide { w, _ in w.rate(r, item: id); return [] }
+        }
+    }
+}
+
+/// A row of big outlined choices, the picked one solid cyan; tapping it again clears it.
+/// The reps-left question and "How did it feel?" after cardio.
+struct ChoiceButtons<Value: Hashable>: View {
+    let options: [(label: String, spoken: String, value: Value)]
+    let selected: Value?
+    let pick: (Value?) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(options, id: \.value) { o in
+                let on = selected == o.value
+                Button { pick(on ? nil : o.value) } label: {
+                    Text(o.label).font(.headline)
+                        .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .foregroundStyle(on ? Palette.onAccent : Palette.text)
+                        .background(on ? Palette.accent : .clear, in: Capsule())
+                        .overlay { if !on { Capsule().strokeBorder(Palette.text, lineWidth: 2) } }
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(o.spoken)
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .sensoryFeedback(.selection, trigger: on)
             }
+        }
     }
 }
 
@@ -1142,6 +1157,18 @@ struct CardioStepView: View {
                     }
                 }
                 if c.modality == "climb" { ClimbRoutesEditor(index: index) }
+                // Blocks that grow on their own: how it went decides next time's length.
+                if c.autoProgress == true {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("How did it feel?").font(.headline).foregroundStyle(Palette.text)
+                        ChoiceButtons(options: CardioFeel.allCases.map { f in
+                            (["Easy", "About right", "Hard"][f.rawValue], ["easy", "about right", "hard"][f.rawValue], f)
+                        }, selected: CardioFeel(rpe: c.rpe)) { f in
+                            model.activeWorkout?.cardio[index].rpe = f?.rpe
+                        }
+                    }
+                    .padding(.top, 4)
+                }
             } bottom: {
                 HStack(spacing: 10) {
                     Button { model.guide { w, now in w.completeStep(now: now) } } label: { Label("Done", systemImage: "checkmark").font(.title3.weight(.heavy)) }

@@ -155,6 +155,8 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         public var skipped: Bool?
         /// The plan's segments, for guided intervals.
         public var segments: [Segment]?
+        /// Grows on its own after sessions that went well: asks "how did it feel?" when logged.
+        public var autoProgress: Bool?
         /// "warmup" or "cooldown" (optional round), and the block's place in the session.
         public var phase: String?
         public var block: Int?
@@ -449,6 +451,29 @@ public struct Workouts: Sendable {
 
     /// The most recent session's working sets for an exercise, e.g. "Dec 7 · 275x5@8, 275x5@8".
     /// `holds`: only hold sets (true) or only rep sets (false), from the latest session that had them.
+    /// After a program session: each "auto" cardio block moves on (CardioProgress.next) from
+    /// whether it was finished and how it felt. Skipped blocks change nothing.
+    static func recordCardioProgress(_ draft: WorkoutDraft, in record: inout PlanRecord, _ db: Database) throws {
+        guard let entry = draft.planId?.split(separator: ":", maxSplits: 1).last,
+              let i = entry.split(separator: "-").last.flatMap({ Int($0) }),
+              case .object(var root) = record.payload, case .object(var program)? = root["program"],
+              let plan = record.programPlan, plan.rotation.indices.contains(i - 1) else { return }
+        let template = plan.rotation[i - 1]
+        var progress = plan.cardio_progress ?? [:]
+        for c in draft.cardio where c.autoProgress == true && c.skipped != true {
+            guard let block = c.block else { continue }
+            let planned = c.segments.flatMap { CardioPlanText.seconds($0) }
+            let finished = c.done && (planned.map { Double($0) * 0.9 <= (c.minutes ?? 0) * 60 } ?? true)
+            let key = CardioProgress.key(template: template, block: block)
+            progress[key] = (progress[key] ?? CardioProgress()).next(completed: finished, feel: CardioFeel(rpe: c.rpe))
+        }
+        guard progress != (plan.cardio_progress ?? [:]) else { return }
+        program["cardio_progress"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder.stable.encode(progress))
+        root["program"] = .object(program)
+        record.payload = .object(root)
+        try record.update(db)
+    }
+
     /// Double progression's weight for an exercise: the heaviest weight of its last session
     /// (since `since`, a program's start), one step heavier on `implement` once at least `sets`
     /// working sets at that weight reached `top` reps. Nil when it hasn't been logged since.
@@ -552,6 +577,7 @@ public struct Workouts: Sendable {
                 }
                 item.phase = WorkoutDraft.optionalPhase(block.phase)
                 item.block = g
+                item.autoProgress = block.progression == "auto" && item.phase == nil ? true : nil
                 cardio.append(item)
                 continue
             }
@@ -707,6 +733,9 @@ public struct Workouts: Sendable {
                               resistance: c.loggedResistance, climbs: c.loggedClimbs).insert(db)
             }
             let recordId = draft.planId.map { String($0.split(separator: ":", maxSplits: 1).first ?? "") }
+            if let recordId, var program = try PlanRecord.fetchOne(db, key: recordId), program.kind == "program" {
+                try Self.recordCardioProgress(draft, in: &program, db)
+            }
             if let recordId, var plan = try PlanRecord.fetchOne(db, key: recordId), plan.kind == "plan" {
                 // Warm-up and cool-down rounds are optional: they don't count toward completion.
                 let pct = draft.mainPlannedCount == 0 ? 100 : (Double(draft.mainDoneCount) / Double(draft.mainPlannedCount) * 100).rounded()

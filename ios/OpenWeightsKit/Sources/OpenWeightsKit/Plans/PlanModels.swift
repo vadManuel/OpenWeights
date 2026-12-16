@@ -16,6 +16,9 @@ public struct ProgramPlan: Codable, Sendable, Equatable {
         public var phase: String
         public var rpe_offset: Double?
         public var volume_scale: Double?
+        /// Multiplies this week's cardio (time, distance or interval rounds; not warm-up or
+        /// cool-down pieces). 1 by default.
+        public var cardio_scale: Double?
         public var note: String?
         /// One line per workout, in rotation order (#20).
         public var encouragement: [String]?
@@ -37,6 +40,9 @@ public struct ProgramPlan: Codable, Sendable, Equatable {
     /// (owner, Dec 16). Stamped by the phone on programs it receives from then on; programs
     /// already running keep 7-day blocks from their start, so logged workouts stay matched.
     public var calendar_weeks: Bool?
+    /// Cardio blocks with `progression: "auto"`: where each stands, by template and block
+    /// ("R1:2"). Written by the phone after each session; starts at 1.
+    public var cardio_progress: [String: CardioProgress]?
 
     /// The day week `n` begins: its Monday (week 1: the start date), or the old 7-day blocks.
     public func weekStart(_ n: Int, calendar: LocalCalendar) -> String {
@@ -78,6 +84,11 @@ public struct Block: Codable, Sendable, Equatable {
     public var indoor: Bool?
     /// The machine's level or damper for the whole block (elliptical, indoor bike, stair climber, rower, ski erg).
     public var resistance: Double?
+    /// Cardio: "auto" grows the block a little after each session that went well (in a
+    /// program), up to `max_minutes` / `max_distance`; "fixed" (default) keeps it as planned.
+    public var progression: String?
+    public var max_minutes: Double?
+    public var max_distance: Double?
     public var segments: [Segment]?
 }
 

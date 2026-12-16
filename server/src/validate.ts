@@ -340,6 +340,13 @@ export function validatePlan(plan: WorkoutPlan, state: ValidationState): Validat
     checkSession(s, `sessions[${i}]`, state, extra, out, i === order[0]!.i);
   }
   checkEncouragement(plan.sessions.map((s, i) => ({ text: s.encouragement, path: `sessions[${i}].encouragement` })), state, out);
+  plan.sessions.forEach((s, i) =>
+    s.blocks.forEach((b, k) => {
+      if (b.progression === "auto") {
+        out.warnings.push({ path: `sessions[${i}].blocks[${k}].progression`, message: "cardio progression auto grows across a program's weeks; in a one-off workout it stays as planned" });
+      }
+    }),
+  );
   return out;
 }
 
@@ -354,6 +361,13 @@ export function validateProgram(program: ProgramPlan, state: ValidationState): V
     program.weeks.flatMap((w, i) => w.encouragement.map((text, k) => ({ text, path: `weeks[${i}].encouragement[${k}]` }))),
     state,
     out,
+  );
+  program.templates.forEach((t, i) =>
+    t.blocks.forEach((b, k) => {
+      if (b.progression === "auto" && b.max_minutes === undefined && b.max_distance === undefined) {
+        out.warnings.push({ path: `templates[${i}].blocks[${k}]`, message: "cardio progression auto with no max_minutes or max_distance keeps growing about 10% a session; set a ceiling" });
+      }
+    }),
   );
   if (program.days && program.days.length !== program.rotation.length) {
     out.warnings.push({ path: "days", message: `${program.days.length} days but ${program.rotation.length} sessions in the rotation` });

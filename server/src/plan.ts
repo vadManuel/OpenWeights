@@ -253,6 +253,11 @@ export const Block = z
     resistance: Resistance.optional().describe(
       "Machine resistance for the whole block: the level on an elliptical, indoor bike or stair climber; the damper (1–10) on a rower or ski erg. The app pre-fills it; the user changes it on the day.",
     ),
+    progression: z.enum(["auto", "fixed"]).optional().describe(
+      "cardio only. fixed (default): as planned every time (a program's week cardio_scale still applies). auto (in a program): after each session the user finished and called easy or about right, the main part grows about 10% next time (longer steady and work pieces, one more interval round); hard keeps it, hard twice backs off a little. Warm-up and cool-down pieces never change. Set max_minutes or max_distance as the ceiling.",
+    ),
+    max_minutes: z.number().min(5).max(600).optional().describe("cardio auto: the most the whole block may grow to, in minutes."),
+    max_distance: z.number().positive().max(200_000).optional().describe("cardio auto: the most the block's distance may grow to, in the segments' distance unit."),
   })
   .superRefine((b, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: "custom", message });
@@ -266,6 +271,7 @@ export const Block = z
       return;
     }
     if (b.resistance !== undefined) issue("resistance is for cardio blocks");
+    if (b.progression || b.max_minutes !== undefined || b.max_distance !== undefined) issue("progression, max_minutes and max_distance on a block are for cardio blocks");
     const [min, max] = BLOCK_RULES[b.type]!;
     const n = b.exercises?.length ?? 0;
     if (n < min || n > max) issue(`${b.type} blocks take ${min === max ? min : `${min}–${max}`} exercise${max > 1 ? "s" : ""} (got ${n})`);
@@ -388,6 +394,12 @@ export const ProgramPlan = z
           phase: z.enum(["accumulation", "intensification", "realization", "deload", "test"]),
           rpe_offset: z.number().min(-2).max(1).optional(),
           volume_scale: z.number().min(0.4).max(1.3).optional(),
+          cardio_scale: z
+            .number()
+            .min(0.4)
+            .max(1.5)
+            .optional()
+            .describe("Multiplies this week's cardio: steady and work pieces get longer (or shorter), intervals get more (or fewer) rounds; warm-ups and cool-downs stay. E.g. 1, 1.1, 1.2, 0.7 for an easier week. With progression auto, use it mainly for easier weeks: the app already adds time as sessions go well."),
           note: z.string().max(280).optional(),
           encouragement: z
             .array(Encouragement)
