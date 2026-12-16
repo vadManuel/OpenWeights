@@ -37,13 +37,36 @@ public enum Calories {
         }
     }
 
+    /// A workout's active calories: measured by a wearable when Health had them, else the
+    /// app's estimate (when the body details are there), with its parts.
     public struct Estimate: Sendable, Equatable {
         public var strengthKcal: Double
         public var cardio: [(modality: String, kcal: Double)]
-        public var total: Double { strengthKcal + cardio.reduce(0) { $0 + $1.kcal } }
+        /// Whether there's an estimate at all (the body details were there).
+        public var estimated = true
+        public var measured: Double? = nil
+        /// "Apple Watch".
+        public var measuredBy: String? = nil
+
+        public init(strengthKcal: Double, cardio: [(modality: String, kcal: Double)], estimated: Bool = true,
+                    measured: Double? = nil, measuredBy: String? = nil) {
+            self.strengthKcal = strengthKcal; self.cardio = cardio; self.estimated = estimated
+            self.measured = measured; self.measuredBy = measuredBy
+        }
+
+        /// The app's own estimate, parts added up.
+        public var estimatedTotal: Double { strengthKcal + cardio.reduce(0) { $0 + $1.kcal } }
+        /// What counts: the measured number, else the estimate.
+        public var total: Double { measured ?? estimatedTotal }
+        public var isMeasured: Bool { measured != nil }
+        /// As shown: a measured number exactly, an estimate to the nearest 10 (it's rough).
+        public var shown: Int { measured.map { Int($0.rounded()) } ?? Self.round10(estimatedTotal) }
+
+        public static func round10(_ v: Double) -> Int { Int((v / 10).rounded()) * 10 }
 
         public static func == (a: Estimate, b: Estimate) -> Bool {
             a.strengthKcal == b.strengthKcal && a.cardio.map(\.modality) == b.cardio.map(\.modality) && a.cardio.map(\.kcal) == b.cardio.map(\.kcal)
+                && a.estimated == b.estimated && a.measured == b.measured && a.measuredBy == b.measuredBy
         }
     }
 
@@ -192,21 +215,90 @@ public enum Calories {
                        arguments: [ULID.make(), day, bf])
     }
 
-    /// Active calories for a logged workout, or nil when the body data isn't there.
-    public static func estimate(sessionId: String, _ db: Database) throws -> Estimate? {
-        guard let s = try WorkoutSession.fetchOne(db, key: sessionId), let body = try body(db, on: s.localDate) else { return nil }
-        let cardio = try CardioLog.filter(Column("session_id") == sessionId).order(Column("position")).fetchAll(db)
-        let cardioKcal = cardio.map { c in
-            (c.modality, body.activeKcal(met: cardioMET(modality: c.modality, durationS: c.durationS, distanceM: c.distanceM,
-                                                         inclinePct: c.inclinePct, rpe: c.rpe),
-                                         minutes: Double(c.durationS) / 60))
+    /// What the estimates need, read once: the profile, every weight and the body-fat weeks.
+    public struct Context: Sendable {
+        var profile: Profile
+        /// Weights by day, oldest first (a caliper-sourced row first on a tie, as `latest`).
+        var weights: [(day: String, kg: Double)]
+        var bodyFat: BodyFat
+        var bodies: [String: Body?] = [:]
+
+        public init(_ db: Database) throws {
+            profile = try AppDatabase.setting(db, .profile, as: Profile.self) ?? Profile()
+            weights = try Row.fetchAll(db, sql: """
+                SELECT date, value FROM body_metric WHERE type = 'weight_kg' ORDER BY date, (source = 'caliper') DESC
+                """).map { (day: $0["date"], kg: $0["value"]) }
+            bodyFat = BodyFat(rows: try BodyMetric.filter(Column("type") == "body_fat_pct").fetchAll(db))
         }
-        let hasSets = try SessionExercise.filter(Column("session_id") == sessionId).fetchCount(db) > 0
-        let activeMin = (s.activeSeconds ?? 0) / 60
-        let cardioMin = Double(cardio.reduce(0) { $0 + $1.durationS }) / 60
-        let strengthMin = hasSets ? max(0, activeMin - cardioMin) : 0
-        let strength = body.activeKcal(met: strengthMET(sessionRpe: s.sessionRpe), minutes: strengthMin)
-        return Estimate(strengthKcal: strength.rounded(), cardio: cardioKcal.map { ($0.0, $0.1.rounded()) })
+
+        /// As `Calories.body(_:on:)`, from memory.
+        public mutating func body(on day: String) -> Body? {
+            if let b = bodies[day] { return b }
+            let b = make(day)
+            bodies[day] = b
+            return b
+        }
+
+        private func make(_ day: String) -> Body? {
+            guard let sex = profile.sex, sex == "female" || sex == "male", let born = profile.birth_year, let height = profile.height_cm,
+                  let year = Int(day.prefix(4)) else { return nil }
+            // The latest weight on or before the day (that day's first row), else the earliest.
+            let weight = weights.last(where: { $0.day <= day }).flatMap { last in weights.first { $0.day == last.day } }?.kg
+                ?? weights.first?.kg
+            guard let weight else { return nil }
+            let bf = bodyFat.week(onOrBefore: day)?.estimate
+            return Body(sex: sex, age: max(10, year - born), heightCm: height, weightKg: weight, bodyFatPct: bf)
+        }
+    }
+
+    /// Active calories for a logged workout: measured, or estimated from the body details;
+    /// nil when there's neither.
+    public static func estimate(sessionId: String, _ db: Database) throws -> Estimate? {
+        var ctx = try Context(db)
+        return try all(db, ids: [sessionId], context: &ctx)[sessionId]
+    }
+
+    /// Calories for many workouts at once (every one when `ids` is nil), keyed by session id.
+    public static func all(_ db: Database, ids: [String]? = nil) throws -> [String: Estimate] {
+        var ctx = try Context(db)
+        return try all(db, ids: ids, context: &ctx)
+    }
+
+    static func all(_ db: Database, ids: [String]?, context ctx: inout Context) throws -> [String: Estimate] {
+        if let ids, ids.isEmpty { return [:] }
+        let sessions = try ids.map { try WorkoutSession.filter(keys: $0).fetchAll(db) } ?? WorkoutSession.fetchAll(db)
+        let wanted = ids.map(Set.init)
+        var cardio: [String: [CardioLog]] = [:]
+        let cardioRequest = wanted == nil ? CardioLog.all() : CardioLog.filter(ids!.contains(Column("session_id")))
+        for c in try cardioRequest.order(Column("position")).fetchAll(db) { cardio[c.sessionId, default: []].append(c) }
+        let setRequest = wanted == nil ? SessionExercise.all() : SessionExercise.filter(ids!.contains(Column("session_id")))
+        let withSets = Set(try String.fetchAll(db, setRequest.select(Column("session_id"), as: String.self).distinct()))
+        var out: [String: Estimate] = [:]
+        for s in sessions {
+            let blocks = cardio[s.id] ?? []
+            let hasSets = withSets.contains(s.id)
+            guard hasSets || !blocks.isEmpty else { continue }
+            var e: Estimate
+            if let body = ctx.body(on: s.localDate) {
+                let cardioKcal = blocks.map { c in
+                    (modality: c.modality, kcal: body.activeKcal(met: cardioMET(modality: c.modality, durationS: c.durationS, distanceM: c.distanceM,
+                                                                              inclinePct: c.inclinePct, rpe: c.rpe),
+                                                               minutes: Double(c.durationS) / 60).rounded())
+                }
+                let activeMin = (s.activeSeconds ?? 0) / 60
+                let cardioMin = Double(blocks.reduce(0) { $0 + $1.durationS }) / 60
+                let strengthMin = hasSets ? max(0, activeMin - cardioMin) : 0
+                let strength = body.activeKcal(met: strengthMET(sessionRpe: s.sessionRpe), minutes: strengthMin).rounded()
+                e = Estimate(strengthKcal: strength, cardio: cardioKcal)
+            } else {
+                guard s.measuredKcal != nil else { continue }
+                e = Estimate(strengthKcal: 0, cardio: [], estimated: false)
+            }
+            e.measured = s.measuredKcal
+            e.measuredBy = s.measuredKcal == nil ? nil : s.measuredKcalSource
+            out[s.id] = e
+        }
+        return out
     }
 }
 

@@ -251,6 +251,12 @@ public final class AppDatabase: Sendable {
         m.registerMigration("v12: which machine, when a gym has two") { db in
             try db.alter(table: "exercise_setup") { t in t.add(column: "machine", .integer) }
         }
+        m.registerMigration("v13: calories a watch measured") { db in
+            try db.alter(table: "session") { t in
+                t.add(column: "measured_kcal", .double)
+                t.add(column: "measured_kcal_source", .text)
+            }
+        }
         return m
     }
 }

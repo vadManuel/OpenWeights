@@ -6,8 +6,11 @@ public struct SessionStats: Sendable, Equatable {
     public var sets = 0
     public var distanceM = 0.0
     public var cardioS = 0
-    public init(sets: Int = 0, distanceM: Double = 0, cardioS: Int = 0) {
-        self.sets = sets; self.distanceM = distanceM; self.cardioS = cardioS
+    /// Active calories as shown (measured exactly, estimates to the nearest 10); nil: none.
+    public var kcal: Int? = nil
+    public var kcalMeasured = false
+    public init(sets: Int = 0, distanceM: Double = 0, cardioS: Int = 0, kcal: Int? = nil, kcalMeasured: Bool = false) {
+        self.sets = sets; self.distanceM = distanceM; self.cardioS = cardioS; self.kcal = kcal; self.kcalMeasured = kcalMeasured
     }
 }
 
@@ -69,6 +72,10 @@ public enum HistoryPages {
                 """).fetchAll(db) {
                 stats[r["id"], default: .init()].distanceM = r["d"] ?? 0
                 stats[r["id"], default: .init()].cardioS = r["t"] ?? 0
+            }
+            for (id, e) in try Calories.all(db, ids: ids) {
+                stats[id, default: .init()].kcal = e.shown
+                stats[id, default: .init()].kcalMeasured = e.isMeasured
             }
         }
         var mondays: [String: String] = [:], weekStarts: [String: String] = [:]

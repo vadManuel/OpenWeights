@@ -871,8 +871,9 @@ struct CaloriesExplainer: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("An estimate, usually within about ±25%.")
+                    Text("An estimate, usually within about ±25%. Lifting is the roughest: one rate for the whole session. Runs and walks are closer.")
                     Text("Add neck and waist in You, Body for a closer number.")
+                    Text("Wear an Apple Watch during the workout and its measured number is used instead, once Apple Health has it.")
                 }
                 .font(.body).foregroundStyle(Palette.text)
                 .padding(20)

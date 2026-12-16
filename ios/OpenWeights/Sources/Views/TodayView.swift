@@ -186,18 +186,21 @@ struct WorkoutStats: View {
     let session: WorkoutSession
     @State private var sets = 0
     @State private var meters = 0.0
+    @State private var calories: Calories.Estimate?
 
     var body: some View {
-        WorkoutStatsRow(minutes: session.minutes, sets: sets, meters: meters, effort: session.sessionRpe)
-            .task(id: session.id) {
+        WorkoutStatsRow(minutes: session.minutes, sets: sets, meters: meters, effort: session.sessionRpe,
+                        kcal: calories?.shown, kcalMeasured: calories?.isMeasured ?? false)
+            // Again when Health brings the Watch's number in.
+            .task(id: "\(session.id) \(session.measuredKcal ?? 0) \(session.sessionRpe ?? 0)") {
                 let id = session.id
-                (sets, meters) = (try? model.db.writer.read { db in
+                (sets, meters, calories) = (try? model.db.writer.read { db in
                     let n = try Int.fetchOne(db, sql: """
                         SELECT COUNT(l.id) FROM set_log l JOIN session_exercise e ON e.id = l.session_exercise_id WHERE e.session_id = ?
                         """, arguments: [id]) ?? 0
                     let m = try Double.fetchOne(db, sql: "SELECT SUM(distance_m) FROM cardio_log WHERE session_id = ?", arguments: [id]) ?? 0
-                    return (n, m)
-                }) ?? (0, 0)
+                    return (n, m, try Calories.estimate(sessionId: id, db))
+                }) ?? (0, 0, nil)
             }
     }
 }

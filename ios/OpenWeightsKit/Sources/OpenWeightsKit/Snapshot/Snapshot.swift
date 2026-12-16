@@ -175,8 +175,11 @@ public struct Snapshot: Codable, Sendable, Equatable {
         public var plan_id: String?
         public var session_rpe: Double?
         public var notes: String?
-        /// Estimated active calories, when the user gave sex, age, height and weight.
+        /// Active calories: measured by a wearable (Apple Watch) when Health had them, else
+        /// estimated (needs sex, age, height and weight).
         public var active_kcal: Int?
+        /// True when `active_kcal` was measured, not estimated.
+        public var active_kcal_measured: Bool?
         public var cardio: [CardioBlockOut]?
         public var exercises: [Exercise]
     }

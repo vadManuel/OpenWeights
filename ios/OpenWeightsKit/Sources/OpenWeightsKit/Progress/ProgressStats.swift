@@ -23,6 +23,8 @@ public struct ProgressStats: Sendable {
         public var id: String { start }
         public var start: String
         public var workouts: Int
+        /// Active calories that week (measured, else estimated).
+        public var kcal: Double = 0
     }
 
     public struct Consistency: Sendable, Equatable {
@@ -31,6 +33,8 @@ public struct ProgressStats: Sendable {
         /// Weeks in a row with at least one workout, up to this week (or last, if this
         /// week has none yet).
         public var streak: Int
+        /// Active calories a week over the last 12 full weeks (nil when no workout has any).
+        public var kcalAverage: Double? = nil
     }
 
     /// One workout's best set for a lift, as an estimated 1-rep max.
@@ -131,8 +135,14 @@ public struct ProgressStats: Sendable {
     // MARK: Consistency
 
     public func consistency(_ range: ProgressRange, today: String) throws -> Consistency {
-        let days = try db.writer.read { db in
-            try String.fetchAll(db, sql: "SELECT local_date FROM session ORDER BY local_date")
+        let (days, kcalByDay) = try db.writer.read { db -> ([String], [String: Double]) in
+            let days = try String.fetchAll(db, sql: "SELECT local_date FROM session ORDER BY local_date")
+            let from = range.start(today: today, calendar: calendar) ?? "0000-00-00"
+            let rows = try Row.fetchAll(db, sql: "SELECT id, local_date FROM session WHERE local_date >= ?", arguments: [from])
+            let dayOf = Dictionary(uniqueKeysWithValues: rows.map { ($0["id"] as String, $0["local_date"] as String) })
+            var kcal: [String: Double] = [:]
+            for (id, e) in try Calories.all(db, ids: Array(dayOf.keys)) { if let d = dayOf[id] { kcal[d, default: 0] += e.total } }
+            return (days, kcal)
         }
         let thisWeek = calendar.weekStart(today)
         // From the range's start, or the first workout if that's later (a new user's 12
@@ -140,10 +150,12 @@ public struct ProgressStats: Sendable {
         let first = max(range.start(today: today, calendar: calendar) ?? "", days.first ?? today)
         var counts: [String: Int] = [:]
         for d in days where d >= first && d <= today { counts[calendar.weekStart(d), default: 0] += 1 }
+        var kcal: [String: Double] = [:]
+        for (d, k) in kcalByDay where d >= first && d <= today { kcal[calendar.weekStart(d), default: 0] += k }
         var weeks: [Week] = []
         var w = calendar.weekStart(first)
         while w <= thisWeek {
-            weeks.append(Week(start: w, workouts: counts[w] ?? 0))
+            weeks.append(Week(start: w, workouts: counts[w] ?? 0, kcal: kcal[w] ?? 0))
             w = calendar.adding(days: 7, to: w)
         }
         let total = weeks.reduce(0) { $0 + $1.workouts }
@@ -154,7 +166,10 @@ public struct ProgressStats: Sendable {
         for d in days where d <= today { allWeeks.insert(calendar.weekStart(d)) }
         var k = allWeeks.contains(thisWeek) ? thisWeek : calendar.adding(days: -7, to: thisWeek)
         while allWeeks.contains(k) { streak += 1; k = calendar.adding(days: -7, to: k) }
-        return Consistency(weeks: weeks, averagePerWeek: Double(total) / Double(max(1, full)), streak: streak)
+        // Calories a week: the last 12 full weeks (this week too when it's the only one).
+        let recent = weeks.count > 1 ? Array(weeks.dropLast().suffix(12)) : weeks
+        let kcalAverage = kcal.isEmpty ? nil : recent.reduce(0) { $0 + $1.kcal } / Double(max(1, recent.count))
+        return Consistency(weeks: weeks, averagePerWeek: Double(total) / Double(max(1, full)), streak: streak, kcalAverage: kcalAverage)
     }
 
     // MARK: Strength

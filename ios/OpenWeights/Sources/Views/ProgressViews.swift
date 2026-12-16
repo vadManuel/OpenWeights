@@ -84,7 +84,7 @@ struct ProgressTab: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
             }
-            .defaultScrollAnchor(DebugFlags.bool("OpenWeightsScrollEnd") ? .bottom : .top)
+            .defaultScrollAnchor(DebugFlags.bool("OpenWeightsScrollEnd") ? .bottom : DebugFlags.bool("OpenWeightsScrollMiddle") ? .center : .top)
             .task(id: model.progressKey(range)) { await load() }
     }
 
@@ -198,9 +198,53 @@ struct ConsistencyCard: View {
                 .chartXAxis { DateAxis(from: c.weeks.first?.start, to: c.weeks.last?.start).marks }
                 .frame(height: 96)
                 .accessibilityChartDescriptor(WeeksDescriptor(weeks: c.weeks))
+                if let avg = c.kcalAverage { calories(avg) }
             }
             .padding(Metrics.rowInset)
         }
+    }
+}
+
+extension ConsistencyCard {
+    /// Active calories a week, under the workouts: the same weeks and axis, an average line.
+    @ViewBuilder func calories(_ avg: Double) -> some View {
+        let shownAvg = Calories.Estimate.round10(avg)
+        Divider().overlay(Palette.hairline)
+        Text("Active calories").font(.headline).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
+        StatsRow {
+            Stat(value: shownAvg.formatted(), label: "kcal a week, last 12 weeks")
+            Stat(value: Calories.Estimate.round10(c.weeks.last?.kcal ?? 0).formatted(), label: "kcal this week")
+        }
+        Chart {
+            ForEach(c.weeks) { w in
+                BarMark(x: .value("Week", cal.date(w.start) ?? .now, unit: .weekOfYear), y: .value("kcal", w.kcal))
+                    .foregroundStyle(Palette.chartMark)
+                    .cornerRadius(2)
+            }
+            if avg > 0 {
+                RuleMark(y: .value("Average", avg))
+                    .foregroundStyle(Palette.stroke).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    .annotation(position: .top, alignment: .leading, spacing: 2) {
+                        Text("Avg \(shownAvg.formatted())").font(.caption.weight(.bold)).foregroundStyle(Palette.secondary)
+                    }
+            }
+        }
+        .chartYAxis(.hidden)
+        .chartXAxis { DateAxis(from: c.weeks.first?.start, to: c.weeks.last?.start).marks }
+        .frame(height: 96)
+        .accessibilityChartDescriptor(KcalWeeksDescriptor(weeks: c.weeks))
+    }
+}
+
+struct KcalWeeksDescriptor: AXChartDescriptorRepresentable {
+    let weeks: [ProgressStats.Week]
+    func makeChartDescriptor() -> AXChartDescriptor {
+        let x = AXCategoricalDataAxisDescriptor(title: "Week starting", categoryOrder: weeks.map(\.start))
+        let y = AXNumericDataAxisDescriptor(title: "Active calories", range: 0...max(1, weeks.map(\.kcal).max() ?? 1),
+                                            gridlinePositions: []) { "\(Calories.Estimate.round10($0)) kcal" }
+        let series = AXDataSeriesDescriptor(name: "Active calories per week", isContinuous: false,
+                                            dataPoints: weeks.map { .init(x: $0.start, y: $0.kcal) })
+        return AXChartDescriptor(title: "Active calories per week", summary: nil, xAxis: x, yAxis: y, additionalAxes: [], series: [series])
     }
 }
 

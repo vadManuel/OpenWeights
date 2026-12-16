@@ -464,6 +464,10 @@ struct CelebrationView: View {
                 // Exactly the rank step's top, so nothing moves when the shelf comes.
                 if hasRank { rankBlock } else { header.padding(.horizontal, 20) }
                 VStack(alignment: .leading, spacing: 18) {
+                // The workout's numbers, calories included: only here at the end, never during it.
+                if c.kind == .workout, let id = c.sessionId, let session = model.history.first(where: { $0.id == id }) {
+                    WorkoutStats(session: session)
+                }
                 if !bests.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(bests.count == 1 ? "New best" : "\(bests.count) new bests").font(.headline).foregroundStyle(Palette.text)

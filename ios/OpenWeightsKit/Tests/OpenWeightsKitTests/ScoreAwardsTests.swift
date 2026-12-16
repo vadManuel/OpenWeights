@@ -221,6 +221,20 @@ struct AwardTests {
         #expect(!a.hidden && a.isEarned)
     }
 
+    @Test func caloriesBurnedAddsUpEveryWorkoutAndHidesWithoutAny() {
+        var a = w("2026-02-02", [("barbell_back_squat", 90, 5)]); a.kcal = 1_500
+        var b = w("2026-02-04", [("barbell_back_squat", 90, 5)]); b.kcal = 700
+        var c = w("2026-02-06", [("barbell_back_squat", 90, 5)]); c.kcal = 3_000
+        let none = w("2026-02-08", [("barbell_back_squat", 90, 5)])
+        let award = awards([a, b, c, none], today: "2026-02-09")["kcal"]!
+        #expect(award.earned == ["2026-02-04", "2026-02-06"]) // 2,200 a pizza; 5,200 a birthday cake
+        #expect(award.tiers.map(\.title) == ["Burned a large pizza", "Burned a birthday cake", "Burned a whole turkey",
+                                             "Burned a wedding cake", "Burned a bathtub of ice cream"])
+        #expect(award.progressText == "5,200 kcal" && !award.hidden)
+        #expect(AwardBook.workout(for: "kcal", on: "2026-02-06", [c, none], calendar: cal) == c.id)
+        #expect(awards([none], today: "2026-02-09")["kcal"]!.hidden)
+    }
+
     @Test func loadsFromTheDatabase() throws {
         let db = try AppDatabase.inMemory()
         let session = HistoryImport.Session(external_id: "t:1", started_at: "2026-03-02T12:00:00Z",

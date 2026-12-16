@@ -10,6 +10,8 @@ struct WorkoutStatsRow: View {
     var meters: Double = 0
     let effort: Double?
     var kcal: Int? = nil
+    /// Measured by a wearable, not estimated.
+    var kcalMeasured = false
 
     var body: some View {
         StatsRow {
@@ -21,7 +23,7 @@ struct WorkoutStatsRow: View {
                 Stat(value: "\(sets)", label: sets == 1 ? "set" : "sets")
             }
             Stat(value: effort.map { "\(TrainingMath.number($0))/10" } ?? "–", label: "effort")
-            if let kcal { Stat(value: "\(kcal)", label: "kcal, est.") }
+            if let kcal { Stat(value: kcal.formatted(), label: kcalMeasured ? "kcal" : "kcal, est.") }
         }
     }
 }

@@ -240,12 +240,18 @@ struct AwardSheet: View {
         return award.top?.title ?? award.name
     }
 
+    /// Big round numbers fit the tier circles as "10K", "200K".
+    static func short(_ mark: String) -> String {
+        guard mark.count > 5, let n = Int(mark.replacingOccurrences(of: ",", with: "")), n >= 10_000, n % 1000 == 0 else { return mark }
+        return "\(n / 1000)K"
+    }
+
     var ladder: some View {
         HStack(alignment: .top, spacing: 4) {
             ForEach(Array(award.tiers.enumerated()), id: \.offset) { i, t in
                 let got = i < award.earned.count
                 VStack(spacing: 6) {
-                    Text(t.mark.replacingOccurrences(of: "×", with: ""))
+                    Text(Self.short(t.mark.replacingOccurrences(of: "×", with: "")))
                         .font(.caption.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.5)
                         .foregroundStyle(got ? Palette.onDone : Palette.secondary)
                         .frame(width: 44, height: 44)

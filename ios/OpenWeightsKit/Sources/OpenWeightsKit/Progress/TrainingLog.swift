@@ -12,6 +12,8 @@ public struct TrainingLog: Sendable {
         public var planId: String?
         public var sets: [WorkSet]
         public var cardio: [Cardio]
+        /// Active calories: measured, else estimated; nil without either.
+        public var kcal: Double? = nil
     }
 
     public struct WorkSet: Sendable, Equatable {
@@ -87,6 +89,7 @@ public struct TrainingLog: Sendable {
             for c in try CardioLog.order(Column("position")).fetchAll(db) {
                 sessions[c.sessionId]?.cardio.append(Cardio(modality: c.modality, durationS: c.durationS, distanceM: c.distanceM))
             }
+            for (id, e) in try Calories.all(db) { sessions[id]?.kcal = e.total }
             // A session with nothing in it isn't a workout.
             let list = sessions.values.filter { !$0.sets.isEmpty || !$0.cardio.isEmpty }
             var info: [String: ExerciseInfo] = [:]

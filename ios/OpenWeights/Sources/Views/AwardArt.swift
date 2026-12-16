@@ -52,6 +52,7 @@ struct AwardArt: View {
         case .bib: bib
         case .cup: cup
         case .stopwatch: stopwatch
+        case .label: label
         case .patch(let icon): patch(icon)
         case .secret: secret
         }
@@ -407,6 +408,37 @@ struct AwardArt: View {
     }
 
     // MARK: 17 Secret
+
+    // MARK: Nutrition label (calories burned)
+
+    /// A nutrition-facts label in a frame of the tier's metal: ink on a white panel, so it
+    /// reads on every metal. The food shows from 120 pt up, like every caption.
+    private var label: some View {
+        let labelInk = locked ? p.engrave : Color(hex: 0x17191C)
+        let markY: CGFloat = captions ? 74 : 84
+        let food = t.title.hasPrefix("Burned ") ? String(t.title.dropFirst(7)) : t.title
+        return ZStack {
+            RoundedRectangle(cornerRadius: 8).fill(p.gradient).overlay(RoundedRectangle(cornerRadius: 8).stroke(p.edge, lineWidth: 1.6))
+                .frame(width: 96, height: 132).position(x: 60, y: 70)
+            RoundedRectangle(cornerRadius: 3).fill(locked ? p.mid : Color(hex: 0xF3F4F1))
+                .overlay(RoundedRectangle(cornerRadius: 3).stroke(locked ? p.edge : .clear, lineWidth: 1.2))
+                .frame(width: 82, height: 118).position(x: 60, y: 70)
+            Text("Burned").font(.stamped(15, weight: .black)).foregroundStyle(labelInk)
+                .lineLimit(1).minimumScaleFactor(0.5).frame(width: 68, alignment: .leading).position(x: 60, y: 26)
+            Rectangle().fill(labelInk).frame(width: 68, height: 5).position(x: 60, y: 39.5)
+            Text("Calories").font(.system(size: 10, weight: .heavy)).foregroundStyle(labelInk)
+                .frame(width: 68, alignment: .leading).position(x: 60, y: 51)
+            Text(t.mark).font(.stamped(24, weight: .black)).foregroundStyle(labelInk)
+                .lineLimit(1).minimumScaleFactor(0.4).frame(width: 68, alignment: .trailing).position(x: 60, y: markY - 7)
+            Rectangle().fill(labelInk).frame(width: 68, height: 1.6).position(x: 60, y: markY + 6.8)
+            if captions {
+                Text(food.prefix(1).uppercased() + food.dropFirst()).font(.system(size: 9.5, weight: .bold)).foregroundStyle(labelInk)
+                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
+                    .frame(width: 68, height: 26).position(x: 60, y: 99)
+            }
+            Rectangle().fill(labelInk).frame(width: 68, height: 3).position(x: 60, y: 119.5)
+        }
+    }
 
     private var secret: some View {
         ZStack {

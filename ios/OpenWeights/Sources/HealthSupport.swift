@@ -47,7 +47,8 @@ enum HealthBridge {
     static let distances: [HKQuantityTypeIdentifier] = [.distanceWalkingRunning, .distanceCycling, .distanceSwimming, .distanceRowing]
 
     static var readTypes: Set<HKObjectType> {
-        var s: Set<HKObjectType> = [HKObjectType.workoutType(), HKCategoryType(.sleepAnalysis), HKQuantityType(.heartRate)]
+        var s: Set<HKObjectType> = [HKObjectType.workoutType(), HKCategoryType(.sleepAnalysis), HKQuantityType(.heartRate),
+                                    HKQuantityType(.activeEnergyBurned)]
         for q in quantityReads { s.insert(HKQuantityType(q.id)) }
         return s
     }
@@ -57,6 +58,12 @@ enum HealthBridge {
 
     static func requestAccess() async throws {
         try await store.requestAuthorization(toShare: shareTypes, read: readTypes)
+    }
+
+    /// Something in `readTypes` or `shareTypes` that iOS hasn't asked about yet (calories, added
+    /// after the user connected).
+    static func needsAsking() async -> Bool {
+        (try? await store.statusForAuthorizationRequest(toShare: shareTypes, read: readTypes)) == .shouldRequest
     }
 
     static var maySaveWorkouts: Bool { store.authorizationStatus(for: .workoutType()) == .sharingAuthorized }
@@ -95,7 +102,8 @@ enum HealthBridge {
                                  sourceName: sourceName(w.sourceRevision), indoor: w.metadata?[HKMetadataKeyIndoorWorkout] as? Bool,
                                  distanceM: meters > 0 ? meters : nil,
                                  avgHr: hr?.averageQuantity()?.doubleValue(for: bpm), maxHr: hr?.maximumQuantity()?.doubleValue(for: bpm),
-                                 elevationGainM: climb)
+                                 elevationGainM: climb,
+                                 activeKcal: w.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie()))
         }
     }
 
@@ -291,12 +299,17 @@ extension AppModel {
         }
         var state = (try? db.setting(.healthRead, as: HealthReadState.self)) ?? HealthReadState()
         let now = Date.now
-        if !force, let last = state.workoutsReadAt, now.timeIntervalSince(last) < Self.healthReadEvery { return }
+        // Calories joined what's read after this user connected: iOS asks once, then every
+        // workout is read again for them.
+        let calories = state.caloriesReadAt == nil && state.workoutsReadAt != nil
+        if !force, !calories, let last = state.workoutsReadAt, now.timeIntervalSince(last) < Self.healthReadEvery { return }
+        if calories, await HealthBridge.needsAsking() { try? await HealthBridge.requestAccess() }
         health.reading = true
         let first = state.workoutsReadAt == nil
-        // Body data never read in full (a read cut short): this read does everything.
-        let workoutsOnly = workoutsOnly && state.metricsReadAt != nil
-        let full = full || state.metricsReadAt == nil
+        // Body data never read in full (a read cut short): this read does everything. The
+        // calories read needs workouts only.
+        let workoutsOnly = (workoutsOnly || (calories && !full)) && state.metricsReadAt != nil
+        let full = full || calories || state.metricsReadAt == nil
         let recent = now.addingTimeInterval(-Double(HealthSync.recentDays) * 86_400)
         let cal = calendar
         let midnight = { (d: Date) in cal.date(cal.day(d)) ?? d }
@@ -323,6 +336,7 @@ extension AppModel {
                 sawData = batch.sawData
             }
             state.workoutsReadAt = now
+            if full || first { state.caloriesReadAt = now }
             if !workoutsOnly { state.metricsReadAt = now }
             try? await db.writer.write { [state] in try AppDatabase.set($0, .healthRead, state) }
             health.lastRead = now
@@ -376,7 +390,8 @@ extension AppModel {
         let pending = (try? await db.writer.read { try HealthSync.toSave($0) }) ?? []
         var saved = 0
         for w in pending {
-            let kcal = try? await db.writer.read { try Calories.estimate(sessionId: w.sessionId, $0)?.total }
+            // The app's own estimate (a measured number is already in Health, from the Watch).
+            let kcal = try? await db.writer.read { try Calories.estimate(sessionId: w.sessionId, $0).flatMap { $0.estimated ? $0.estimatedTotal : nil } }
             guard let id = try? await HealthBridge.save(w, kcal: kcal ?? nil) else { continue }
             try? await db.writer.write { try HealthSync.markSaved(w.sessionId, healthId: id, $0) }
             saved += 1

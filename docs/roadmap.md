@@ -70,6 +70,11 @@ Where things stand and what's next. Update this as items land.
   METs; ACSM speed and incline for walks, runs, hikes); none without the four details.
   Snapshot: `active_kcal` per recent session and the measurements; `log_body_metrics` takes
   them too
+- Calories everywhere: the workout's numbers after Save and on Today, kcal on History rows and
+  week totals, an "Active calories" chart in Progress › Showing up, and a "Calories burned"
+  award (large pizza 2,000 to a bathtub of ice cream 200,000). Apple Watch's measured active
+  energy (a Health workout with heart rate overlapping the one logged here) replaces the
+  estimate; estimates round to 10. Snapshot marks `active_kcal_measured`
 - Widgets (#14): next workout, this week and streak, home and lock screen (needs the App Group)
 - Treadmill incline on cardio and plan segments; no manual heart rate; guided cardio shows
   intervals only for 2+; Undo after Next interval

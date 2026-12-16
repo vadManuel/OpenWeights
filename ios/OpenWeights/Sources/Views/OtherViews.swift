@@ -162,11 +162,13 @@ struct HistoryView: View {
         items = out
     }
 
-    /// "5 workouts, 4 h 10 min"
+    /// "5 workouts, 4 h 10 min, 1,240 kcal" (calories of the workouts that have them).
     func totals(_ sessions: [WorkoutSession]) -> String {
         let minutes = sessions.compactMap(\.minutes).reduce(0, +)
         let time = minutes >= 60 ? "\(minutes / 60) h\(minutes % 60 > 0 ? " \(minutes % 60) min" : "")" : "\(minutes) min"
+        let kcal = sessions.compactMap { stats[$0.id]?.kcal }
         return "\(sessions.count) \(sessions.count == 1 ? "workout" : "workouts")" + (minutes > 0 ? ", \(time)" : "")
+            + (kcal.isEmpty ? "" : ", \(kcal.reduce(0, +).formatted()) kcal")
     }
 
     // MARK: Rows
@@ -209,6 +211,7 @@ struct HistoryView: View {
             parts.append("\(TrainingMath.number(d / (u ? 1000 : 1609.344), places: 1)) \(u ? "km" : "mi")")
         }
         if let rpe = s.sessionRpe { parts.append("effort \(TrainingMath.number(rpe))") }
+        if let k = st?.kcal { parts.append("\(k.formatted()) kcal") }
         if let g = s.gymId.flatMap({ gymNames[$0] }), gymNames.count > 1 { parts.append(g) }
         return parts.joined(separator: ", ")
     }
@@ -258,7 +261,7 @@ struct SessionDetail: View {
                 let cardioMin = cardio.reduce(0) { $0 + $1.durationS } / 60
                 WorkoutStatsRow(minutes: rows.isEmpty && cardioMin > 0 ? cardioMin : session.minutes,
                                 sets: rows.reduce(0) { $0 + $1.sets.count }, meters: cardio.compactMap(\.distanceM).reduce(0, +),
-                                effort: session.sessionRpe, kcal: calories.map { Int($0.total.rounded()) })
+                                effort: session.sessionRpe, kcal: calories?.shown, kcalMeasured: calories?.isMeasured ?? false)
                 caloriesRow
                 if let standing, !preview {
                     EarnedSection(awards: standing.earned(in: session.id), bests: standing.bests[session.id] ?? [], units: model.units)
@@ -385,8 +388,10 @@ extension SessionDetail {
         if let c = calories {
             Button { explaining = true } label: {
                 HStack {
-                    Text((["Active calories, estimated"] + (c.strengthKcal > 0 ? ["strength \(Int(c.strengthKcal))"] : [])
-                          + c.cardio.map { "\(CardioSection.label($0.modality).lowercased()) \(Int($0.kcal))" }).joined(separator: ", "))
+                    Text(c.isMeasured
+                         ? "Active calories from \(c.measuredBy ?? "Apple Health")" + (c.estimated ? ", estimate was \(Calories.Estimate.round10(c.estimatedTotal))" : "")
+                         : (["Active calories, estimated"] + (c.strengthKcal > 0 ? ["strength \(Int(c.strengthKcal))"] : [])
+                            + c.cardio.map { "\(CardioSection.label($0.modality).lowercased()) \(Int($0.kcal))" }).joined(separator: ", "))
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 8)
                     Image(systemName: "info.circle").foregroundStyle(Palette.accentText)

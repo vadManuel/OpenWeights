@@ -33,6 +33,8 @@ public struct SnapshotBuilder: Sendable {
         public var bodyFat = BodyFat(rows: [])
         /// Estimated active calories of recent sessions, by id, when the body data allows.
         public var activeKcal: [String: Int] = [:]
+        /// Sessions whose calories were measured.
+        public var measuredKcal: Set<String> = []
         /// Workouts the user left out of a lift's trend, as "session/exercise": no estimate from them.
         public var leftOut: Set<String> = []
         /// The whole history, for the score and awards.
@@ -69,8 +71,10 @@ public struct SnapshotBuilder: Sendable {
         input.bodyMetrics = try BodyMetric.filter(Column("date") >= ISO8601DateFormatter().string(from: since).prefix(10).description).fetchAll(db)
         input.bodyFat = BodyFat(rows: try BodyMetric.filter(Column("type") == "body_fat_pct").fetchAll(db))
         let twoWeeks = ISO8601DateFormatter().string(from: now.addingTimeInterval(-15 * 86_400)).prefix(10).description
-        for id in try String.fetchAll(db, sql: "SELECT id FROM session WHERE local_date >= ?", arguments: [twoWeeks]) {
-            if let e = try Calories.estimate(sessionId: id, db) { input.activeKcal[id] = Int(e.total.rounded()) }
+        let recentIds = try String.fetchAll(db, sql: "SELECT id FROM session WHERE local_date >= ?", arguments: [twoWeeks])
+        for (id, e) in try Calories.all(db, ids: recentIds) {
+            input.activeKcal[id] = Int(e.total.rounded())
+            if e.isMeasured { input.measuredKcal.insert(id) }
         }
 
         let sessions = try WorkoutSession.filter(Column("started_at") >= since).fetchAll(db)
@@ -242,6 +246,7 @@ public struct SnapshotBuilder: Sendable {
                   source: s.session.source, plan_id: s.session.planId, session_rpe: s.session.sessionRpe,
                   notes: s.session.notes.map { String($0.prefix(280)) },
                   active_kcal: input.activeKcal[s.session.id],
+                  active_kcal_measured: input.measuredKcal.contains(s.session.id) ? true : nil,
                   cardio: s.cardio.isEmpty ? nil : s.cardio.map { cardioOut($0, units) },
                   exercises: s.exercises.map { e in
                       let i = info(e.record.exerciseId)

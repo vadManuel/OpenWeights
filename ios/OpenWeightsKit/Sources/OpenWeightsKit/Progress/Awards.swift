@@ -12,6 +12,8 @@ public struct Award: Sendable, Identifiable, Equatable {
     /// The artwork. Each family has its own shape so the case isn't a wall of one badge.
     public enum Art: Sendable, Equatable {
         case medal, plaque, ticket, pennant, stamp, rosette, belt, seal, plateClub, dumbbell, coin, odometer, bib, cup, stopwatch
+        /// A nutrition-facts label: calories burned.
+        case label
         case patch(Icon)
         case secret
     }
@@ -108,6 +110,7 @@ public enum AwardBook {
         case "foot": { $0.cardio.contains { ["run", "walk", "hike"].contains($0.modality) } }
         case "longrun": { $0.cardio.contains { $0.modality == "run" } }
         case "climb": { $0.cardio.contains { $0.modality.contains("climb") || $0.modality.contains("boulder") } }
+        case "kcal": { ($0.kcal ?? 0) > 0 }
         case "rank": { $0.sets.contains { $0.counts && ($0.reps ?? 0) > 0 } }
         case "bests", "plates", "dumbbell", "memory", "bodyweight", "moved", "explorer", "fullhouse": { !$0.sets.isEmpty }
         case "hold": { $0.sets.contains { Builder.isHold($0, log?.exercise($0.exerciseId)) } }
@@ -402,6 +405,16 @@ public enum AwardBook {
             out.append(make("climb", "Climbing", .moving, .patch(.mountain), rule: "Climbing sessions.",
                             tiers: [1, 10, 25, 50].map { (Double($0), "×\($0)", $0 == 1 ? "On the wall" : "\($0) climbs") },
                             timeline: cumulative(climbs.map { ($0.day, 1) }), text: { n($0) }))
+            // Calories: every workout's (measured, else estimated), added up. Foods to scale.
+            let kcal = s.compactMap { x in x.kcal.map { (x.day, $0) } }
+            let foods: [(Double, String)] = [(2_000, "a large pizza"), (5_000, "a birthday cake"), (10_000, "a whole turkey"),
+                                             (50_000, "a wedding cake"), (200_000, "a bathtub of ice cream")]
+            var burned = make("kcal", "Calories burned", .moving, .label,
+                              rule: "Active calories from every workout, added up. Apple Watch's number when it measured one, else the app's estimate.",
+                              tiers: foods.map { ($0.0, n($0.0), "Burned \($0.1)") },
+                              timeline: cumulative(kcal), text: { "\(n($0)) kcal" })
+            burned.hidden = kcal.isEmpty
+            out.append(burned)
 
             // Exploring.
             var houses: [(String, Double)] = []

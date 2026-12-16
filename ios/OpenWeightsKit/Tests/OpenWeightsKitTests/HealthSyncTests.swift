@@ -198,6 +198,51 @@ struct HealthSyncTests {
         #expect(seconds == 3300) // the import keeps its times
         #expect(metrics == 0 && readState == nil)
     }
+    // MARK: Calories a wearable measured
+
+    func withKcal(_ w: HealthWorkout, _ kcal: Double, hr: Double? = 130) -> HealthWorkout {
+        var w = w; w.activeKcal = kcal; w.avgHr = hr; return w
+    }
+
+    @Test func aWatchWorkoutGivesItsCaloriesToTheWorkoutLoggedHere() throws {
+        let db = try AppDatabase.inMemory()
+        let s = WorkoutSession(startedAt: d("2026-12-15T18:00:00Z"), endedAt: d("2026-12-15T19:04:00Z"), localDate: "2026-12-15")
+        try db.writer.write {
+            try s.insert($0)
+            try SessionExercise(sessionId: s.id, position: 0, exerciseId: "incline_dumbbell_press").insert($0)
+        }
+        // The Watch ran from 18:02 to 19:05: the same session, not a new one.
+        let r = try read(db, [withKcal(workout("W", "2026-12-15T18:02:00Z", minutes: 63, nil), 312)])
+        #expect(r.added == 0)
+        let after = try #require(try sessions(db).first)
+        #expect(after.measuredKcal == 312 && after.measuredKcalSource == "Apple Watch" && after.healthId == nil)
+        let e = try #require(try db.writer.read { try Calories.estimate(sessionId: s.id, $0) })
+        #expect(e.isMeasured && e.total == 312 && e.shown == 312 && !e.estimated) // no body details: still counts
+    }
+
+    @Test func caloriesWithoutHeartRateArentMeasured() throws {
+        let db = try AppDatabase.inMemory()
+        _ = try read(db, [withKcal(workout("R", "2026-12-05T07:12:00Z", minutes: 32, "run"), 350, hr: nil)])
+        #expect(try sessions(db).first?.measuredKcal == nil)
+        // Read again with heart rate (the old read had no calories): they come in.
+        _ = try read(db, [withKcal(workout("R", "2026-12-05T07:12:00Z", minutes: 32, "run"), 350)])
+        #expect(try sessions(db).first?.measuredKcal == 350)
+    }
+
+    @Test func importsTimedByHealthTakeItsCalories() throws {
+        let db = try AppDatabase.inMemory()
+        try importFitbod(db, ["2026-12-01T18:00:00Z"])
+        _ = try read(db, [withKcal(workout("A", "2026-12-01T18:01:00Z", minutes: 55, nil, source: "Fitbod"), 280)])
+        let s = try #require(try sessions(db).first)
+        #expect(s.measuredKcal == 280 && s.measuredKcalSource == "Fitbod")
+    }
+
+    @Test func estimatesRoundToTenMeasuredStayExact() {
+        let e = Calories.Estimate(strengthKcal: 180, cardio: [("elliptical", 48)])
+        #expect(e.shown == 230 && !e.isMeasured)
+        var m = e; m.measured = 312
+        #expect(m.shown == 312 && m.total == 312 && m.estimatedTotal == 228)
+    }
 }
 
 /// The same ride saved to Health by two apps comes in once.
@@ -273,4 +318,5 @@ struct HealthDuplicateMigrationTests {
         }
         #expect(sessions == 1 && cardio == 1 && orphans == 0)
     }
+
 }

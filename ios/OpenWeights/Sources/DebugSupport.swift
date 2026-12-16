@@ -31,7 +31,7 @@ import GRDB
 ///   -OpenWeightsOpenMuscle YES      Progress opens on Legs
 ///   -OpenWeightsOpenGym YES         on Gyms, open the first gym
 ///   -OpenWeightsLeaveOut YES        on a lift's detail, leave its second-latest workout out
-///   -OpenWeightsCelebrate big       the after-Save celebration (big, light, single, bests, many, rankup, quiet, history)
+///   -OpenWeightsCelebrate big       the after-Save celebration (big, light, single, bests, many, rankup, quiet, history, kcal)
 ///   -OpenWeightsLongHistory YES     Apple Health runs every 3 days back to Sep 2012 (long History, chart axes)
 extension AppModel {
     func seedHealthDemo(first: Bool) {
@@ -174,7 +174,7 @@ extension AppModel {
         var used = Set<String>()
         let metals: [Award.Metal] = switch kind {
         case "light": [.bronze, .silver, .bronze]
-        case "single": [.gold]
+        case "single", "kcal": [.gold]
         case "bests": []
         case "many": [.bronze, .bronze, .silver, .bronze, .silver, .silver, .gold, .bronze, .silver, .gold, .platinum, .obsidian]
         case "rankup": [.bronze, .obsidian]
@@ -187,6 +187,8 @@ extension AppModel {
             list.append((r, t))
         }
         if kind == "quiet" { list = [] }
+        // -OpenWeightsCelebrate kcal: the calorie award, gold, after the newest workout.
+        if kind == "kcal", let a = awards.first(where: { $0.id == "kcal" }), let t = a.tiers.first(where: { $0.metal == .gold }) { list = [(a, t)] }
         let items = Achievement.ordered(bests: ["single", "quiet", "history"].contains(kind) ? [] : (kind == "bests" ? [bests[0]] : bests), awards: list)
         if kind == "history" {
             celebration = Celebration(kind: .history, workoutName: "", score: nil, change: nil, movers: [], achievements: items)
@@ -196,7 +198,7 @@ extension AppModel {
         let change: Double? = ["rankup", "backon"].contains(kind) ? 14 : kind == "quiet" ? nil : 16
         celebration = Celebration(workoutName: "Lower B", score: score, change: change, movers: ["Back squat"],
                                   rank: Score.Rank.at(score), regained: kind == "backon" ? .blue : nil,
-                                  sessionId: withBests, achievements: items)
+                                  sessionId: kind == "kcal" ? history.first?.id : withBests, achievements: items)
     }
 
     private func seedDemoProgram() {

@@ -295,7 +295,8 @@ interface SessionSummary {
   source: "app" | "healthkit" | "import"; // healthkit = Apple Health; import = import_history
   plan_id?: string;                   // set if started from an assistant plan
   session_rpe?: number;               // 1–10, user-rated
-  active_kcal?: number;               // estimated active calories; only with sex, age, height, weight
+  active_kcal?: number;               // active calories: Apple Watch's when measured, else estimated (needs sex, age, height, weight)
+  active_kcal_measured?: true;        // set when active_kcal was measured by a wearable
   notes?: string;                     // ≤ 280 chars
   cardio?: CardioBlock[];
   exercises: {

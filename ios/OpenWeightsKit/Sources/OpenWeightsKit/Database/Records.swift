@@ -90,15 +90,21 @@ public struct WorkoutSession: AppRecord, Equatable {
     public var healthId: String?
     /// The app or device that recorded the Health workout ("Apple Watch", "Fitbod").
     public var healthSource: String?
+    /// Active calories measured by a wearable (Health workout with heart rate) for this
+    /// workout, or one that ran at the same time; beats the app's estimate.
+    public var measuredKcal: Double?
+    /// Who measured them ("Apple Watch").
+    public var measuredKcalSource: String?
 
     public init(id: String = ULID.make(), startedAt: Date, endedAt: Date? = nil, localDate: String,
                 name: String? = nil, gymId: String? = nil, planId: String? = nil, sessionRpe: Double? = nil,
                 notes: String? = nil, pausedS: Int? = nil, source: String = "app", externalId: String? = nil,
-                healthId: String? = nil, healthSource: String? = nil) {
+                healthId: String? = nil, healthSource: String? = nil, measuredKcal: Double? = nil, measuredKcalSource: String? = nil) {
         self.id = id; self.startedAt = startedAt; self.endedAt = endedAt; self.localDate = localDate
         self.name = name; self.gymId = gymId; self.planId = planId; self.sessionRpe = sessionRpe
         self.notes = notes; self.pausedS = pausedS; self.source = source; self.externalId = externalId
         self.healthId = healthId; self.healthSource = healthSource
+        self.measuredKcal = measuredKcal; self.measuredKcalSource = measuredKcalSource
     }
 
     /// How long it took, without paused time.

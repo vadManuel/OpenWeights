@@ -27,8 +27,10 @@ public struct HealthSettings: Codable, Sendable, Equatable {
 public struct HealthReadState: Codable, Sendable, Equatable {
     public var workoutsReadAt: Date?
     public var metricsReadAt: Date?
-    public init(workoutsReadAt: Date? = nil, metricsReadAt: Date? = nil) {
-        self.workoutsReadAt = workoutsReadAt; self.metricsReadAt = metricsReadAt
+    /// Every workout read again for its calories, once, after they started being read.
+    public var caloriesReadAt: Date?
+    public init(workoutsReadAt: Date? = nil, metricsReadAt: Date? = nil, caloriesReadAt: Date? = nil) {
+        self.workoutsReadAt = workoutsReadAt; self.metricsReadAt = metricsReadAt; self.caloriesReadAt = caloriesReadAt
     }
 }
 
@@ -46,11 +48,22 @@ public struct HealthWorkout: Sendable, Equatable {
     public var avgHr: Double?
     public var maxHr: Double?
     public var elevationGainM: Double?
+    /// Active energy the workout recorded (kcal).
+    public var activeKcal: Double?
 
     public init(id: String, start: Date, end: Date, modality: String?, name: String, sourceName: String,
-                indoor: Bool? = nil, distanceM: Double? = nil, avgHr: Double? = nil, maxHr: Double? = nil, elevationGainM: Double? = nil) {
+                indoor: Bool? = nil, distanceM: Double? = nil, avgHr: Double? = nil, maxHr: Double? = nil, elevationGainM: Double? = nil,
+                activeKcal: Double? = nil) {
         self.id = id; self.start = start; self.end = end; self.modality = modality; self.name = name; self.sourceName = sourceName
         self.indoor = indoor; self.distanceM = distanceM; self.avgHr = avgHr; self.maxHr = maxHr; self.elevationGainM = elevationGainM
+        self.activeKcal = activeKcal
+    }
+
+    /// Calories counted as measured: only with heart rate, so a wearable was on (an app's own
+    /// guess without one is just another estimate).
+    public var measuredKcal: Double? {
+        guard let k = activeKcal, k > 0, k < 10_000, avgHr != nil else { return nil }
+        return k
     }
 }
 
@@ -123,12 +136,25 @@ public enum HealthSync {
         for w in workouts.sorted(by: { $0.start < $1.start }) where !hidden.contains(w.id) {
             if linked.contains(w.id) {
                 if let m = w.modality { result.available[m, default: 0] += 1 }
+                // Read before calories were: they come in now. Never onto the app's own copy.
+                try db.execute(sql: """
+                    UPDATE session SET measured_kcal = ?, measured_kcal_source = ?
+                    WHERE health_id = ? AND source != 'app' AND measured_kcal IS NOT ?
+                    """, arguments: [w.measuredKcal, w.measuredKcal == nil ? nil : w.sourceName, w.id, w.measuredKcal])
                 continue
             }
             if try fillTimes(of: w, db, cal: cal) {
                 linked.insert(w.id); result.timed += 1; continue
             }
-            if try overlapsWorkout(w, db) { continue }
+            if var s = try overlappedWorkout(w, db) {
+                // The same session, e.g. the Watch running while sets were logged here: its
+                // calories are this workout's.
+                if let k = w.measuredKcal, s.measuredKcal != k {
+                    s.measuredKcal = k; s.measuredKcalSource = w.sourceName
+                    try s.update(db)
+                }
+                continue
+            }
             // Strength from another app (Fitbod, Strong…) only times imports: its sets aren't in Health.
             guard let modality = w.modality else { continue }
             result.available[modality, default: 0] += 1
@@ -158,23 +184,26 @@ public enum HealthSync {
         s.localDate = cal.day(w.start)
         s.healthId = w.id
         s.healthSource = w.sourceName
+        s.measuredKcal = w.measuredKcal
+        s.measuredKcalSource = w.measuredKcal == nil ? nil : w.sourceName
         try s.update(db)
         return true
     }
 
     /// A workout here (not from Health) covering at least half of this one: the same session,
-    /// e.g. an Apple Watch strength workout running while the user logged sets here.
-    static func overlapsWorkout(_ w: HealthWorkout, _ db: Database) throws -> Bool {
+    /// e.g. an Apple Watch strength workout running while the user logged sets here. The one
+    /// that overlaps most.
+    static func overlappedWorkout(_ w: HealthWorkout, _ db: Database) throws -> WorkoutSession? {
         let length = max(60, w.end.timeIntervalSince(w.start))
         let candidates = try WorkoutSession
             .filter(Column("source") != "healthkit")
             .filter(Column("started_at") <= w.end && Column("started_at") >= w.start.addingTimeInterval(-6 * 3600))
             .fetchAll(db)
-        return candidates.contains { s in
+        func overlap(_ s: WorkoutSession) -> TimeInterval {
             let end = s.endedAt ?? s.startedAt.addingTimeInterval(3600)
-            let overlap = min(end, w.end).timeIntervalSince(max(s.startedAt, w.start))
-            return overlap >= length / 2
+            return min(end, w.end).timeIntervalSince(max(s.startedAt, w.start))
         }
+        return candidates.filter { overlap($0) >= length / 2 }.max { overlap($0) < overlap($1) }
     }
 
     /// Two workouts of the same kind overlapping by at least half of the shorter one.
@@ -228,7 +257,8 @@ public enum HealthSync {
 
     static func add(_ w: HealthWorkout, modality: String, _ db: Database, cal: LocalCalendar) throws {
         let session = WorkoutSession(startedAt: w.start, endedAt: w.end, localDate: cal.day(w.start), name: w.name,
-                                     source: "healthkit", externalId: "healthkit:\(w.id)", healthId: w.id, healthSource: w.sourceName)
+                                     source: "healthkit", externalId: "healthkit:\(w.id)", healthId: w.id, healthSource: w.sourceName,
+                                     measuredKcal: w.measuredKcal, measuredKcalSource: w.measuredKcal == nil ? nil : w.sourceName)
         try session.insert(db)
         try CardioLog(sessionId: session.id, modality: modality, indoor: w.indoor,
                       durationS: max(0, Int(w.end.timeIntervalSince(w.start).rounded())), distanceM: w.distanceM,
