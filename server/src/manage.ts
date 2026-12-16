@@ -198,7 +198,7 @@ const METRIC_RANGES = {
   sleep_hours: [0, 24],
   vo2max: [10, 100],
 } as const;
-const METRIC_TYPES = Object.keys(METRIC_RANGES) as [keyof typeof METRIC_RANGES, ...(keyof typeof METRIC_RANGES)[]];
+export const METRIC_TYPES = Object.keys(METRIC_RANGES) as [keyof typeof METRIC_RANGES, ...(keyof typeof METRIC_RANGES)[]];
 
 export const BodyMetrics = z
   .array(z.strictObject({ type: z.enum(METRIC_TYPES), date: IsoDate, value: z.number() }))

@@ -89,8 +89,29 @@ export const HistoryDoc = z.looseObject({
   as_of: Datetime,
   workouts: z.array(WorkoutRecord),
   recently_deleted: z.array(DeletedWorkout),
+  // 1.1: body values, when the user shares body data (kg, cm, mm, %, bpm, ms, hours).
+  body_metrics: z.array(z.looseObject({ type: z.string(), date: z.string(), value: z.number(), source: z.string().nullish() })).optional(),
 });
 export type HistoryDoc = z.infer<typeof HistoryDoc>;
+
+export type BodyEntry = { type: string; date: string; value: number; source?: string | null; pending?: "logged" | "deleted" };
+
+/** Body values with this chat's pending log_body_metrics / delete_body_metrics on top. */
+export function overlayBody(entries: BodyEntry[], outbox: PendingInput[]): BodyEntry[] {
+  const map = new Map(entries.map((e) => [`${e.type}|${e.date}`, { ...e }]));
+  for (const item of [...outbox].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+    if (item.kind === "body_metrics") {
+      for (const m of item.payload.metrics ?? []) map.set(`${m.type}|${m.date}`, { ...m, source: "assistant", pending: "logged" });
+    } else if (item.kind === "body_metrics_delete") {
+      for (const m of item.payload.metrics ?? []) {
+        const k = `${m.type}|${m.date}`;
+        const e = map.get(k);
+        if (e) map.set(k, { ...e, pending: "deleted" });
+      }
+    }
+  }
+  return [...map.values()].sort((a, b) => b.date.localeCompare(a.date) || a.type.localeCompare(b.type));
+}
 
 // ── Pending changes overlaid ──────────────────────────────────────────────
 

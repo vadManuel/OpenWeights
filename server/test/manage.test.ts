@@ -522,6 +522,33 @@ describe("profile, constraints, notes, metrics, programs", () => {
     expect(await only("body_metrics")).toEqual({ metrics });
   });
 
+  it("list_body_metrics reads the phone's body history with pending changes on top", async () => {
+    const app = makeApp();
+    const token = generateToken();
+    await uploadSnapshot(app, token, docSnapshot());
+    const doc = docHistory();
+    doc.schema_version = "1.1";
+    doc.body_metrics = [
+      { type: "weight_kg", date: "2026-12-09", value: 82, source: "manual" },
+      { type: "weight_kg", date: "2026-12-08", value: 84.1, source: "manual" },
+      { type: "chest_mm", date: "2026-12-08", value: 12, source: "manual" },
+    ];
+    expect((await uploadHistory(app, token, doc)).status).toBe(200);
+    const client = await connect(app, token);
+    await callJson(client, "delete_body_metrics", { metrics: [{ type: "weight_kg", date: "2026-12-08" }] });
+    await callJson(client, "log_body_metrics", { metrics: [{ type: "weight_kg", date: "2026-12-10", value: 81.8 }] });
+    const r = await callJson(client, "list_body_metrics", { type: "weight_kg" });
+    expect(r.isError, r.text).toBe(false);
+    expect(r.body.entries.map((e: any) => [e.date, e.value, e.pending ?? null])).toEqual([
+      ["2026-12-10", 81.8, "logged"],
+      ["2026-12-09", 82, null],
+      ["2026-12-08", 84.1, "deleted"],
+    ]);
+    // An older app (or body data not shared) sends no body history.
+    const { client: old } = await setup();
+    expect((await callJson(old, "list_body_metrics", {})).body.note).toMatch(/hasn't sent body history/);
+  });
+
   it("delete_body_metrics queues the values to delete", async () => {
     const { client, only, phoneOutbox } = await setup();
     expect((await callJson(client, "delete_body_metrics", { metrics: [{ type: "weight_kg", date: "2026-12-11" }] })).text).toMatch(/is in the future/);

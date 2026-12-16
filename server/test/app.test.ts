@@ -98,6 +98,7 @@ describe("MCP", () => {
       "get_exercise",
       "get_training_context",
       "get_workout",
+      "list_body_metrics",
       "list_plans",
       "list_workouts",
       "prepare_import",

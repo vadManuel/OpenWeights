@@ -118,6 +118,12 @@ struct ManageTests {
         try db.setSetting(.sharing, Sharing(body: true, notes: false))
         doc = try HistoryDoc.build(db, timeZone: utc)
         #expect(doc.workouts[0].notes == nil)
+        // Body values go along when body data is shared, so the assistant can fix them.
+        try db.saveWeight(kg: 80, on: "2026-12-09")
+        #expect(try HistoryDoc.build(db, timeZone: utc).body_metrics?.map(\.type) == ["weight_kg"])
+        try db.setSetting(.sharing, Sharing(body: false, notes: false))
+        #expect(try HistoryDoc.build(db, timeZone: utc).body_metrics == nil)
+        try db.setSetting(.sharing, Sharing(body: true, notes: false))
         try apply(.workoutDelete(sessionIds: [id]), db)
         doc = try HistoryDoc.build(db, timeZone: utc)
         #expect(doc.workouts.isEmpty && doc.recently_deleted.first?.workout.session_id == id)

@@ -331,14 +331,24 @@ public struct HistoryDoc: Codable, Sendable, Equatable {
         public var deleted_by: String
         public var workout: WorkoutRecord
     }
-    public var schema_version = "1.0"
+    /// One body value as stored (kg, cm, mm, %, bpm, ms, hours), for the assistant to read,
+    /// fix and delete. Only when body data is shared.
+    public struct BodyEntry: Codable, Sendable, Equatable {
+        public var type: String
+        public var date: String
+        public var value: Double
+        public var source: String?
+    }
+    public var schema_version = "1.1"
     public var as_of: String
     public var workouts: [WorkoutRecord]
     public var recently_deleted: [Deleted]
+    public var body_metrics: [BodyEntry]? = nil
 
     public static func build(_ app: AppDatabase, now: Date = .now, timeZone: TimeZone = .current) throws -> HistoryDoc {
         try app.writer.read { db in
-            let notes = (try AppDatabase.setting(db, .sharing, as: Sharing.self) ?? Sharing()).notes
+            let sharing = try AppDatabase.setting(db, .sharing, as: Sharing.self) ?? Sharing()
+            let notes = sharing.notes
             let sessions = try WorkoutSession.order(Column("started_at")).fetchAll(db)
             let exercises = Dictionary(grouping: try SessionExercise.order(Column("position")).fetchAll(db), by: \.sessionId)
             let sets = Dictionary(grouping: try SetLog.fetchAll(db), by: \.sessionExerciseId)
@@ -352,7 +362,10 @@ public struct HistoryDoc: Codable, Sendable, Equatable {
                 Deleted(trash_id: $0.id, reason: $0.reason, deleted_at: HistoryImport.iso($0.deletedAt), deleted_by: $0.deletedBy,
                         workout: WorkoutRecord($0.payload, includeNotes: notes))
             }
-            return HistoryDoc(as_of: LocalCalendar(timeZone: timeZone).timestamp(now), workouts: workouts, recently_deleted: trash)
+            let body = sharing.body
+                ? try BodyMetric.order(Column("date").desc).fetchAll(db).map { BodyEntry(type: $0.type, date: $0.date, value: $0.value, source: $0.source) }
+                : nil
+            return HistoryDoc(as_of: LocalCalendar(timeZone: timeZone).timestamp(now), workouts: workouts, recently_deleted: trash, body_metrics: body)
         }
     }
 }

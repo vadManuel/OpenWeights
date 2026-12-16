@@ -7,6 +7,7 @@ import { applyGymChange } from "./gyms";
 import {
   HISTORY_KIND,
   HISTORY_RECORD,
+  type BodyEntry,
   HistoryDoc,
   type HistoryView,
   type RenderContext,
@@ -15,6 +16,7 @@ import {
   applyChanges,
   findWorkout,
   localDate,
+  overlayBody,
   overlayHistory,
   sameWorkout,
   trashFor,
@@ -25,6 +27,7 @@ import { MAX_IMPORT_CHARS, encodeImport } from "./importlink";
 import {
   BodyMetricKeys,
   BodyMetrics,
+  METRIC_TYPES,
   type Constraint,
   ConstraintInput,
   MAX_DELETE,
@@ -80,7 +83,7 @@ export const INSTRUCTIONS = `OpenWeights is the user's workout tracker. Their tr
 - Workout history from another app (Fitbod, Strong, Hevy… export) or an OpenWeights export goes through import_history, in batches. Show the user your exercise name → id mapping for anything you weren't sure of before the first call.
 - list_workouts and get_workout read the user's full workout history, including changes you saved in this chat. A workout the user did but didn't record goes through log_workout.
 - Before update_workout, delete_workouts, restore_workouts or delete_body_metrics, tell the user exactly what will change and get their OK. Changes reach the phone the next time the app opens, and the user can undo them for 30 days in Recently deleted.
-- Profile, goals, units and schedule go through update_profile; injuries and exercises to avoid through save_constraint (it limits the next plan right away); journal entries through save_note; weight, sleep and the like through log_body_metrics (delete_body_metrics removes a wrong one); the user's answer to a proposed program through respond_to_program. You can't change what the user shares with you; only the app can.
+- Profile, goals, units and schedule go through update_profile; injuries and exercises to avoid through save_constraint (it limits the next plan right away); journal entries through save_note; weight, sleep and the like through log_body_metrics (list_body_metrics reads them back; the same type and date replaces a value; delete_body_metrics removes a wrong one); the user's answer to a proposed program through respond_to_program. You can't change what the user shares with you; only the app can.
 - Every workout you save carries a line of encouragement, shown full screen as it starts. Write it like a friend who knows why they train, not like a coach giving cues: feeling, not instructions (those go in intent). Lines for later weeks must still be true on the day they're read.`;
 
 export interface ToolContext {
@@ -189,7 +192,7 @@ async function loadState(ctx: ToolContext): Promise<Loaded> {
 
 const NO_HISTORY = "No workout history has synced yet. Tell the user: Open the app to sync your full history.";
 
-type HistoryLoaded = { ok: true; view: HistoryView; rc: RenderContext } | { ok: false; result: CallToolResult };
+type HistoryLoaded = { ok: true; view: HistoryView; rc: RenderContext; body?: BodyEntry[] } | { ok: false; result: CallToolResult };
 
 /** The full workout history with this chat's pending changes on top (src/history.ts). */
 async function loadHistory(ctx: ToolContext, state: State): Promise<HistoryLoaded> {
@@ -206,7 +209,8 @@ async function loadHistory(ctx: ToolContext, state: State): Promise<HistoryLoade
     return { ok: false, result: error("The synced history is malformed. Ask the user to update the OpenWeights app and sync again.") };
   }
   const view = overlayHistory(parsed.data, state.outbox, state.snapshot.timezone);
-  return { ok: true, view, rc: renderContext(state) };
+  const body = parsed.data.body_metrics ? overlayBody(parsed.data.body_metrics, state.outbox) : undefined;
+  return { ok: true, view, rc: renderContext(state), body };
 }
 
 function renderContext(state: State): RenderContext {
@@ -641,12 +645,14 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
   const brief = (w: ViewWorkout) => ({ session_id: w.session_id, date: w.local_date, ...(w.name ? { name: w.name } : {}) });
 
   /** Loads the snapshot state and the history view, or the error to return. */
-  async function loadBoth(): Promise<{ ok: true; state: State; view: HistoryView; rc: RenderContext } | { ok: false; result: CallToolResult }> {
+  async function loadBoth(): Promise<
+    { ok: true; state: State; view: HistoryView; rc: RenderContext; body?: BodyEntry[] } | { ok: false; result: CallToolResult }
+  > {
     const loaded = await loadState(ctx);
     if (!loaded.ok) return loaded;
     const h = await loadHistory(ctx, loaded.state);
     if (!h.ok) return h;
-    return { ok: true, state: loaded.state, view: h.view, rc: h.rc };
+    return { ok: true, state: loaded.state, view: h.view, rc: h.rc, body: h.body };
   }
 
   function historyNote(view: HistoryView): string | undefined {
@@ -1078,6 +1084,35 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
       });
       await enqueue(ctx, "body_metrics", ulid(ctx.now().getTime()), { metrics });
       return text({ status: "queued", metrics: metrics.length, ...warningsOut(warnings), note: APPLY_NOTE });
+    },
+  );
+
+  server.registerTool(
+    "list_body_metrics",
+    {
+      title: "List body metrics",
+      description:
+        "Reads the user's body values day by day, newest first: weight (kg), body fat %, tape (cm), caliper skinfolds (mm), resting heart rate, HRV, sleep, VO2 max, each with its source (you, the app, tape or caliper estimate, Apple Health). Use it to find a wrong entry before fixing it with log_body_metrics (same type and date replaces it) or delete_body_metrics. Needs body data shared.",
+      inputSchema: {
+        type: z.enum(METRIC_TYPES).optional().describe("Only this type."),
+        from: IsoDate.optional().describe("First day, YYYY-MM-DD."),
+        to: IsoDate.optional().describe("Last day."),
+        limit: z.number().int().min(1).max(500).optional().describe("Default 100."),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ type, from, to, limit }) => {
+      const loaded = await loadBoth();
+      if (!loaded.ok) return loaded.result;
+      const { view, body } = loaded;
+      if (!body) {
+        return text({ note: "The phone hasn't sent body history: the user may not share body data, or needs the latest OpenWeights app. Ask them to open the app.", entries: [] });
+      }
+      const matching = body
+        .filter((e) => (!type || e.type === type) && (!from || e.date >= from) && (!to || e.date <= to));
+      const n = limit ?? 100;
+      const note = historyNote(view);
+      return text({ ...(note ? { note } : {}), as_of: view.as_of, total: matching.length, entries: matching.slice(0, n) });
     },
   );
 
