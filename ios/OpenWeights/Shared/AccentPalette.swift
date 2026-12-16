@@ -27,10 +27,11 @@ enum Accent: String, CaseIterable, Sendable {
         case (.cyan, true, false): Tones(fill: 0x2EC7FF, onFill: 0x17191C, text: 0x5CD3FF)
         case (.cyan, false, true): Tones(fill: 0x0A5A70, onFill: 0xFFFFFF, text: 0x0A5A70)
         case (.cyan, true, true): Tones(fill: 0x8FE0FF, onFill: 0x17191C, text: 0x8FE0FF)
-        case (.pink, false, false): Tones(fill: 0xC42A82, onFill: 0xFFFFFF, text: 0xB0246F)
-        case (.pink, true, false): Tones(fill: 0xEC5AA8, onFill: 0x17191C, text: 0xF7A0CF)
-        case (.pink, false, true): Tones(fill: 0x9E1D67, onFill: 0xFFFFFF, text: 0x9E1D67)
-        case (.pink, true, true): Tones(fill: 0xF7A0CF, onFill: 0x17191C, text: 0xF7A0CF)
+        // Hot pink (owner, Dec 16).
+        case (.pink, false, false): Tones(fill: 0xD80A80, onFill: 0xFFFFFF, text: 0xB00C6C)
+        case (.pink, true, false): Tones(fill: 0xFF2E9A, onFill: 0x17191C, text: 0xFF7AC0)
+        case (.pink, false, true): Tones(fill: 0xA30A60, onFill: 0xFFFFFF, text: 0xA30A60)
+        case (.pink, true, true): Tones(fill: 0xFF8CC8, onFill: 0x17191C, text: 0xFF8CC8)
         }
     }
 
