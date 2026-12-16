@@ -4,7 +4,7 @@ import { expireAccounts } from "../src/retention";
 import { HOME_GYM, callJson, connect, docHistory, docSnapshot, generateToken, makeApp, uploadHistory, uploadSnapshot } from "./helpers";
 
 const SNAP = "01JF3Q8Z7K2M4N5P6R7S8T9V0W";
-const UNDO = /the phone applies it the next time the app opens; undoable for 30 days in Recently deleted/i;
+const UNDO = /the phone applies it within seconds if the app is open, else the next time it opens; undoable for 30 days in Recently deleted/i;
 
 async function setup(opts: { history?: boolean; mutate?: (snap: Record<string, any>) => void } = {}) {
   const app = makeApp(); // now = 2026-12-10 12:00Z

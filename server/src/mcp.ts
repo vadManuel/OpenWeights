@@ -83,7 +83,7 @@ export const INSTRUCTIONS = `OpenWeights is the user's workout tracker. Their tr
 - Gym changes the user mentions ("I bought a pull-up bar", "I'm at a hotel this week") go through save_gym, or in the gyms field of prepare_import. If the user shares a photo of their equipment, read the list back and get their OK before saving.
 - Workout history from another app (Fitbod, Strong, Hevy… export) or an OpenWeights export goes through import_history, in batches. Show the user your exercise name → id mapping for anything you weren't sure of before the first call.
 - list_workouts and get_workout read the user's full workout history, including changes you saved in this chat. A workout the user did but didn't record goes through log_workout.
-- Before update_workout, delete_workouts, restore_workouts, update_body_metrics or delete_body_metrics, tell the user exactly what will change and get their OK. Changes reach the phone the next time the app opens, and the user can undo them for 30 days in Recently deleted.
+- Before update_workout, delete_workouts, restore_workouts, update_body_metrics or delete_body_metrics, tell the user exactly what will change and get their OK. Changes reach the phone within seconds if the app is open (else the next time it opens), and the user can undo them for 30 days in Recently deleted.
 - Profile, goals, units and schedule go through update_profile; injuries and exercises to avoid through save_constraint (it limits the next plan right away); journal entries through save_note; weight, sleep, body-fat scans and the like through log_body_metrics (list_body_metrics reads them back; update_body_metrics changes a value or its date; delete_body_metrics removes a wrong one); for body fat, quote body.body_fat (this week's estimate from every method, corrected by the latest scan, with its margin) rather than one reading; the user's answer to a proposed program through respond_to_program. You can't change what the user shares with you; only the app can.
 - Every workout you save carries a line of encouragement, shown full screen as it starts. Write it like a friend who knows why they train, not like a coach giving cues: feeling, not instructions (those go in intent). Lines for later weeks must still be true on the day they're read.`;
 
@@ -506,7 +506,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
         to: dates[dates.length - 1]!.slice(0, 10),
         ...warningsOut(v.warnings),
         note: history.replace
-          ? "These replace the imported sessions with the same external_id the next time the app opens (new ones are added)."
+          ? "These replace the imported sessions with the same external_id once the phone syncs: within seconds if the app is open, else the next time it opens (new ones are added)."
           : "These appear in the app's History the next time it opens. Sessions the phone already has (same external_id) are skipped.",
       });
     },
@@ -543,7 +543,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
         sessions: describeSessions(plan.sessions, state.gyms, state.today),
         ...(replaced.length ? { replaced } : {}),
         ...warningsOut(v.warnings),
-        note: "It will appear in the user's OpenWeights app the next time the app opens.",
+        note: "It will appear in the user's OpenWeights app within seconds if the app is open, else the next time it opens.",
       });
     },
   );
@@ -571,7 +571,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
         start_date: program.start_date,
         weeks: program.weeks.length,
         ...warningsOut(v.warnings),
-        note: "It will appear in the user's OpenWeights app the next time the app opens.",
+        note: "It will appear in the user's OpenWeights app within seconds if the app is open, else the next time it opens.",
       });
     },
   );
@@ -771,8 +771,8 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     },
   );
 
-  const UNDO_NOTE = "The phone applies it the next time the app opens; undoable for 30 days in Recently deleted.";
-  const APPLY_NOTE = "The phone applies it the next time the app opens.";
+  const UNDO_NOTE = "The phone applies it within seconds if the app is open, else the next time it opens; undoable for 30 days in Recently deleted.";
+  const APPLY_NOTE = "The phone applies it within seconds if the app is open, else the next time it opens.";
 
   server.registerTool(
     "log_workout",
