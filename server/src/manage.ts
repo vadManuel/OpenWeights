@@ -189,6 +189,8 @@ const METRIC_RANGES = {
   waist_cm: [40, 250],
   hips_cm: [50, 250],
   chest_mm: [2, 80],
+  midaxillary_mm: [2, 80],
+  subscapular_mm: [2, 80],
   abdomen_mm: [2, 80],
   thigh_mm: [2, 80],
   triceps_mm: [2, 80],
@@ -200,17 +202,34 @@ const METRIC_RANGES = {
 } as const;
 export const METRIC_TYPES = Object.keys(METRIC_RANGES) as [keyof typeof METRIC_RANGES, ...(keyof typeof METRIC_RANGES)[]];
 
+export const SCAN_KINDS = ["dexa", "bod_pod", "underwater"] as const;
+const Source = z
+  .string()
+  .max(20)
+  .optional()
+  .describe('Only the value from this source, as list_body_metrics shows it (e.g. "dexa", "tape"). Leave out for every value of the type that day.');
+
 export const BodyMetrics = z
-  .array(z.strictObject({ type: z.enum(METRIC_TYPES), date: IsoDate, value: z.number() }))
+  .array(
+    z.strictObject({
+      type: z.enum(METRIC_TYPES),
+      date: IsoDate,
+      value: z.number(),
+      scan: z
+        .enum(SCAN_KINDS)
+        .optional()
+        .describe("Only with body_fat_pct: the value is from a DEXA, Bod Pod or underwater-weighing scan. The app uses it to correct tape and caliper estimates."),
+    }),
+  )
   .min(1)
   .max(60)
   .describe("weight_kg is kilograms: convert from pounds (lb ÷ 2.2046).");
 
 export const BodyMetricKeys = z
-  .array(z.strictObject({ type: z.enum(METRIC_TYPES), date: IsoDate }))
+  .array(z.strictObject({ type: z.enum(METRIC_TYPES), date: IsoDate, source: Source }))
   .min(1)
   .max(60)
-  .describe("Which values to delete: type and date (one value per type and date).");
+  .describe("Which values to delete: type and date, and source to delete only one of that day's values.");
 
 export const BodyMetricUpdates = z
   .array(
@@ -219,6 +238,7 @@ export const BodyMetricUpdates = z
       date: IsoDate.describe("The entry's date now."),
       new_date: IsoDate.optional().describe("Move it to this day (replaces a value of that type there)."),
       value: z.number().optional().describe("New value, in the type's unit (kg, cm, mm, …). Leave out to keep it."),
+      source: Source,
     }),
   )
   .min(1)
@@ -233,6 +253,7 @@ export function checkMetrics(metrics: z.infer<typeof BodyMetrics>, today: string
       errors.push({ path: `metrics[${i}].value`, message: `${m.type} ${m.value} is outside ${min}–${max}${hint}` });
     }
     if (m.date > today) errors.push({ path: `metrics[${i}].date`, message: `${m.date} is in the future` });
+    if ("scan" in m && m.scan && m.type !== "body_fat_pct") errors.push({ path: `metrics[${i}].scan`, message: "scan goes only with body_fat_pct" });
   });
   return errors;
 }

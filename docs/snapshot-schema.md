@@ -245,7 +245,13 @@ interface TrainingLoad {              // session-RPE method: load = minutes × R
 
 interface BodyMetrics {               // each field independently optional
   weight?: { latest: number; date: string; change_30d?: number };
-  body_fat_pct?: { latest: number; date: string; source?: string }; // "caliper" (Jackson-Pollock 3-site), "tape" (US Navy), or as logged
+  body_fat?: {                       // this week's estimate from every method (Mon–Sun)
+    estimate: number; plus_minus: number; week: string; // week = its Monday
+    readings: { method: "tape" | "calipers" | "scale" | "other"; date: string; measured: number; corrected?: number }[];
+    scan?: { kind: "dexa" | "bod_pod" | "underwater"; value: number; date: string; days_ago: number; offsets: Record<string, number> };
+    apart?: number;                  // tape and calipers more than 10 points apart
+  };
+  body_fat_pct?: { latest: number; date: string; source?: string }; // newest single reading: "caliper" (Jackson-Pollock 3 or 7), "tape" (US Navy), "healthkit", a scan kind, or as logged
   neck_cm?: { latest: number; date: string };        // tape measurements
   waist_cm?: { latest: number; date: string };
   hips_cm?: { latest: number; date: string };
@@ -254,6 +260,13 @@ interface BodyMetrics {               // each field independently optional
   sleep_hours?: { last_night?: number; avg_7d: number };
 }
 ```
+
+Body fat (`body_fat`): a scan (DEXA ±1, Bod Pod or underwater ±2) sets each method's offset, the
+scan minus that method's reading within 2 weeks of it; each reading uses the latest scan before
+it, and readings before the first scan use the first. Each week combines each method's latest
+reading by 1/margin² (tape ±4, calipers ±3.5, a smart scale's 2-week average of 3+ readings ±5;
+once corrected ±2.5, ±2, ±3.5, each with the scan's own margin added in quadrature). The week of
+a scan is the scan.
 
 ## What they've done
 

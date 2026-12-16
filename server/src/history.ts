@@ -94,7 +94,9 @@ export const HistoryDoc = z.looseObject({
 });
 export type HistoryDoc = z.infer<typeof HistoryDoc>;
 
-export type BodyEntry = { type: string; date: string; value: number; source?: string | null; pending?: "logged" | "deleted" };
+export type BodyEntry = { type: string; date: string; value: number; source?: string | null; corrected?: number | null; pending?: "logged" | "deleted" };
+
+const SCANS = ["dexa", "bod_pod", "underwater"];
 
 /**
  * Body values with this chat's pending log_body_metrics / update_body_metrics /
@@ -107,25 +109,36 @@ export function overlayBody(entries: BodyEntry[], outbox: PendingInput[]): BodyE
   const same = (e: BodyEntry, type: string, date: string) => e.type === type && e.date === date && !e.pending;
   for (const item of [...outbox].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
     if (item.kind === "body_metrics") {
-      // The phone replaces every value of the type that day.
+      // The phone replaces every value of the type that day; for body fat only a scan of the
+      // same kind, or a typed number (the day's estimates, scans and the scale stay).
       for (const m of item.payload.metrics ?? []) {
-        list = list.filter((e) => !(e.type === m.type && e.date === m.date));
-        list.push({ ...m, source: "assistant", pending: "logged" });
+        const source = m.type === "body_fat_pct" && SCANS.includes(m.scan) ? m.scan : "assistant";
+        const replaced = (e: BodyEntry) =>
+          e.type === m.type && e.date === m.date &&
+          (m.type !== "body_fat_pct" || (source === "assistant" ? e.source === "assistant" || e.source === "user" : e.source === source));
+        list = list.filter((e) => !replaced(e));
+        list.push({ type: m.type, date: m.date, value: m.value, source, pending: "logged" });
       }
     } else if (item.kind === "body_metrics_update") {
       // The phone moves or changes the user's (or the assistant's) value; Health's stays.
       for (const c of item.payload.changes ?? []) {
-        const old = list.filter((e) => same(e, c.type, c.date) && e.source !== "healthkit");
+        const mine = (e: BodyEntry) =>
+          e.source !== "healthkit" &&
+          (c.source ? e.source === c.source : c.type !== "body_fat_pct" || e.source === "assistant" || e.source === "user");
+        const old = list.filter((e) => same(e, c.type, c.date) && mine(e));
         const e = old.find((x) => x.source === "user") ?? old.at(-1);
         if (!e) continue;
         const date = c.new_date ?? c.date;
         // Moved: the old day shows it leaving. Changed in place: the new value simply replaces it.
         if (date !== c.date) for (const x of old) x.pending = "deleted";
-        list = list.filter((x) => !(x.type === c.type && x.date === date && x.source !== "healthkit" && !x.pending));
-        list.push({ ...e, date, value: c.value ?? e.value, source: "assistant", pending: "logged" });
+        list = list.filter((x) => !(x.type === c.type && x.date === date && mine(x) && !x.pending));
+        const source = SCANS.includes(e.source ?? "") ? e.source : "assistant";
+        list.push({ type: e.type, date, value: c.value ?? e.value, source, pending: "logged" });
       }
     } else if (item.kind === "body_metrics_delete") {
-      for (const m of item.payload.metrics ?? []) for (const e of list) if (same(e, m.type, m.date)) e.pending = "deleted";
+      for (const m of item.payload.metrics ?? []) {
+        for (const e of list) if (same(e, m.type, m.date) && (!m.source || e.source === m.source)) e.pending = "deleted";
+      }
     }
   }
   return list.sort((a, b) => b.date.localeCompare(a.date) || a.type.localeCompare(b.type) || (a.source ?? "").localeCompare(b.source ?? ""));

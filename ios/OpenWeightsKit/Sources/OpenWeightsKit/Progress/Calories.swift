@@ -62,9 +62,24 @@ public enum Calories {
         return (3...60).contains(bf) ? (bf * 10).rounded() / 10 : nil
     }
 
-    /// Skinfold sites (mm) for the Jackson-Pollock 3-site method, by sex.
-    public static func caliperSites(sex: String?) -> [String] {
-        sex == "female" ? ["triceps_mm", "suprailiac_mm", "thigh_mm"] : ["chest_mm", "abdomen_mm", "thigh_mm"]
+    /// Skinfold sites (mm) for the Jackson-Pollock 3-site method, by sex; or all seven.
+    public static func caliperSites(sex: String?, seven: Bool = false) -> [String] {
+        if seven { return sevenSites }
+        return sex == "female" ? ["triceps_mm", "suprailiac_mm", "thigh_mm"] : ["chest_mm", "abdomen_mm", "thigh_mm"]
+    }
+
+    /// Jackson-Pollock 7-site, the same for both sexes, in the order they're usually pinched.
+    public static let sevenSites = ["chest_mm", "midaxillary_mm", "triceps_mm", "subscapular_mm", "abdomen_mm", "suprailiac_mm", "thigh_mm"]
+
+    /// Jackson-Pollock 7-site body density, then Siri. Skinfolds in mm, all seven summed.
+    public static func caliperBodyFat7(sex: String, age: Int, sumMm: Double) -> Double? {
+        guard sumMm > 10, sumMm < 500 else { return nil }
+        let a = Double(age)
+        let density = sex == "female"
+            ? 1.097 - 0.00046971 * sumMm + 0.00000056 * sumMm * sumMm - 0.00012828 * a
+            : 1.112 - 0.00043499 * sumMm + 0.00000055 * sumMm * sumMm - 0.00028826 * a
+        let bf = 495 / density - 450
+        return (3...60).contains(bf) ? (bf * 10).rounded() / 10 : nil
     }
 
     /// Jackson-Pollock 3-site body density, then Siri. Skinfolds in mm, by `caliperSites`.
@@ -78,17 +93,26 @@ public enum Calories {
         return (3...60).contains(bf) ? (bf * 10).rounded() / 10 : nil
     }
 
-    /// Works out the caliper body fat for a day from that day's three skinfolds and saves it
-    /// (source "caliper"), when sex and birth year are set.
+    /// Works out the caliper body fat for a day from that day's skinfolds and saves it (source
+    /// "caliper"), when sex and birth year are set: all seven sites by Jackson-Pollock 7, else
+    /// the three for the user's sex by Jackson-Pollock 3.
     public static func updateCaliperBodyFat(_ db: Database, on day: String) throws {
         let p = try AppDatabase.setting(db, .profile, as: Profile.self) ?? Profile()
         guard let sex = p.sex, let born = p.birth_year, let year = Int(day.prefix(4)) else { return }
-        var sum = 0.0
-        for site in caliperSites(sex: sex) {
-            guard let v = try Double.fetchOne(db, sql: "SELECT value FROM body_metric WHERE type = ? AND date = ? LIMIT 1", arguments: [site, day]) else { return }
-            sum += v
+        func sum(_ sites: [String]) throws -> Double? {
+            var total = 0.0
+            for site in sites {
+                guard let v = try Double.fetchOne(db, sql: "SELECT value FROM body_metric WHERE type = ? AND date = ? LIMIT 1", arguments: [site, day]) else { return nil }
+                total += v
+            }
+            return total
         }
-        guard let bf = caliperBodyFat(sex: sex, age: year - born, sumMm: sum) else { return }
+        let bf: Double
+        if let s7 = try sum(sevenSites), let v = caliperBodyFat7(sex: sex, age: year - born, sumMm: s7) {
+            bf = v
+        } else if let s3 = try sum(caliperSites(sex: sex)), let v = caliperBodyFat(sex: sex, age: year - born, sumMm: s3) {
+            bf = v
+        } else { return }
         try db.execute(sql: "INSERT OR REPLACE INTO body_metric (id, type, date, value, source) VALUES (?, 'body_fat_pct', ?, ?, 'caliper')",
                        arguments: [ULID.make(), day, bf])
     }
@@ -139,7 +163,8 @@ public enum Calories {
         guard let sex = p.sex, sex == "female" || sex == "male", let born = p.birth_year, let height = p.height_cm,
               let weight = try latest(db, "weight_kg", onOrBefore: day),
               let year = Int(day.prefix(4)) else { return nil }
-        let bf = try latest(db, "body_fat_pct", onOrBefore: day)
+        // This week's combined estimate (scans, corrected tape and calipers, the scale).
+        let bf = try BodyFat(rows: BodyMetric.filter(Column("type") == "body_fat_pct").fetchAll(db)).week(onOrBefore: day)?.estimate
         return Body(sex: sex, age: max(10, year - born), heightCm: height, weightKg: weight, bodyFatPct: bf)
     }
 

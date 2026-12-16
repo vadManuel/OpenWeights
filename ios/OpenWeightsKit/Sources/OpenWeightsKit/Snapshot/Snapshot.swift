@@ -112,7 +112,28 @@ public struct Snapshot: Codable, Sendable, Equatable {
         }
         public struct Averages: Codable, Sendable, Equatable { public var avg_7d: Double; public var baseline_30d: Double }
         public struct Sleep: Codable, Sendable, Equatable { public var last_night: Double?; public var avg_7d: Double }
+        /// This week's combined body fat (BodyFat.swift), with the readings behind it.
+        public struct BodyFatOut: Codable, Sendable, Equatable {
+            public struct Reading: Codable, Sendable, Equatable {
+                public var method: String; public var date: String; public var measured: Double; public var corrected: Double?
+            }
+            public struct Scan: Codable, Sendable, Equatable {
+                public var kind: String; public var value: Double; public var date: String; public var days_ago: Int
+                /// Scan minus each method's reading near it: what it corrects.
+                public var offsets: [String: Double]
+            }
+            public var estimate: Double
+            public var plus_minus: Double
+            /// The Monday of its week.
+            public var week: String
+            public var readings: [Reading]
+            /// The latest scan.
+            public var scan: Scan?
+            /// Points between tape and calipers that week, when over 10 (a site is probably off).
+            public var apart: Double?
+        }
         public var weight: Weight?
+        public var body_fat: BodyFatOut?
         public var body_fat_pct: Latest?
         public var neck_cm: Latest?
         public var waist_cm: Latest?

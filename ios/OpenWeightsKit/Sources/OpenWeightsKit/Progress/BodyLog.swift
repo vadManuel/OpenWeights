@@ -5,19 +5,28 @@ import GRDB
 /// delete (owner, Dec 16). The same rules serve the assistant's tools (Sync/Manage.swift).
 public enum BodyKind: String, CaseIterable, Sendable {
     case weight, tape, calipers
+    /// A DEXA, Bod Pod or underwater scan: body fat stored with the kind as its source.
+    case scan
 
     /// The stored types this kind is made of.
     public var types: [String] {
         switch self {
         case .weight: ["weight_kg"]
         case .tape: ["neck_cm", "waist_cm", "hips_cm"]
-        case .calipers: ["chest_mm", "abdomen_mm", "thigh_mm", "triceps_mm", "suprailiac_mm"]
+        case .calipers: ["chest_mm", "midaxillary_mm", "triceps_mm", "subscapular_mm", "abdomen_mm", "suprailiac_mm", "thigh_mm"]
+        case .scan: ["body_fat_pct"]
         }
+    }
+
+    /// Whether a stored value with this source belongs to this kind (a scan's body fat, not a
+    /// tape or caliper estimate).
+    public func holds(source: String) -> Bool {
+        self == .scan ? ScanKind.sources.contains(source) : true
     }
 
     /// The body-fat estimate a day of this kind makes, by its source.
     public var bodyFatSource: String? {
-        switch self { case .weight: nil; case .tape: "tape"; case .calipers: "caliper" }
+        switch self { case .weight, .scan: nil; case .tape: "tape"; case .calipers: "caliper" }
     }
 }
 
@@ -53,7 +62,7 @@ extension AppDatabase {
     /// A kind's days, newest first.
     public func bodyDays(_ kind: BodyKind) throws -> [BodyDay] {
         try writer.read { db in
-            let rows = try BodyMetric.filter(kind.types.contains(Column("type"))).fetchAll(db)
+            let rows = try BodyMetric.filter(kind.types.contains(Column("type"))).fetchAll(db).filter { kind.holds(source: $0.source) }
             let fat = try kind.bodyFatSource.map { src in
                 Dictionary(try BodyMetric.filter(Column("type") == "body_fat_pct" && Column("source") == src).fetchAll(db).map { ($0.date, $0.value) },
                            uniquingKeysWith: { a, _ in a })
@@ -82,7 +91,7 @@ extension AppDatabase {
                 try db.execute(sql: "INSERT OR REPLACE INTO body_metric (id, type, date, value, source) VALUES (?, ?, ?, ?, 'user')",
                                arguments: [ULID.make(), type, day, v])
             }
-            if kind != .weight {
+            if kind == .tape || kind == .calipers {
                 try Calories.recomputeBodyFat(db, on: day)
                 if let old, old.date != day { try Calories.recomputeBodyFat(db, on: old.date) }
             }
@@ -97,7 +106,7 @@ extension AppDatabase {
             let filter = BodyMetric.filter(kind.types.contains(Column("type")) && Column("date") == entry.date && Column("source") == entry.source)
             let rows = try filter.fetchAll(db)
             try filter.deleteAll(db)
-            if kind != .weight { try Calories.recomputeBodyFat(db, on: entry.date) }
+            if kind == .tape || kind == .calipers { try Calories.recomputeBodyFat(db, on: entry.date) }
             return rows
         }
     }
@@ -106,7 +115,7 @@ extension AppDatabase {
     public func restoreBody(_ rows: [BodyMetric]) throws {
         try writer.write { db in
             for r in rows { try r.insert(db, onConflict: .replace) }
-            for day in Set(rows.map(\.date)) where rows.contains(where: { $0.type != "weight_kg" }) {
+            for day in Set(rows.map(\.date)) where rows.contains(where: { $0.type.hasSuffix("_cm") || $0.type.hasSuffix("_mm") }) {
                 try Calories.recomputeBodyFat(db, on: day)
             }
         }
@@ -117,7 +126,7 @@ extension AppDatabase {
     public func hasBodyDay(_ kind: BodyKind, on day: String, except old: BodyDay? = nil) throws -> [String: Double] {
         try writer.read { db in
             let rows = try BodyMetric.filter(kind.types.contains(Column("type")) && Column("date") == day && Column("source") != "healthkit").fetchAll(db)
-                .filter { old == nil || !($0.date == old!.date && $0.source == old!.source) }
+                .filter { kind.holds(source: $0.source) && (old == nil || !($0.date == old!.date && $0.source == old!.source)) }
             return Dictionary(rows.map { ($0.type, $0.value) }, uniquingKeysWith: { a, _ in a })
         }
     }

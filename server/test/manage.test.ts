@@ -639,3 +639,55 @@ describe("climb difficulty", () => {
     expect(climbDifficulty({ grade: "V2–V4", scale: "vrange" })).toBe(4);
   });
 });
+
+describe("body-fat scans", () => {
+  async function withBody(entries: Record<string, unknown>[]) {
+    const app = makeApp();
+    const token = generateToken();
+    await uploadSnapshot(app, token, docSnapshot());
+    const doc = docHistory();
+    doc.schema_version = "1.1";
+    doc.body_metrics = entries;
+    expect((await uploadHistory(app, token, doc)).status).toBe(200);
+    return { client: await connect(app, token) };
+  }
+  const rows = async (client: any) =>
+    (await callJson(client, "list_body_metrics", { type: "body_fat_pct" })).body.entries.map((e: any) => [e.date, e.value, e.source, e.corrected ?? null, e.pending ?? null]);
+
+  it("logs a scan beside the day's estimates, and reads corrected values", async () => {
+    const { client } = await withBody([
+      { type: "body_fat_pct", date: "2026-12-09", value: 22.4, source: "tape", corrected: 21 },
+      { type: "body_fat_pct", date: "2026-12-09", value: 18.2, source: "caliper", corrected: 21 },
+    ]);
+    expect((await callJson(client, "log_body_metrics", { metrics: [{ type: "weight_kg", date: "2026-12-09", value: 80, scan: "dexa" }] })).text).toMatch(/scan goes only with body_fat_pct/);
+    expect((await callJson(client, "log_body_metrics", { metrics: [{ type: "body_fat_pct", date: "2026-12-09", value: 21, scan: "mri" }] })).isError).toBe(true);
+    const r = await callJson(client, "log_body_metrics", { metrics: [{ type: "body_fat_pct", date: "2026-12-09", value: 21, scan: "dexa" }] });
+    expect(r.isError, r.text).toBe(false);
+    expect(await rows(client)).toEqual([
+      ["2026-12-09", 18.2, "caliper", 21, null],
+      ["2026-12-09", 21, "dexa", null, "logged"],
+      ["2026-12-09", 22.4, "tape", 21, null],
+    ]);
+  });
+
+  it("changes or deletes one source of a day's body fat", async () => {
+    const { client } = await withBody([
+      { type: "body_fat_pct", date: "2026-12-09", value: 21, source: "dexa" },
+      { type: "body_fat_pct", date: "2026-12-09", value: 22.4, source: "tape" },
+      { type: "body_fat_pct", date: "2026-12-08", value: 20, source: "bod_pod" },
+    ]);
+    await callJson(client, "update_body_metrics", { changes: [{ type: "body_fat_pct", date: "2026-12-09", value: 20.8, source: "dexa" }] });
+    await callJson(client, "delete_body_metrics", { metrics: [{ type: "body_fat_pct", date: "2026-12-08", source: "bod_pod" }] });
+    expect(await rows(client)).toEqual([
+      ["2026-12-09", 20.8, "dexa", null, "logged"],
+      ["2026-12-09", 22.4, "tape", null, null],
+      ["2026-12-08", 20, "bod_pod", null, "deleted"],
+    ]);
+  });
+
+  it("takes the seven caliper sites", async () => {
+    const { client } = await withBody([]);
+    const r = await callJson(client, "log_body_metrics", { metrics: [{ type: "midaxillary_mm", date: "2026-12-09", value: 14 }, { type: "subscapular_mm", date: "2026-12-09", value: 16 }] });
+    expect(r.isError, r.text).toBe(false);
+  });
+});

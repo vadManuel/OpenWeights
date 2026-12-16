@@ -132,7 +132,11 @@ public struct NoteChange: Codable, Sendable, Equatable {
 }
 
 public struct BodyMetricsChange: Codable, Sendable, Equatable {
-    public struct Metric: Codable, Sendable, Equatable { public var type: String; public var date: String; public var value: Double }
+    public struct Metric: Codable, Sendable, Equatable {
+        public var type: String; public var date: String; public var value: Double
+        /// For body_fat_pct: a scan ("dexa", "bod_pod", "underwater").
+        public var scan: String? = nil
+    }
     public var metrics: [Metric]
 }
 
@@ -140,13 +144,19 @@ public struct BodyMetricsChange: Codable, Sendable, Equatable {
 public struct BodyMetricsUpdate: Codable, Sendable, Equatable {
     public struct Change: Codable, Sendable, Equatable {
         public var type: String; public var date: String; public var new_date: String?; public var value: Double?
+        /// Only the value from this source (as list_body_metrics shows it).
+        public var source: String? = nil
     }
     public var changes: [Change]
 }
 
 /// Body values the assistant deletes (delete_body_metrics), by type and date.
 public struct BodyMetricsDelete: Codable, Sendable, Equatable {
-    public struct Key: Codable, Sendable, Equatable { public var type: String; public var date: String }
+    public struct Key: Codable, Sendable, Equatable {
+        public var type: String; public var date: String
+        /// Only the value from this source; all of that type and day without it.
+        public var source: String? = nil
+    }
     public var metrics: [Key]
 }
 
@@ -244,9 +254,18 @@ extension InboxApplier {
 
     func applyBodyMetrics(_ c: BodyMetricsChange, _ db: Database) throws {
         for m in c.metrics {
-            // One value per type and day: a new one replaces the old.
-            try BodyMetric.filter(Column("type") == m.type && Column("date") == m.date).deleteAll(db)
-            try BodyMetric(id: ULID.make(), type: m.type, date: m.date, value: m.value, source: "assistant").insert(db)
+            let scan = m.type == "body_fat_pct" ? m.scan.flatMap(ScanKind.init(rawValue:)) : nil
+            if let scan {
+                // A scan replaces that day's scan of the same kind; the day's estimates stay.
+                try BodyMetric.filter(Column("type") == m.type && Column("date") == m.date && Column("source") == scan.rawValue).deleteAll(db)
+            } else if m.type == "body_fat_pct" {
+                // A plain number replaces a typed one; estimates, scans and the scale stay.
+                try BodyMetric.filter(Column("type") == m.type && Column("date") == m.date && ["assistant", "user"].contains(Column("source"))).deleteAll(db)
+            } else {
+                // One value per type and day: a new one replaces the old.
+                try BodyMetric.filter(Column("type") == m.type && Column("date") == m.date).deleteAll(db)
+            }
+            try BodyMetric(id: ULID.make(), type: m.type, date: m.date, value: m.value, source: scan?.rawValue ?? "assistant").insert(db)
         }
         // Measurements from the assistant give a body-fat estimate too (#12).
         for day in Set(c.metrics.filter { ["neck_cm", "waist_cm", "hips_cm"].contains($0.type) }.map(\.date)) {
@@ -261,7 +280,9 @@ extension InboxApplier {
     /// body-fat estimate from it too (worked out again from what's left, if it can be).
     func applyBodyMetricsDelete(_ c: BodyMetricsDelete, _ db: Database) throws {
         for m in c.metrics {
-            try BodyMetric.filter(Column("type") == m.type && Column("date") == m.date).deleteAll(db)
+            var rows = BodyMetric.filter(Column("type") == m.type && Column("date") == m.date)
+            if let source = m.source { rows = rows.filter(Column("source") == source) }
+            try rows.deleteAll(db)
         }
         for day in Set(c.metrics.filter { $0.type.hasSuffix("_cm") || $0.type.hasSuffix("_mm") }.map(\.date)) {
             try Calories.recomputeBodyFat(db, on: day)
@@ -273,13 +294,17 @@ extension InboxApplier {
     func applyBodyMetricsUpdate(_ c: BodyMetricsUpdate, _ db: Database) throws {
         var days: Set<String> = []
         for ch in c.changes {
-            let old = try BodyMetric.filter(Column("type") == ch.type && Column("date") == ch.date && Column("source") != "healthkit")
-                .order(Column("source") == "user").fetchAll(db).last
+            // Body fat: one source at a time (a scan keeps its kind), never Health's.
+            var mine = BodyMetric.filter(Column("type") == ch.type && Column("source") != "healthkit")
+            if let source = ch.source { mine = mine.filter(Column("source") == source) }
+            else if ch.type == "body_fat_pct" { mine = mine.filter(["assistant", "user"].contains(Column("source"))) }
+            let old = try mine.filter(Column("date") == ch.date).order(Column("source") == "user").fetchAll(db).last
             guard let value = ch.value ?? old?.value else { continue }
             let day = ch.new_date ?? ch.date
-            try BodyMetric.filter(Column("type") == ch.type && Column("date") == ch.date && Column("source") != "healthkit").deleteAll(db)
-            try BodyMetric.filter(Column("type") == ch.type && Column("date") == day && Column("source") != "healthkit").deleteAll(db)
-            try BodyMetric(id: ULID.make(), type: ch.type, date: day, value: value, source: "assistant").insert(db)
+            let source = old.flatMap { ScanKind(rawValue: $0.source)?.rawValue } ?? "assistant"
+            try mine.filter(Column("date") == ch.date).deleteAll(db)
+            try mine.filter(Column("date") == day).deleteAll(db)
+            try BodyMetric(id: ULID.make(), type: ch.type, date: day, value: value, source: source).insert(db)
             if ch.type.hasSuffix("_cm") || ch.type.hasSuffix("_mm") { days.formUnion([ch.date, day]) }
         }
         for d in days { try Calories.recomputeBodyFat(db, on: d) }
@@ -356,6 +381,8 @@ public struct HistoryDoc: Codable, Sendable, Equatable {
         public var date: String
         public var value: Double
         public var source: String?
+        /// Body fat: the value after the latest scan's correction (BodyFat.swift).
+        public var corrected: Double? = nil
     }
     public var schema_version = "1.1"
     public var as_of: String
@@ -380,9 +407,19 @@ public struct HistoryDoc: Codable, Sendable, Equatable {
                 Deleted(trash_id: $0.id, reason: $0.reason, deleted_at: HistoryImport.iso($0.deletedAt), deleted_by: $0.deletedBy,
                         workout: WorkoutRecord($0.payload, includeNotes: notes))
             }
-            let body = sharing.body
-                ? try BodyMetric.order(Column("date").desc).fetchAll(db).map { BodyEntry(type: $0.type, date: $0.date, value: $0.value, source: $0.source) }
-                : nil
+            var body: [BodyEntry]?
+            if sharing.body {
+                let rows = try BodyMetric.order(Column("date").desc).fetchAll(db)
+                let fat = BodyFat(rows: rows)
+                body = rows.map { r in
+                    var e = BodyEntry(type: r.type, date: r.date, value: r.value, source: r.source)
+                    if r.type == "body_fat_pct", let m = BodyFatMethod.of(source: r.source),
+                       let c = fat.correct(m, measured: r.value, on: r.date).corrected {
+                        e.corrected = (c * 10).rounded() / 10
+                    }
+                    return e
+                }
+            }
             return HistoryDoc(as_of: LocalCalendar(timeZone: timeZone).timestamp(now), workouts: workouts, recently_deleted: trash, body_metrics: body)
         }
     }

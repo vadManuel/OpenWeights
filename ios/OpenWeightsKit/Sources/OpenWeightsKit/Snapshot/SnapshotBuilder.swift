@@ -29,6 +29,8 @@ public struct SnapshotBuilder: Sendable {
         public var plans: [PlanRecord] = []
         public var notes: [Note] = []
         public var bodyMetrics: [BodyMetric] = []
+        /// Every body-fat value, however old: scans correct readings from years apart.
+        public var bodyFat = BodyFat(rows: [])
         /// Estimated active calories of recent sessions, by id, when the body data allows.
         public var activeKcal: [String: Int] = [:]
         /// Workouts the user left out of a lift's trend, as "session/exercise": no estimate from them.
@@ -65,6 +67,7 @@ public struct SnapshotBuilder: Sendable {
         input.notes = try Note.order(Column("date").desc).limit(15).fetchAll(db)
         let since = now.addingTimeInterval(-Double(historyDays) * 86_400)
         input.bodyMetrics = try BodyMetric.filter(Column("date") >= ISO8601DateFormatter().string(from: since).prefix(10).description).fetchAll(db)
+        input.bodyFat = BodyFat(rows: try BodyMetric.filter(Column("type") == "body_fat_pct").fetchAll(db))
         let twoWeeks = ISO8601DateFormatter().string(from: now.addingTimeInterval(-15 * 86_400)).prefix(10).description
         for id in try String.fetchAll(db, sql: "SELECT id FROM session WHERE local_date >= ?", arguments: [twoWeeks]) {
             if let e = try Calories.estimate(sessionId: id, db) { input.activeKcal[id] = Int(e.total.rounded()) }
@@ -407,7 +410,11 @@ public struct SnapshotBuilder: Sendable {
         let standing = input.log.map { Self.standing($0, units: units, target: input.schedule.target_sessions_per_week, today: today, cal: cal) }
 
         // MARK: body
-        let body: Snapshot.BodyOut? = input.sharing.body ? Self.body(input.bodyMetrics, units: units, today: today, cal: cal) : nil
+        var body: Snapshot.BodyOut? = input.sharing.body ? Self.body(input.bodyMetrics, units: units, today: today, cal: cal) : nil
+        if input.sharing.body, let fat = Self.bodyFat(input.bodyFat, today: today) {
+            if body == nil { body = Snapshot.BodyOut() }
+            body?.body_fat = fat
+        }
 
         let goals = input.goals
         return Snapshot(
@@ -543,6 +550,19 @@ public struct SnapshotBuilder: Sendable {
         let from = cal.adding(days: -lastDays, to: today)
         let values = metrics.filter { $0.type == type && $0.date > from }.map(\.value)
         return values.isEmpty ? nil : (values.reduce(0, +) / Double(values.count)).rounded()
+    }
+
+    static func bodyFat(_ fat: BodyFat, today: String) -> Snapshot.BodyOut.BodyFatOut? {
+        guard let w = fat.latest else { return nil }
+        let one = { (v: Double) in (v * 10).rounded() / 10 }
+        let scan = fat.latestScan.map { s in
+            Snapshot.BodyOut.BodyFatOut.Scan(kind: s.kind.rawValue, value: s.value, date: s.date,
+                                              days_ago: CivilDay.number(today) - CivilDay.number(s.date),
+                                              offsets: Dictionary(s.offsets.map { ($0.key.rawValue, one($0.value)) }, uniquingKeysWith: { a, _ in a }))
+        }
+        return .init(estimate: one(w.estimate), plus_minus: one(w.margin), week: w.start,
+                     readings: w.readings.map { .init(method: $0.method.rawValue, date: $0.date, measured: one($0.measured), corrected: $0.corrected.map(one)) },
+                     scan: scan, apart: w.apart.map(one))
     }
 
     static func body(_ m: [BodyMetric], units: Units, today: String, cal: LocalCalendar) -> Snapshot.BodyOut? {

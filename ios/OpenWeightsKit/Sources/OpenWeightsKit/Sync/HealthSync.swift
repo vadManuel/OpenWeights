@@ -247,12 +247,15 @@ public enum HealthSync {
     }
 
     /// Keeps one value per type and day from Health. A value typed here (or from the
-    /// assistant) on the same day wins.
+    /// assistant) on the same day wins. Body fat from Health (a smart scale) stays beside the
+    /// day's tape and caliper estimates and scans: it's one more reading.
     @discardableResult
     public static func apply(_ samples: [HealthSample], _ db: Database) throws -> Int {
         var n = 0
+        let apart = ["healthkit", "tape", "caliper"] + ScanKind.sources
         for s in samples {
-            let other = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM body_metric WHERE type = ? AND date = ? AND source != 'healthkit'",
+            let ignored = s.type == "body_fat_pct" ? apart : ["healthkit"]
+            let other = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM body_metric WHERE type = ? AND date = ? AND source NOT IN (\(ignored.map { "'\($0)'" }.joined(separator: ", ")))",
                                          arguments: [s.type, s.date]) ?? 0
             if other > 0 {
                 try db.execute(sql: "DELETE FROM body_metric WHERE type = ? AND date = ? AND source = 'healthkit'", arguments: [s.type, s.date])

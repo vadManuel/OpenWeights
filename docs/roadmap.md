@@ -112,6 +112,10 @@ Where things stand and what's next. Update this as items land.
 - Live updates while the app is open: a WebSocket to the account's Durable Object in the
   foreground only; an assistant change reaches the open app in about a second (reconnects
   with backoff after deploys and network drops; the other sync moments stay)
+- Closer body fat: scans (DEXA, Bod Pod, underwater) correct tape, calipers and the scale for
+  the person; one estimate a week weighted by each method's margin, readings under it, by-week
+  history; optional 7-site calipers; smart-scale body fat from Health weighted low; body fat
+  shows only in Estimated body fat; the assistant logs scans and reads body.body_fat
 
 ## Next (agreed, not started)
 
@@ -131,15 +135,6 @@ Where things stand and what's next. Update this as items land.
 - Measurement reminders: once tape measurements and the body details are in, a reminder
   every two weeks to update them (tape, calipers, weight), from You › Body
 - Pace/zone guidance during cardio; Apple Watch app
-- Closer body fat (owner, Dec 16; not started): tape (US Navy) and calipers (JP3) are each
-  about ±3–4 points and miss in different directions (an 18% tape beside a 14% caliper day
-  is normal). In order of value: (1) log a scan (DEXA, Bod Pod, hydrostatic) as its own body
-  fat entry; it calibrates each method's offset for this person (re-scan every 6–12 months)
-  and corrects later tape and caliper estimates; (2) when tape and calipers fall in the same
-  week, one combined estimate weighted by each method's error (calipers a little more), the
-  separate readings under it; (3) optional 7-site calipers; (4) smart-scale (BIA) body fat
-  from Apple Health weighted low and smoothed over 1–2 weeks. Trends over weeks, same method
-  and conditions (morning, before eating or training), matter more than the absolute number.
 - Heart rate drives growing cardio (owner, Dec 16): "Easy / About right / Hard" after a
   cardio block that grows on its own is for workouts without heart rate. Once heart rate
   comes in (Apple Watch, or Apple Health during the block), the question isn't shown:

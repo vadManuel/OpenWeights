@@ -308,7 +308,7 @@ struct OnboardingView: View {
         }
         if let weight { model.logWeight(weight) }
         if neck != nil || waist != nil || hips != nil { model.saveMeasurements(neck: neck, waist: waist, hips: hips) }
-        if !skinfolds.isEmpty { model.saveSkinfolds(skinfolds) }
+        if !skinfolds.isEmpty { model.saveSkinfolds(skinfolds, seven: false) }
         Task { await model.readHealth(force: true, full: true) } // connected a step earlier
         model.message = nil
     }

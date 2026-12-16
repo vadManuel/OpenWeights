@@ -58,21 +58,34 @@ extension AppModel {
         Task { await syncNow() }
     }
 
-    /// The body fat calories use: the newest, calipers first on the same day.
-    var bodyFatInUse: BodyMetric? {
-        try? db.writer.read {
-            try BodyMetric.fetchOne($0, sql: "SELECT * FROM body_metric WHERE type = 'body_fat_pct' ORDER BY date DESC, (source = 'caliper') DESC LIMIT 1")
-        }
-    }
+    /// Body fat from every method, by week (Kit BodyFat.swift).
+    var bodyFat: BodyFat { (try? db.bodyFat()) ?? BodyFat(rows: []) }
 
-    /// Skinfolds in mm, by site type.
-    func saveSkinfolds(_ sites: [String: Double]) {
-        let wanted = Set(Calories.caliperSites(sex: profile.sex))
+    /// Skinfolds in mm, by site type: the three for the user's sex, or all seven.
+    func saveSkinfolds(_ sites: [String: Double], seven: Bool) {
+        let wanted = Set(Calories.caliperSites(sex: profile.sex, seven: seven))
         try? db.saveSkinfolds(sites.filter { wanted.contains($0.key) }, on: today)
         bodyRevision += 1
         message = "Calipers saved"
         reload()
         Task { await syncNow() }
+    }
+
+    /// A body-fat scan (%), today.
+    func logScan(_ kind: ScanKind, value: Double) {
+        saveScan(kind, value: value, on: today, replacing: nil)
+    }
+
+    func saveScan(_ kind: ScanKind, value: Double, on day: String, replacing old: BodyDay?) {
+        do {
+            try db.saveScan(kind, value: value, on: day, replacing: old)
+            bodyRevision += 1
+            message = old == nil ? "Scan saved" : "Scan changed"
+            reload()
+            Task { await syncNow() }
+        } catch {
+            message = "Couldn't save: \(error.localizedDescription)"
+        }
     }
 
     /// Lengths in the user's units.
@@ -175,22 +188,25 @@ enum CaliperGuide {
         case "thigh_mm": ("Thigh", "Vertical fold, front of the thigh, halfway between the hip crease and the top of the kneecap")
         case "triceps_mm": ("Triceps", "Vertical fold, back of the arm, halfway between the shoulder tip and the elbow")
         case "suprailiac_mm": ("Suprailiac", "Diagonal fold just above the hip bone, in line with the front of the armpit")
+        case "midaxillary_mm": ("Midaxillary", "Vertical fold under the armpit, level with the bottom of the breastbone")
+        case "subscapular_mm": ("Subscapular", "Diagonal fold just below the tip of the shoulder blade")
         default: (type, "")
         }
     }
     static let footer = "Right side, standing relaxed. Pinch each site at least twice and enter the average. Body fat needs sex and birth year."
 }
 
-/// The three caliper fields for a sex, or a note when sex isn't set.
+/// The caliper fields: the three for a sex, or all seven; a note when sex isn't set.
 struct CaliperRows: View {
     let sex: String?
+    var seven = false
     @Binding var values: [String: Double]
     /// The last reading for a site ("12 mm, Dec 3"), shown under its label.
     var last: (String) -> String? = { _ in nil }
 
     var body: some View {
         if sex == "female" || sex == "male" {
-            ForEach(Calories.caliperSites(sex: sex), id: \.self) { type in
+            ForEach(Calories.caliperSites(sex: sex, seven: seven), id: \.self) { type in
                 let g = CaliperGuide.site(type)
                 MeasureRow(label: g.label, how: g.how, unit: "mm", last: last(type),
                            value: Binding(get: { values[type] }, set: { values[type] = $0 }))
@@ -212,6 +228,11 @@ struct BodyView: View {
     @State private var waist: Double?
     @State private var hips: Double?
     @State private var skinfolds: [String: Double] = [:]
+    @State private var scanKind = ScanKind.dexa
+    @State private var scanValue: Double?
+    @State private var showFat = false
+    /// Calipers: the three sites for your sex, or all seven (Jackson-Pollock 7).
+    @AppStorage("OpenWeightsCaliperSevenSites") private var sevenSites = false
 
     var body: some View {
         let missing = model.caloriesMissing
@@ -266,16 +287,42 @@ struct BodyView: View {
             }
             Section {
                 latest(.calipers)
-                CaliperRows(sex: model.profile.sex, values: $skinfolds)
                 if model.profile.sex != nil {
-                    Button("Log calipers") { model.saveSkinfolds(skinfolds); skinfolds = [:]; dismissKeyboard() }
-                        .disabled(Calories.caliperSites(sex: model.profile.sex).contains { skinfolds[$0] == nil })
+                    HStack {
+                        Text("Sites").foregroundStyle(Palette.text)
+                        Spacer()
+                        SegmentSwitch(options: [("3", false), ("7", true)], selected: sevenSites) { sevenSites = $0 }
+                            .accessibilityLabel("Caliper sites")
+                    }
+                }
+                CaliperRows(sex: model.profile.sex, seven: sevenSites, values: $skinfolds)
+                if model.profile.sex != nil {
+                    Button("Log calipers") { model.saveSkinfolds(skinfolds, seven: sevenSites); skinfolds = [:]; dismissKeyboard() }
+                        .disabled(Calories.caliperSites(sex: model.profile.sex, seven: sevenSites).contains { skinfolds[$0] == nil })
                 }
             } header: { Text("Calipers") } footer: {
                 Text(CaliperGuide.footer)
             }
             Section {
-                BodyFatSummary()
+                latest(.scan)
+                Picker("Kind", selection: $scanKind) {
+                    ForEach(ScanKind.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .foregroundStyle(Palette.text)
+                HStack {
+                    Text("Body fat").foregroundStyle(Palette.text)
+                    Spacer()
+                    NumberWell(unit: "%", value: $scanValue, height: 44).frame(width: 104)
+                }
+                Button("Log scan") {
+                    if let v = scanValue { model.logScan(scanKind, value: v); scanValue = nil; dismissKeyboard() }
+                }
+                .disabled(scanValue.map { !(2...75).contains($0) } ?? true)
+            } header: { Text("Scan") } footer: {
+                Text(BodyView.scanFooter)
+            }
+            Section {
+                BodyFatSummary { showFat = true }
             } header: { Text("Estimated body fat") } footer: {
                 Text(BodyView.shared)
             }
@@ -287,6 +334,7 @@ struct BodyView: View {
             if DebugFlags.bool("OpenWeightsScrollEnd") { Task { proxy.scrollTo("bodyfat", anchor: .bottom) } }
             #if DEBUG
             if let k = UserDefaults.standard.string(forKey: "OpenWeightsBodyHistory").flatMap(BodyKind.init(rawValue:)) { open = k }
+            if UserDefaults.standard.bool(forKey: "OpenWeightsBodyFatHistory") { showFat = true } // -OpenWeightsBodyFatHistory YES
             // -OpenWeightsAssistantWeight 79: the assistant's weight (kg) for today lands as sync would (redraw check).
             if let kg = Double(UserDefaults.standard.string(forKey: "OpenWeightsAssistantWeight") ?? "") {
                 Task {
@@ -313,6 +361,7 @@ struct BodyView: View {
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .navigationDestination(item: $open) { BodyHistoryView(kind: $0) }
+        .navigationDestination(isPresented: $showFat) { BodyFatHistoryView() }
     }
 
     /// The latest entry of a kind; the row opens its history.
@@ -331,7 +380,8 @@ struct BodyView: View {
     }
 
     static let aboutYou = "Your assistant gets your sex, age and height to plan your training; your birth year stays on this phone."
-    static let shared = "Your assistant sees weight, tape, calipers and body fat only with Body data on in You › Sharing."
+    static let shared = "Your assistant sees weight, tape, calipers, scans and body fat only with Body data on in You › Sharing."
+    static let scanFooter = "Measure tape and calipers within 2 weeks of the scan. It then corrects all their readings, earlier ones too."
     /// Onboarding's line: what reaches the assistant from these answers.
     static let privacy = "Your assistant gets your sex, age and height to plan your training; your weight only with Body data on in You › Sharing."
 }
@@ -340,7 +390,7 @@ extension BodyKind: @retroactive Identifiable {
     public var id: String { rawValue }
 
     var title: String {
-        switch self { case .weight: "Weight"; case .tape: "Tape"; case .calipers: "Calipers" }
+        switch self { case .weight: "Weight"; case .tape: "Tape"; case .calipers: "Calipers"; case .scan: "Scans" }
     }
 }
 
@@ -387,10 +437,14 @@ extension AppModel {
             }
             return parts.joined(separator: " · ") + " \(units.lengthUnit)"
         case .calipers:
+            // Seven sites don't fit on a line: their sum.
+            if day.values.count > 3 { return "\(day.values.count) sites · sum \(TrainingMath.number(day.values.values.reduce(0, +))) mm" }
             let parts = kind.types.compactMap { type in
                 day.values[type].map { "\(CaliperGuide.site(type).label) \(TrainingMath.number($0))" }
             }
             return parts.joined(separator: " · ") + " mm"
+        case .scan:
+            return "\(ScanKind(rawValue: day.source)?.title ?? "Scan") \(day.values["body_fat_pct"].map(percent) ?? "")"
         }
     }
 
@@ -415,7 +469,8 @@ extension AppModel {
     func percent(_ v: Double) -> String { "\(TrainingMath.number(v, places: 0))%" }
 }
 
-/// A kind's latest day on You › Body: the label, its values, when, and the body fat it gave.
+/// A kind's latest day on You › Body: its values and when. Body fat shows only in Estimated
+/// body fat (owner, Dec 16).
 struct BodyLatestRow: View {
     @Environment(AppModel.self) private var model
     let kind: BodyKind
@@ -427,8 +482,7 @@ struct BodyLatestRow: View {
             if let latest {
                 Text(model.bodySummary(kind, latest)).font(.headline).monospacedDigit().foregroundStyle(Palette.text)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(([model.agoDay(latest.date)] + [latest.bodyFat.map { "body fat \(model.percent($0))" }].compactMap { $0 }).joined(separator: " · "))
-                    .font(.subheadline).foregroundStyle(Palette.secondary)
+                Text(model.agoDay(latest.date)).font(.subheadline).foregroundStyle(Palette.secondary)
             } else {
                 Text("None yet").font(.headline).foregroundStyle(Palette.secondary)
             }
@@ -440,24 +494,51 @@ struct BodyLatestRow: View {
     }
 }
 
-/// The body-fat number calories use (newest; calipers win on the same day), and the other
-/// method's latest. Read-only. Missing pieces: what to add.
+/// Estimated body fat (owner, Dec 16): this week's number from every method, weighted by each
+/// one's margin and corrected by the latest scan, with each reading under it (BodyFat.swift).
+/// Read-only; the arrow opens it by week. Missing pieces: what to add.
 struct BodyFatSummary: View {
     @Environment(AppModel.self) private var model
+    var openHistory: () -> Void
 
     var body: some View {
         let _ = model.bodyRevision
-        if let bf = model.bodyFatInUse {
-            let caliper = bf.source == "caliper"
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.percent(bf.value)).font(.stamped(34)).foregroundStyle(Palette.text)
-                Text("± \(caliper ? "3.5" : "3") · \(caliper ? "calipers" : bf.source == "tape" ? "tape" : "your assistant"), \(model.shortDay(bf.date))")
-                    .font(.subheadline).foregroundStyle(Palette.secondary)
+        let fat = model.bodyFat
+        if let w = fat.latest {
+            Button(action: openHistory) {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.percent(w.estimate)).font(.stamped(34)).foregroundStyle(Palette.text)
+                        Text("± \(Int(w.margin.rounded())) · \(model.bodyFatWhat(w))")
+                            .font(.subheadline).foregroundStyle(Palette.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Chevron()
+                }
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 6)
+            .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
-            if let other = model.bodyDays(caliper ? .tape : .calipers).first(where: { $0.bodyFat != nil }), let v = other.bodyFat {
-                LabeledContent(caliper ? "Tape" : "Calipers", value: "\(model.percent(v)), \(model.shortDay(other.date))")
+            .accessibilityHint("Shows body fat by week")
+            ForEach(w.readings, id: \.method) { r in
+                LabeledContent {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(model.percent(r.value)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.text)
+                        Text(model.readingNote(r)).font(.footnote).foregroundStyle(Palette.secondary)
+                    }
+                } label: {
+                    Text(r.method.title).foregroundStyle(Palette.text)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if let apart = w.apart {
+                warning("\(Int(apart.rounded())) points apart. Check the waist and the skinfold sites.")
+            }
+            if let scan = fat.latestScan, model.calendar.days(from: scan.date, to: model.today) >= BodyFat.rescanDays {
+                let months = model.calendar.days(from: scan.date, to: model.today) * 12 / 365
+                warning("Your \(scan.kind.title) is \(months) months old. A new scan keeps the correction accurate.")
             }
         } else {
             Text(missingSteps).font(.subheadline).foregroundStyle(Palette.secondary)
@@ -465,7 +546,17 @@ struct BodyFatSummary: View {
         }
     }
 
-    /// What to add for an estimate: by tape, or by calipers.
+    func warning(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Palette.secondary)
+            Text(text).font(.subheadline.weight(.medium)).foregroundStyle(Palette.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// What to add for an estimate: by tape, by calipers, or a scan.
     var missingSteps: String {
         let p = model.profile
         var tape: [String] = []
@@ -475,9 +566,102 @@ struct BodyFatSummary: View {
         var cal: [String] = []
         if p.sex == nil { cal.append("sex") }
         if p.birth_year == nil { cal.append("birth year") }
-        cal.append("all three sites in Calipers on one day")
+        cal.append("all the sites in Calipers on one day")
         let list = { (w: [String]) in w.count <= 1 ? (w.first ?? "") : w.dropLast().joined(separator: ", ") + " and " + w.last! }
-        return "Add your \(list(tape)), or your \(list(cal))."
+        return "Add your \(list(tape)), your \(list(cal)), or a scan."
+    }
+}
+
+extension BodyFatMethod {
+    var title: String {
+        switch self { case .tape: "Tape"; case .calipers: "Calipers"; case .scale: "Scale"; case .other: "Logged" }
+    }
+}
+
+extension AppModel {
+    /// What a week's number is made of: "tape and calipers this week", "calipers, Dec 16",
+    /// "this week, corrected by your DEXA", "DEXA, Jan 12".
+    func bodyFatWhat(_ w: BodyFatWeek) -> String {
+        if let scan = w.scan { return "\(scan.kind.title), \(shortDay(scan.date))" }
+        let when = w.start == calendar.weekStart(today) ? "this week" : "week of \(shortDay(w.start))"
+        if w.corrected, let scan = w.readings.compactMap(\.scan).last { return "\(when), corrected by your \(scan.kind.title)" }
+        if w.readings.count == 1, let r = w.readings.first {
+            return "\(r.method.title.lowercased()), \(r.method == .scale ? "2-week average" : shortDay(r.date))"
+        }
+        let names = w.readings.map { $0.method.title.lowercased() }
+        let list = names.count <= 2 ? names.joined(separator: " and ") : names.dropLast().joined(separator: ", ") + " and " + names.last!
+        return "\(list) \(when)"
+    }
+
+    /// Under a reading: "measured 21 · Mar 3", "Dec 16", "2-week average".
+    func readingNote(_ r: BodyFatReading) -> String {
+        let when = r.method == .scale ? "2-week average" : shortDay(r.date)
+        guard let _ = r.corrected else { return when }
+        return "measured \(TrainingMath.number(r.measured, places: 0)) · \(when)"
+    }
+}
+
+/// Body fat by week, newest first by month: each week's number and the readings that made it.
+/// Read-only: readings change in Tape, Calipers and Scans.
+struct BodyFatHistoryView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let _ = model.bodyRevision
+        let fat = model.bodyFat
+        let months = Dictionary(grouping: fat.weeks) { String($0.start.prefix(7)) }.sorted { $0.key > $1.key }
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.groupSpacing) {
+                ForEach(months, id: \.key) { month, weeks in
+                    CardGroup(heading: monthTitle(month)) {
+                        ForEach(weeks, id: \.start) { w in BodyFatWeekRow(week: w).cardRowPadding() }
+                    }
+                }
+                if let scan = fat.latestScan {
+                    Text("Corrected by your \(scan.kind.title), \(model.shortDay(scan.date)).")
+                        .font(.footnote).foregroundStyle(Palette.secondary).padding(.horizontal, 20)
+                }
+            }
+            .padding(16)
+        }
+        .screenBackground()
+        .navigationTitle("Body fat")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    func monthTitle(_ key: String) -> String {
+        guard let d = model.calendar.date(key + "-01") else { return key }
+        return key.prefix(4) == model.today.prefix(4) ? d.formatted(.dateTime.month(.wide)) : d.formatted(.dateTime.month(.wide).year())
+    }
+}
+
+/// "Week of Dec 14 | 21% ± 3 | Tape 23 · Calipers 19".
+struct BodyFatWeekRow: View {
+    @Environment(AppModel.self) private var model
+    let week: BodyFatWeek
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text("Week of \(model.shortDay(week.start))").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary)
+                .frame(width: 66, alignment: .leading)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(model.percent(week.estimate)).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Palette.text)
+                    Text("± \(Int(week.margin.rounded()))").font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
+                    if let scan = week.scan { Text(scan.kind.title).font(.caption.weight(.bold)).foregroundStyle(Palette.onAccent)
+                        .padding(.horizontal, 8).padding(.vertical, 2).background(Palette.accent, in: Capsule()) }
+                }
+                if !week.readings.isEmpty {
+                    Text(week.readings.map { "\($0.method.title) \(TrainingMath.number(week.scan != nil ? $0.measured : $0.value, places: 0))" }.joined(separator: " · ")
+                         + (week.scan != nil ? ", measured" : ""))
+                        .font(.subheadline).foregroundStyle(Palette.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -497,9 +681,9 @@ struct BodyHistoryView: View {
             VStack(alignment: .leading, spacing: Metrics.groupSpacing) {
                 if days.isEmpty {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("No \(kind == .weight ? "weights" : kind == .tape ? "tape measurements" : "caliper readings") yet")
+                        Text("No \(kind == .weight ? "weights" : kind == .tape ? "tape measurements" : kind == .scan ? "scans" : "caliper readings") yet")
                             .font(.headline).foregroundStyle(Palette.text)
-                        Button("Log \(kind.title.lowercased())") { adding = true }.buttonStyle(PrimaryButtonStyle())
+                        Button(kind == .scan ? "Log scan" : "Log \(kind.title.lowercased())") { adding = true }.buttonStyle(PrimaryButtonStyle())
                     }
                     .card()
                 }
@@ -536,7 +720,7 @@ struct BodyHistoryView: View {
     }
 }
 
-/// "Dec 12 | 185.4 lb" or "Dec 7 | Neck 15.4 · Waist 34.6 in | 18%".
+/// "Dec 12 | 185.4 lb" or "Dec 7 | Neck 15.4 · Waist 34.6 in".
 struct BodyDayRow: View {
     @Environment(AppModel.self) private var model
     let kind: BodyKind
@@ -554,7 +738,6 @@ struct BodyDayRow: View {
                 }
             }
             Spacer(minLength: 8)
-            if let bf = day.bodyFat { Text(model.percent(bf)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.secondary) }
         }
         .frame(minHeight: 44)
         .contentShape(Rectangle())
@@ -571,12 +754,17 @@ struct BodyEntrySheet: View {
     let entry: BodyDay?
     @State private var date = Date.now
     @State private var values: [String: Double] = [:]
+    @State private var scanKind = ScanKind.dexa
     @State private var loaded = false
+    @AppStorage("OpenWeightsCaliperSevenSites") private var sevenSites = false
 
     var body: some View {
         let units = model.units
         let day = model.calendar.day(date)
-        let clash = (try? model.db.hasBodyDay(kind, on: day, except: entry)) ?? [:]
+        // A scan replaces only that day's scan of the same kind.
+        let clash = kind == .scan
+            ? (model.bodyDays(.scan).first { $0.date == day && $0.source == scanKind.rawValue && $0.id != entry?.id }?.values ?? [:])
+            : ((try? model.db.hasBodyDay(kind, on: day, except: entry)) ?? [:])
         let readOnly = entry?.fromHealth == true
         NavigationStack {
             Form {
@@ -585,7 +773,7 @@ struct BodyEntrySheet: View {
                     DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)
                 } footer: {
                     if !clash.isEmpty, clash.keys.contains(where: { values[$0] != nil }) {
-                        Text("\(model.shortDay(day)) already has \(model.bodySummary(kind, BodyDay(date: day, source: "user", values: clash))). Saving replaces it.")
+                        Text("\(model.shortDay(day)) already has \(model.bodySummary(kind, BodyDay(date: day, source: kind == .scan ? scanKind.rawValue : "user", values: clash))). Saving replaces it.")
                             .foregroundStyle(Palette.warning)
                     }
                 }
@@ -606,15 +794,26 @@ struct BodyEntrySheet: View {
                             MeasureRow(label: "Hips", how: TapeGuide.hips, unit: unit, value: binding("hips_cm", toUser: units.length(fromCm:), toStored: units.cm(fromLength:)))
                         }
                     case .calipers:
-                        CaliperRows(sex: model.profile.sex, values: $values)
+                        CaliperRows(sex: model.profile.sex, seven: entry.map { $0.values.count > 3 } ?? sevenSites, values: $values)
+                    case .scan:
+                        Picker("Kind", selection: $scanKind) {
+                            ForEach(ScanKind.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        .foregroundStyle(Palette.text)
+                        HStack {
+                            Text("Body fat").foregroundStyle(Palette.text)
+                            Spacer()
+                            NumberWell(unit: "%", value: Binding(get: { values["body_fat_pct"] }, set: { values["body_fat_pct"] = $0 }), height: 44)
+                                .frame(width: 120)
+                        }
                     }
                 } footer: {
-                    Text(readOnly ? "From Apple Health. Change it in the Health app." : kind == .tape ? TapeGuide.footer : kind == .calipers ? CaliperGuide.footer : "")
+                    Text(readOnly ? "From Apple Health. Change it in the Health app." : kind == .tape ? TapeGuide.footer : kind == .calipers ? CaliperGuide.footer : kind == .scan ? BodyView.scanFooter : "")
                 }
                 .disabled(readOnly)
                 if let entry, !readOnly {
                     Section {
-                        Button("Delete this \(kind == .weight ? "weight" : kind == .tape ? "measurement" : "reading")", role: .destructive) {
+                        Button("Delete this \(kind == .weight ? "weight" : kind == .tape ? "measurement" : kind == .scan ? "scan" : "reading")", role: .destructive) {
                             model.deleteBody(kind, entry)
                             dismiss()
                         }
@@ -627,17 +826,21 @@ struct BodyEntrySheet: View {
             .tint(Palette.accentText)
             .scrollContentBackground(.hidden)
             .background(Palette.ground)
-            .navigationTitle(entry == nil ? "Add \(kind.title.lowercased())" : kind.title)
+            .navigationTitle(entry == nil ? (kind == .scan ? "Add scan" : "Add \(kind.title.lowercased())") : (kind == .scan ? "Scan" : kind.title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button(role: .close) { dismiss() } }
                 if !readOnly {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Save") {
-                            model.saveBody(kind, values: values, on: day, replacing: entry)
+                            if kind == .scan, let v = values["body_fat_pct"] {
+                                model.saveScan(scanKind, value: v, on: day, replacing: entry)
+                            } else {
+                                model.saveBody(kind, values: values, on: day, replacing: entry)
+                            }
                             dismiss()
                         }
-                        .disabled(values.isEmpty)
+                        .disabled(values.isEmpty || (kind == .scan && !(2...75).contains(values["body_fat_pct"] ?? 0)))
                     }
                 }
             }
@@ -646,6 +849,7 @@ struct BodyEntrySheet: View {
                 loaded = true
                 if let entry {
                     values = entry.values
+                    scanKind = ScanKind(rawValue: entry.source) ?? .dexa
                     date = model.calendar.date(entry.date) ?? .now
                 }
             }
