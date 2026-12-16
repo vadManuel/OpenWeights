@@ -287,6 +287,21 @@ describe("save_workout_plan", () => {
   });
 });
 
+describe("double progression", () => {
+  it("warns when double has no rep range to climb", async () => {
+    const { client } = await setup();
+    const press = (reps: number | [number, number]) => withBlocks([{ type: "straight", exercises: [{
+      exercise_id: "incline_dumbbell_press", name: "Incline Dumbbell Press", progression: "double",
+      sets: [{ count: 3, reps, intensity: { load: 40 } }] }] }]);
+    const exact = await callJson(client, "save_workout_plan", press(10));
+    expect(exact.isError, exact.text).toBe(false);
+    expect(JSON.stringify(exact.body.warnings)).toContain("progression double needs a rep range");
+    const range = await callJson(client, "save_workout_plan", press([10, 12]));
+    expect(range.isError, range.text).toBe(false);
+    expect(JSON.stringify(range.body.warnings ?? [])).not.toContain("progression double");
+  });
+});
+
 describe("gyms", () => {
   it("creates a gym from a preset and plans against it in the same chat", async () => {
     const { client, phoneOutbox } = await setup();

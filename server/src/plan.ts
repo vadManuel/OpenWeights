@@ -46,7 +46,7 @@ export const Intensity = z
     rpe: z.number().min(5).max(10).optional().describe("Target RPE, 5–10. Preferred for working sets."),
     pct_e1rm: z.number().min(0.5).max(1).optional().describe("Fraction of estimated 1RM, e.g. 0.8."),
     pct_of_top: z.number().min(0.5).max(1).optional().describe("Back-off sets: fraction of today's top set."),
-    load: z.number().min(-500).max(2000).optional().describe("Fixed load in the user's units. Only with progression: fixed. Suggested for warm-up and cool-down blocks instead of rpe."),
+    load: z.number().min(-500).max(2000).optional().describe("A weight in the user's units: with progression fixed, the weight every time (suggested for warm-up and cool-down blocks instead of rpe); with progression double, the starting weight."),
     bodyweight: z.boolean().optional().describe("No external load. rpe optional."),
     assisted: z.boolean().optional().describe("App picks the assistance. Needs rpe."),
   })
@@ -102,7 +102,11 @@ export const Prescription = z.strictObject({
     .regex(/^[0-9X]-[0-9X]-[0-9X]-[0-9X]$/, 'tempo looks like "3-1-1-0"')
     .optional(),
   per_side: z.boolean().optional(),
-  progression: z.enum(["auto", "double", "fixed"]).optional(),
+  progression: z.enum(["auto", "double", "fixed"]).optional().describe(
+    "auto (default): the app sets the weight from rpe and the user's current strength, and raises it as they get stronger. " +
+      "double: give a rep range and a starting weight (load) or rpe; the app keeps last time's weight until every set reaches the top of the range, then goes up one step on the gym's equipment (counted within a program from its start). " +
+      "fixed: load every time (warm-ups, cool-downs, rehab, tests).",
+  ),
   cue: z.string().max(140).optional(),
 });
 

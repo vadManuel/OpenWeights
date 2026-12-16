@@ -162,6 +162,9 @@ function checkSession(
       if (p.progression === "fixed" && !p.sets.every((g) => g.intensity.load !== undefined || g.intensity.bodyweight)) {
         out.warnings.push({ path: `${path}.progression`, message: "progression fixed is meant for sets with a fixed load" });
       }
+      if (p.progression === "double" && !p.sets.some((g) => Array.isArray(g.reps))) {
+        out.warnings.push({ path: `${path}.progression`, message: "progression double needs a rep range (e.g. [10, 12]): the weight goes up once every set reaches the top" });
+      }
 
       // The gym must be able to do it, or one of the alternates.
       if (!canDo(ex, owned)) {

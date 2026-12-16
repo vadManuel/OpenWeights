@@ -107,6 +107,7 @@ public enum Reps: Codable, Sendable, Equatable {
     case range(Int, Int)
 
     public var low: Int { switch self { case .exact(let n): n; case .range(let a, _): a } }
+    public var high: Int { switch self { case .exact(let n): n; case .range(_, let b): b } }
     public var label: String { switch self { case .exact(let n): "\(n)"; case let .range(a, b): "\(a)–\(b)" } }
 
     public init(from decoder: Decoder) throws {

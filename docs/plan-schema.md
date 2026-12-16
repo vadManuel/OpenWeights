@@ -180,7 +180,7 @@ interface Intensity {
 | Value | Behavior |
 |---|---|
 | `auto` | RPE/% targets resolve from the current e1RM. This is right for nearly everything. |
-| `double` | Reps climb within the range. When every set hits the top, the load goes up one step. Useful for dumbbells and machines with big jumps. |
+| `double` | Give a rep range and a starting `load` (or `rpe` to find it). The phone keeps last time's weight until every set reaches the top of the range, then goes up one step on the gym's equipment. Within a program, only sessions since its start count. Useful for dumbbells and machines with big jumps. |
 | `fixed` | Use `load` exactly. For warm-up and cool-down blocks, rehab, tests, technique work, and fixed implements. |
 
 **No history:** if the user has never done the exercise, the phone runs calibration.

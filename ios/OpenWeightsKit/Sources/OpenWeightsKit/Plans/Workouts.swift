@@ -81,7 +81,8 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         public var barKind: String? = nil
         /// Bodyweight with assistance: loads are the help, stored negative (−40 = 40 lb of help).
         public var assisted: Bool? = nil
-        /// The plan gave fixed weights (rehab, tests): reps left changes nothing, so it isn't asked.
+        /// The weight isn't set from effort: the plan gave fixed weights (rehab, tests) or double
+        /// progression (reps decide), so "how many more could you have done?" isn't asked.
         public var fixedLoad: Bool? = nil
 
         /// Whether "how many more could you have done?" means anything here: the app sets this
@@ -448,6 +449,29 @@ public struct Workouts: Sendable {
 
     /// The most recent session's working sets for an exercise, e.g. "Dec 7 · 275x5@8, 275x5@8".
     /// `holds`: only hold sets (true) or only rep sets (false), from the latest session that had them.
+    /// Double progression's weight for an exercise: the heaviest weight of its last session
+    /// (since `since`, a program's start), one step heavier on `implement` once at least `sets`
+    /// working sets at that weight reached `top` reps. Nil when it hasn't been logged since.
+    public func doubleProgressionLoad(_ exerciseId: String, top: Int, sets planned: Int, since: String?,
+                                      units: Units, implement: LoadResolver.Implement?) throws -> Double? {
+        try db.writer.read { db in
+            guard let id = try String.fetchOne(db, sql: """
+                SELECT e.id FROM session_exercise e JOIN session s ON s.id = e.session_id
+                WHERE e.exercise_id = ? AND (? IS NULL OR s.local_date >= ?)
+                  AND EXISTS (SELECT 1 FROM set_log l WHERE l.session_exercise_id = e.id AND l.is_warmup = 0
+                              AND l.load_kg > 0 AND l.reps IS NOT NULL)
+                ORDER BY s.started_at DESC LIMIT 1
+                """, arguments: [exerciseId, since, since]) else { return nil }
+            let logged = try SetLog.filter(Column("session_exercise_id") == id && Column("is_warmup") == false).fetchAll(db)
+                .filter { ($0.loadKg ?? 0) > 0 && $0.reps != nil }
+            guard let heaviest = logged.compactMap(\.loadKg).max() else { return nil }
+            let atWeight = logged.filter { ($0.loadKg ?? 0) >= heaviest - 0.01 }
+            let weight = TrainingMath.roundedLoad(units.load(fromKg: heaviest))
+            let earned = top > 0 && atWeight.count >= max(1, planned) && atWeight.allSatisfy { ($0.reps ?? 0) >= top }
+            return earned ? LoadResolver.nextLoad(after: weight, up: true, implement: implement) : weight
+        }
+    }
+
     public func lastTime(_ exerciseId: String, measure: Measure, units: Units, holds: Bool? = nil) throws -> String? {
         try db.writer.read { db in
             let isHold = { (s: SetLog) in !measure.isTimed && s.reps == nil && s.timeS != nil }
@@ -552,10 +576,17 @@ public struct Workouts: Sendable {
                 let assisted = i.measure == .bodyweight && p.sets.contains { $0.intensity.assisted == true }
                 // Assistance: start from the help used last time; the set screen adjusts it.
                 let lastHelp = assisted ? try lastAssistance(chosen, gymId: gym?.id, units: units) : nil
+                // Double progression: last time's weight, one step up once every set reached the
+                // top of the range. Nothing logged yet (in this program): the plan's start decides.
+                let double = p.progression == "double" && i.measure == .loadReps
+                    ? try doubleProgressionLoad(chosen, top: p.sets.compactMap(\.reps?.high).max() ?? 0,
+                                                sets: p.sets.reduce(0) { $0 + $1.count },
+                                                since: plan?.programPlan?.start_date, units: units, implement: implement)
+                    : nil
                 for group in Array(repeating: p.sets, count: rounds).flatMap({ $0 }) {
                     let target = resolver.target(group.intensity, reps: group.reps, measure: i.measure, e1rmKg: e1rm, topSet: topSet)
-                    let load = group.intensity.assisted == true ? (group.intensity.load.map { -abs($0) } ?? lastHelp)
-                        : target.map { t in implement.map { resolver.round(t, with: $0) } ?? TrainingMath.roundedLoad(t) }
+                    let load = double ?? (group.intensity.assisted == true ? (group.intensity.load.map { -abs($0) } ?? lastHelp)
+                        : target.map { t in implement.map { resolver.round(t, with: $0) } ?? TrainingMath.roundedLoad(t) })
                     if group.kind == "top", topSet == nil { topSet = load }
                     for _ in 0..<group.count {
                         var set = WorkoutDraft.PlannedSet(kind: group.kind, targetReps: group.reps, targetTimeS: group.time_s,
@@ -587,7 +618,7 @@ public struct Workouts: Sendable {
                                    lastHold: i.ex?.hold == true ? try lastTime(chosen, measure: i.measure, units: units, holds: true) : nil,
                                    barKind: i.ex.flatMap { resolver.barKind(for: $0, gym: gym) },
                                    assisted: assisted ? true : nil,
-                                   fixedLoad: !assisted && !p.sets.isEmpty && p.sets.allSatisfy { $0.intensity.load != nil && $0.intensity.rpe == nil } ? true : nil))
+                                   fixedLoad: p.progression == "double" || (!assisted && !p.sets.isEmpty && p.sets.allSatisfy { $0.intensity.load != nil && $0.intensity.rpe == nil }) ? true : nil))
             }
         }
         // Each session of a plan is tracked on its own ("plan:A"), like program sessions, so
