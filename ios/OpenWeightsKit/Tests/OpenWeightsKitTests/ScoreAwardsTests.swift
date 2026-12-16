@@ -323,6 +323,8 @@ extension AwardTests {
         let held = awards([timed("2026-02-02", [("childs_pose", 130), ("plank", 65), ("dead_hang", 40)])], today: "2026-02-03")
         #expect(held["hold"]!.earned.count == 2) // 0:30 and 1:00, from the plank
         #expect(held["hold"]!.earnedIn.allSatisfy { $0 == "2026-02-02-12" })
+        #expect(held["hold"]!.name == "Longest hold")
+        #expect(held["explorer"]!.progress == 2) // the plank and the hang; the stretch doesn't count
     }
 
     @Test func aFullHouseNeedsTrainingNotStretches() {

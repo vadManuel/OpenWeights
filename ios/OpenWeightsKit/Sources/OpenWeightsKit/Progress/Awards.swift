@@ -314,7 +314,8 @@ public enum AwardBook {
                     let info = log.exercise(set.exerciseId)
                     // Any set of a lift means it wasn't left, even a light set of 15.
                     touched.insert(set.exerciseId)
-                    if seenEx.insert(set.exerciseId).inserted { exercises.append((x.day, 1)) }
+                    // Stretches and foam rolling aren't new exercises to explore.
+                    if !isMobility(set.exerciseId), seenEx.insert(set.exerciseId).inserted { exercises.append((x.day, 1)) }
                     if Self.isHold(set, info), let t = set.timeS { holds.append((x.day, Double(t))) }
                     guard let load = set.loadKg, load > 0, let reps = set.reps, reps > 0 else { continue }
                     // Every loaded set, added weight on pull-ups and dips too (as the Most weight moved best).
@@ -412,13 +413,13 @@ public enum AwardBook {
             out.append(make("fullhouse", "Full house", .exploring, .patch(.grid), rule: "Every muscle group in one week.",
                             tiers: [1, 10, 25, 52].map { (Double($0), $0 == 1 ? "All 6" : "×\($0)", $0 == 1 ? "A full house" : "\($0) full houses") },
                             timeline: cumulative(houses.sorted { $0.0 < $1.0 }), text: { n($0) }))
-            out.append(make("explorer", "Explorer", .exploring, .patch(.compass), rule: "Different exercises done.",
+            out.append(make("explorer", "Explorer", .exploring, .patch(.compass), rule: "Different exercises trained (stretches aside).",
                             tiers: [10, 25, 50, 100].map { (Double($0), "\($0)", "\($0) exercises") },
                             timeline: cumulative(exercises), text: { n($0) }))
             out.append(make("programs", "Program done", .exploring, .cup, rule: "Programs finished, every week.",
                             tiers: [1, 3, 10].map { (Double($0), $0 == 1 ? "Done" : "×\($0)", $0 == 1 ? "A program finished" : "\($0) programs") },
                             timeline: cumulative(log.programsDone.map { ($0, 1) }), text: { n($0) }))
-            out.append(make("hold", "Hang time", .exploring, .stopwatch, rule: "One hold or hang, in one go.",
+            out.append(make("hold", "Longest hold", .exploring, .stopwatch, rule: "One hold, in one go: a plank, a hang, a wall sit.",
                             tiers: [30, 60, 120].map { (Double($0), clock($0), "A \(clock($0)) hold") },
                             timeline: bestSoFar(holds), text: { $0 > 0 ? "best " + clock(Int($0)) : "No holds yet" }))
             var gyms = Set<String>(), gymLine: [(String, Double)] = []
