@@ -155,10 +155,11 @@ struct CardioVolumeTests {
 }
 
 struct AwardTests {
-    func awards(_ sessions: [TrainingLog.Session], today: String, units: Units = .imperial, weights: [(day: String, kg: Double)] = []) -> [String: Award] {
+    func awards(_ sessions: [TrainingLog.Session], today: String, units: Units = .imperial, weights: [(day: String, kg: Double)] = [],
+                sex: String? = nil) -> [String: Award] {
         let log = TrainingLog(sessions: sessions, bodyWeights: weights)
         let list = AwardBook.compute(log, score: Score.compute(log, today: today, calendar: cal), units: units, targetPerWeek: 2,
-                                     today: today, calendar: cal)
+                                     today: today, calendar: cal, sex: sex)
         return Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0) })
     }
 
@@ -413,5 +414,36 @@ extension AwardTests {
         #expect(kg["plates"]!.earned.count == 2 && kg["plates"]!.tiers[1].mark == "100 kg" && lb["plates"]!.tiers[1].mark == "225 lb")
         #expect(kg["dumbbell"]!.earned.count == 3)
         #expect(kg["foot"]!.tiers.map(\.mark) == ["16 km", "42.2 km", "161 km", "402 km", "805 km", "1,609 km"])
+    }
+
+    /// Female puts the weight awards on the women's ladder, as plain numbers; male and unset keep
+    /// the original. Score-based awards don't change: the score measures you against your start.
+    @Test func femaleWeightAwardsAreOnTheirOwnLadder() {
+        // 185 lb deadlift, 45 lb dumbbells.
+        let s = [w("2026-02-02", [("barbell_deadlift", 83.9, 5), ("dumbbell_bench_press", 20.4, 8)])]
+        let her = awards(s, today: "2026-02-03", sex: "female")
+        #expect(her["plates"]!.tiers.map(\.mark) == ["95 lb", "135 lb", "185 lb", "225 lb"])
+        #expect(her["plates"]!.tiers.map(\.title) == ["Quarters club", "One plate club", "Plate and a quarter club", "Two plate club"])
+        #expect(her["plates"]!.earned.count == 3)
+        #expect(her["dumbbell"]!.tiers.map(\.mark) == ["30", "45", "60"])
+        #expect(her["dumbbell"]!.earned.count == 2)
+        #expect(her["moved"]!.tiers.map(\.mark) == ["2,400 lb", "15k lb", "150k lb", "600k lb", "6M lb"])
+        // No label calls it a different ladder.
+        for id in ["plates", "dumbbell", "moved"] {
+            #expect(!(her[id]!.rule + her[id]!.name + her[id]!.tiers.map(\.title).joined()).lowercased().contains("women"))
+        }
+        for sex in [nil, "male"] as [String?] {
+            let him = awards(s, today: "2026-02-03", sex: sex)
+            #expect(him["plates"]!.tiers.map(\.mark) == ["135 lb", "225 lb", "315 lb", "405 lb"])
+            #expect(him["plates"]!.earned.count == 1 && him["dumbbell"]!.earned.isEmpty)
+            #expect(him["rank"]!.earned == her["rank"]!.earned)
+        }
+        // Kilo gyms reach the same tiers on round loads: 42.5, 60, 82.5, 100 kg; 14, 20, 27.5 kg.
+        let kg = awards(s, today: "2026-02-03", units: .metric, sex: "female")
+        #expect(kg["plates"]!.tiers.map(\.mark) == ["42.5 kg", "60 kg", "82.5 kg", "100 kg"])
+        #expect(kg["plates"]!.earned == her["plates"]!.earned && kg["dumbbell"]!.earned == her["dumbbell"]!.earned)
+        let round = [w("2026-02-02", [("barbell_deadlift", 42.5, 5), ("dumbbell_bench_press", 14, 8)])]
+        #expect(awards(round, today: "2026-02-03", units: .metric, sex: "female")["plates"]!.earned.count == 1)
+        #expect(awards(round, today: "2026-02-03", units: .metric, sex: "female")["dumbbell"]!.earned.count == 1)
     }
 }

@@ -78,9 +78,12 @@ public struct Award: Sendable, Identifiable, Equatable {
 }
 
 public enum AwardBook {
+    /// `sex` is the profile's: "female" sets the weight awards (plate clubs, heavy hands, weight
+    /// moved) on a ladder scaled to women's strength; anything else, or unset, the original one.
+    /// The strength score and rank need nothing: they measure each person against their own start.
     public static func compute(_ log: TrainingLog, score: Score?, units: Units, targetPerWeek: Int, today: String,
-                               calendar: LocalCalendar) -> [Award] {
-        let b = Builder(log: log, units: units, calendar: calendar, today: today)
+                               calendar: LocalCalendar, sex: String? = nil) -> [Award] {
+        let b = Builder(log: log, units: units, calendar: calendar, today: today, female: sex == "female")
         let awards = b.all(score: score, target: max(1, targetPerWeek))
         let byDay = Dictionary(grouping: b.sessions, by: \.day)
         let ordered = b.sessions.sorted { $0.startedAt < $1.startedAt }
@@ -132,6 +135,8 @@ public enum AwardBook {
         let units: Units
         let calendar: LocalCalendar
         let today: String
+        /// Weight awards on the women's ladder. Shown as plain numbers, with no label saying so.
+        var female = false
         var sessions: [TrainingLog.Session] { log.sessions.filter { $0.day <= today } }
         var lb: Bool { units.load == .lb }
         var mi: Bool { units.distance == .mi }
@@ -358,14 +363,19 @@ public enum AwardBook {
             // a tier: set in pounds, labelled in the round kilos a kg gym loads, which count too
             // (2.5% leeway: 100 kg, two 20 kg plates a side, is the Two plate club's 225 lb).
             let leeway = 0.975
-            let clubs: [(lb: Double, kg: String)] = [(135, "60"), (225, "100"), (315, "140"), (405, "180")]
-            let clubName = ["One", "Two", "Three", "Four"]
-            let clubLabel = { (c: (lb: Double, kg: String)) in lb ? "\(Int(c.lb)) lb" : "\(c.kg) kg" }
+            // Women's ladder (owner, Dec 16): about 60–70% of the original, kept on loads a bar takes:
+            // a 25 lb plate a side, one plate, a plate and a quarter, two plates. Kilos are the
+            // nearest round load the leeway reaches (42.5 kg is 95 lb).
+            let clubs: [(lb: Double, kg: String, title: String)] = female
+                ? [(95, "42.5", "Quarters club"), (135, "60", "One plate club"), (185, "82.5", "Plate and a quarter club"), (225, "100", "Two plate club")]
+                : [(135, "60", "One plate club"), (225, "100", "Two plate club"), (315, "140", "Three plate club"), (405, "180", "Four plate club")]
+            let clubLabel = { (c: (lb: Double, kg: String, title: String)) in lb ? "\(Int(c.lb)) lb" : "\(c.kg) kg" }
+            let clubRule = "A barbell set of \(clubs.map { lb ? "\(Int($0.lb))" : $0.kg }.joined(separator: ", ")) \(units.load.rawValue)"
             out.append(make("plates", "Plate clubs", .stronger, .plateClub,
-                            rule: "A barbell set of \(clubs.map { lb ? "\(Int($0.lb))" : $0.kg }.joined(separator: ", ")) \(units.load.rawValue): one to four big plates a side.",
-                            tiers: clubs.enumerated().map { i, c in (c.lb * Units.kgPerLb * leeway, clubLabel(c), "\(clubName[i]) plate club") },
+                            rule: female ? clubRule + "." : clubRule + ": one to four big plates a side.",
+                            tiers: clubs.map { c in (c.lb * Units.kgPerLb * leeway, clubLabel(c), c.title) },
                             timeline: bestSoFar(barbellTop), text: { $0 > 0 ? "best " + loadText($0) : "No barbell lifts yet" }))
-            let hands: [(lb: Double, kg: String)] = [(50, "22.5"), (70, "32.5"), (100, "45")]
+            let hands: [(lb: Double, kg: String)] = female ? [(30, "14"), (45, "20"), (60, "27.5")] : [(50, "22.5"), (70, "32.5"), (100, "45")]
             out.append(make("dumbbell", "Heavy hands", .stronger, .dumbbell, rule: "A set with a dumbbell this heavy.",
                             tiers: hands.map { h in (h.lb * Units.kgPerLb * leeway, lb ? "\(Int(h.lb))" : h.kg,
                                                      "\(lb ? "\(Int(h.lb)) lb" : "\(h.kg) kg") dumbbells") },
@@ -381,8 +391,11 @@ public enum AwardBook {
             out.append(bw)
 
             // Moving.
-            let objects: [(Double, String, Award.Icon)] = [(4_000, "a car", .car), (25_000, "a bus", .bus), (250_000, "a train", .train),
-                                                          (1_000_000, "a jumbo jet", .jet), (10_000_000, "a cargo ship", .ship)]
+            // Women's ladder: 60% (still true to size: a small car, a shuttle bus, a short train, an
+            // empty jumbo jet, a small cargo ship).
+            let scale = female ? 0.6 : 1
+            let objects: [(Double, String, Award.Icon)] = [(4_000 * scale, "a car", .car), (25_000 * scale, "a bus", .bus), (250_000 * scale, "a train", .train),
+                                                          (1_000_000 * scale, "a jumbo jet", .jet), (10_000_000 * scale, "a cargo ship", .ship)]
             out.append(make("moved", "Weight moved", .moving, .coin, rule: "Load × reps, every work set added up.",
                             tiers: objects.map { ($0.0 * Units.kgPerLb, lb ? "\(short($0.0)) lb" : "\(short($0.0 * Units.kgPerLb)) kg", "Moved \($0.1)") },
                             timeline: cumulative(moved), text: { lb ? "\(short($0 / Units.kgPerLb)) lb" : "\(short($0)) kg" }, icons: objects.map(\.2)))

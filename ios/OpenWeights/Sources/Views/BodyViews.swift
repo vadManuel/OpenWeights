@@ -46,8 +46,13 @@ extension AppModel {
         try? db.setSetting(.profile, p)
         // Height or sex can change the tape body-fat estimate.
         try? db.writer.write { try Calories.updateTapeBodyFat($0, on: today) }
+        let sexChanged = p.sex != profile.sex
         reload()
-        Task { await syncNow() }
+        Task {
+            // Sex moves the weight awards' ladder: tiers the history now reaches show once.
+            if sexChanged { await celebrateHistory() }
+            await syncNow()
+        }
     }
 
     func logWeight(_ value: Double) {

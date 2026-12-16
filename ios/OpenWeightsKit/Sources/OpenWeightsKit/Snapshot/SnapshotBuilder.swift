@@ -412,7 +412,7 @@ public struct SnapshotBuilder: Sendable {
         }
 
         // MARK: score and awards
-        let standing = input.log.map { Self.standing($0, units: units, target: input.schedule.target_sessions_per_week, today: today, cal: cal) }
+        let standing = input.log.map { Self.standing($0, units: units, target: input.schedule.target_sessions_per_week, today: today, cal: cal, sex: input.profile.sex) }
 
         // MARK: body
         var body: Snapshot.BodyOut? = input.sharing.body ? Self.body(input.bodyMetrics, units: units, today: today, cal: cal) : nil
@@ -493,10 +493,10 @@ public struct SnapshotBuilder: Sendable {
         return max(cardio, Double(sets) * 2.5) // rough fallback: ~2.5 min per set incl. rest
     }
 
-    static func standing(_ log: TrainingLog, units: Units, target: Int, today: String, cal: LocalCalendar)
+    static func standing(_ log: TrainingLog, units: Units, target: Int, today: String, cal: LocalCalendar, sex: String? = nil)
         -> (score: Snapshot.LongTerm.ScoreOut?, awards: Snapshot.LongTerm.AwardsOut?) {
         let score = Score.compute(log, today: today, calendar: cal)
-        let awards = AwardBook.compute(log, score: score, units: units, targetPerWeek: target, today: today, calendar: cal)
+        let awards = AwardBook.compute(log, score: score, units: units, targetPerWeek: target, today: today, calendar: cal, sex: sex)
         let scoreOut = score.flatMap { s -> Snapshot.LongTerm.ScoreOut? in
             guard let best = s.best else { return nil }
             let before = s.value(on: cal.adding(days: -28, to: today)) ?? Score.start

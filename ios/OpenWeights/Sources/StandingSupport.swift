@@ -66,7 +66,9 @@ extension Standing {
     nonisolated static func compute(db: AppDatabase, units: Units, target: Int, today: String, calendar: LocalCalendar) -> Standing {
         let log = (try? TrainingLog.load(db)) ?? TrainingLog(sessions: [])
         let score = Score.compute(log, today: today, calendar: calendar)
-        let awards = AwardBook.compute(log, score: score, units: units, targetPerWeek: target, today: today, calendar: calendar)
+        // Female sets the weight awards on the women's ladder; unset counts as the original one.
+        let sex = (try? db.setting(.profile, as: Profile.self))?.sex
+        let awards = AwardBook.compute(log, score: score, units: units, targetPerWeek: target, today: today, calendar: calendar, sex: sex)
         var seen = try? db.setting(.awards, as: AwardsSeen.self)
         if seen == nil {
             // First look: everything from the history counts as seen; no parade of celebrations.
@@ -80,7 +82,7 @@ extension Standing {
 }
 
 extension AppModel {
-    private var standingKey: String { "\(today)-\(units.load.rawValue)-\(units.distance.rawValue)-\(schedulePrefs.target_sessions_per_week)" }
+    private var standingKey: String { "\(today)-\(units.load.rawValue)-\(units.distance.rawValue)-\(schedulePrefs.target_sessions_per_week)-\(profile.sex ?? "")" }
 
     /// Now, on this thread (after Save, where it's needed at once).
     func standing() -> Standing {
