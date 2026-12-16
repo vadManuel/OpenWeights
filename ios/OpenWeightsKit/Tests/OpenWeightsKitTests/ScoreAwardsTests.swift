@@ -363,4 +363,28 @@ extension AwardTests {
         #expect(a["rank"]!.tiers.last?.finish == "Chrome plate")
         #expect(a["streak"]!.tiers[0].finish == "Bronze")
     }
+
+    @Test func aWatchLeftRunningInTheCarIsNotARun() {
+        let car = [TrainingLog.Cardio(modality: "run", durationS: 2400, distanceM: 30_000)] // 80 s/km
+        let a = awards([w("2026-02-02", [], cardio: car)], today: "2026-02-03")
+        #expect(!a["longrun"]!.isEarned && !a["foot"]!.isEarned)
+        let parkrun = [TrainingLog.Cardio(modality: "run", durationS: 1500, distanceM: 4_960)]
+        #expect(awards([w("2026-02-02", [], cardio: parkrun)], today: "2026-02-03")["longrun"]!.earned.count == 1)
+    }
+
+    @Test func lightSetsMeanTheLiftWasntLeftAndAddedWeightIsMoved() {
+        var s = [w("2026-01-05", [("barbell_bench_press", 100, 5)])]
+        s += (1...6).map { w(CivilDay.string(CivilDay.number("2026-01-05") + 7 * $0), [("barbell_bench_press", 60, 15)]) }
+        s.append(w("2026-02-23", [("barbell_bench_press", 100, 5)]))
+        #expect(!awards(s, today: "2026-03-01")["memory"]!.isEarned)
+        let pulls = awards([w("2026-02-02", Array(repeating: ("weighted_pull_up", 20, 8), count: 4))], today: "2026-02-03")
+        #expect(pulls["moved"]!.progress == 640)
+    }
+
+    @Test func hipThrustsAndShrugsDontLiftYourBodyWeight() {
+        let thrusts = [w("2026-02-02", [("barbell_hip_thrust", 90, 8), ("barbell_shrug", 90, 10)])]
+        #expect(!awards(thrusts, today: "2026-02-03", weights: [("2026-01-01", 80)])["bodyweight"]!.isEarned)
+        let squat = [w("2026-02-02", [("barbell_back_squat", 80, 5)])]
+        #expect(awards(squat, today: "2026-02-03", weights: [("2026-01-01", 80)])["bodyweight"]!.isEarned)
+    }
 }

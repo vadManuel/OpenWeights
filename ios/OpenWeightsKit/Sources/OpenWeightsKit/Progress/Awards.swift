@@ -107,7 +107,7 @@ public enum AwardBook {
         let fits: (TrainingLog.Session) -> Bool = switch id {
         case "foot": { $0.cardio.contains { ["run", "walk", "hike"].contains($0.modality) } }
         case "longrun": { $0.cardio.contains { $0.modality == "run" } }
-        case "climb": { $0.cardio.contains { $0.modality == "climb" } }
+        case "climb": { $0.cardio.contains { $0.modality.contains("climb") || $0.modality.contains("boulder") } }
         case "rank": { $0.sets.contains { $0.counts && ($0.reps ?? 0) > 0 } }
         case "bests", "plates", "dumbbell", "memory", "bodyweight", "moved", "explorer", "fullhouse": { !$0.sets.isEmpty }
         case "hold": { $0.sets.contains { Builder.isHold($0, log?.exercise($0.exerciseId)) } }
@@ -146,6 +146,24 @@ public enum AwardBook {
             if set.exerciseId == "one_handed_hang" { return true }
             guard let info else { return true }
             return info.measure != .loadDistance && !["mobility", "conditioning", "carry"].contains(info.pattern)
+        }
+
+        /// A distance that happened: not a watch left running in a car (the same guards as bests
+        /// and the cardio line). Imports with no time can't be checked and count as logged.
+        static func plausible(_ c: TrainingLog.Cardio) -> Bool {
+            if c.durationS > CardioVolume.longest { return false }
+            if c.durationS > 0, let d = c.distanceM, d > 0, ["run", "walk", "hike"].contains(c.modality),
+               Double(c.durationS) / (d / 1000) < BestsBook.fastestRun { return false }
+            return true
+        }
+
+        /// Barbell lifts that don't lift the whole bar through a full lift: partials, shrugs,
+        /// calf raises, curls, hip thrusts. They don't count as lifting your body weight.
+        func isFullBarbellLift(_ id: String, _ info: TrainingLog.ExerciseInfo?) -> Bool {
+            guard let info else { return true }
+            let patterns: Set = ["shrug", "calf_raise", "elbow_flexion", "elbow_extension", "grip"]
+            if patterns.contains(info.pattern) || info.pattern.hasPrefix("core") { return false }
+            return !(id.hasPrefix("rack_pull") || ["board_press", "pin_presses", "barbell_hip_thrust", "barbell_glute_bridge"].contains(id))
         }
 
         /// Stretching and foam rolling: real movement, but not training a muscle group.
@@ -281,7 +299,7 @@ public enum AwardBook {
             var allBest: [String: Double] = [:]
             var bests: [(String, Double)] = []
             var barbellTop: [(String, Double)] = [], dumbbellTop: [(String, Double)] = []
-            var lastSeen: [String: String] = [:], targetAfterBreak: [String: Double] = [:]
+            var lastSeen: [String: String] = [:], targetAfterBreak: [String: (best: Double, back: String)] = [:]
             var memory: [(String, Double)] = []
             var bodyHits: [(String, Double)] = []
             var moved: [(String, Double)] = []
@@ -291,30 +309,43 @@ public enum AwardBook {
             for x in s {
                 var day: [String: Double] = [:]
                 var volume = 0.0
+                var touched = Set<String>()
                 for set in x.sets {
                     let info = log.exercise(set.exerciseId)
+                    // Any set of a lift means it wasn't left, even a light set of 15.
+                    touched.insert(set.exerciseId)
                     if seenEx.insert(set.exerciseId).inserted { exercises.append((x.day, 1)) }
                     if Self.isHold(set, info), let t = set.timeS { holds.append((x.day, Double(t))) }
                     guard let load = set.loadKg, load > 0, let reps = set.reps, reps > 0 else { continue }
-                    if info?.measure ?? .loadReps == .loadReps { volume += load * Double(reps) }
+                    // Every loaded set, added weight on pull-ups and dips too (as the Most weight moved best).
+                    volume += load * Double(reps)
                     let eq = info?.equipment ?? []
-                    if eq.contains("barbell"), !eq.contains("smith_machine") {
+                    // A workout left out of trends (a typo, another machine) doesn't earn the heavy ones.
+                    if set.counts, eq.contains("barbell"), !eq.contains("smith_machine") {
                         barbellTop.append((x.day, load))
-                        if let bw = bodyWeight(on: x.day), load >= bw { bodyHits.append((x.day, 1)) }
+                        if isFullBarbellLift(set.exerciseId, info), let bw = bodyWeight(on: x.day), load >= bw - 0.05 { bodyHits.append((x.day, 1)) }
                     }
-                    if eq.contains("dumbbells"), !eq.contains("barbell") { dumbbellTop.append((x.day, load)) }
+                    if set.counts, eq.contains("dumbbells"), !eq.contains("barbell") { dumbbellTop.append((x.day, load)) }
                     if set.counts, let e = Score.measure(set, info: info), info?.measure ?? .loadReps == .loadReps {
                         day[set.exerciseId] = max(day[set.exerciseId] ?? 0, e)
                     }
                 }
                 if volume > 0 { moved.append((x.day, volume)) }
+                for ex in touched {
+                    // Back after more than four weeks away: its best is the target for the next 8 weeks.
+                    if let last = lastSeen[ex], CivilDay.number(x.day) - CivilDay.number(last) > 28, let b = allBest[ex] {
+                        targetAfterBreak[ex] = (b, x.day)
+                    }
+                }
                 for (ex, e) in day {
-                    if let last = lastSeen[ex], CivilDay.number(x.day) - CivilDay.number(last) > 28, let b = allBest[ex] { targetAfterBreak[ex] = b }
-                    if let t = targetAfterBreak[ex], e >= t - 0.01 { memory.append((x.day, 1)); targetAfterBreak[ex] = nil }
+                    if let t = targetAfterBreak[ex] {
+                        if CivilDay.number(x.day) - CivilDay.number(t.back) > 56 { targetAfterBreak[ex] = nil }
+                        else if e >= t.best - 0.01 { memory.append((x.day, 1)); targetAfterBreak[ex] = nil }
+                    }
                     if let b = allBest[ex], e > b + 0.01 { bests.append((x.day, 1)) }
                     allBest[ex] = max(allBest[ex] ?? 0, e)
-                    lastSeen[ex] = x.day
                 }
+                for ex in touched { lastSeen[ex] = x.day }
             }
             out.append(make("bests", "New bests", .stronger, .seal, rule: "Times a lift beat its best estimated 1-rep max.",
                             tiers: [1, 10, 25, 50, 100, 250].map { (Double($0), "\($0)", $0 == 1 ? "A new best" : "\($0) new bests") },
@@ -323,19 +354,20 @@ public enum AwardBook {
             let bar = plate
             let clubs = (1...4).map { bar + 2 * plate * Double($0) }
             let clubName = ["One", "Two", "Three", "Four"]
-            out.append(make("plates", "Plate clubs", .stronger, .plateClub, rule: "A barbell set with 1 to 4 big plates a side.",
+            out.append(make("plates", "Plate clubs", .stronger, .plateClub,
+                            rule: "A barbell set of \(clubs.map { num(units.load(fromKg: $0)) }.joined(separator: ", ")) \(units.load.rawValue): one to four big plates a side on a standard bar.",
                             tiers: clubs.enumerated().map { i, kg in (kg - 0.3, loadText(kg), "\(clubName[i]) plate club") },
                             timeline: bestSoFar(barbellTop), text: { $0 > 0 ? "best " + loadText($0) : "No barbell lifts yet" }))
             let hands = lb ? [50.0, 70, 100].map { $0 * Units.kgPerLb } : [22.5, 32.5, 45]
-            out.append(make("dumbbell", "Heavy hands", .stronger, .dumbbell, rule: "A dumbbell set this heavy, each hand.",
+            out.append(make("dumbbell", "Heavy hands", .stronger, .dumbbell, rule: "A set with a dumbbell this heavy.",
                             tiers: hands.map { ($0 - 0.2, num(units.load(fromKg: $0)), "\(loadText($0)) dumbbells") },
                             timeline: bestSoFar(dumbbellTop), text: { $0 > 0 ? "best " + loadText($0) : "Not yet" }))
             var mm = make("memory", "Muscle memory", .stronger, .rosette, rule: "Back to a lift's best after more than four weeks away from it.",
                           tiers: [(1, "Regained", "Muscle memory")], timeline: memory, text: { n($0) })
             mm.times = memory.count
-            mm.progressText = memory.count == 1 ? "1 lift" : "\(memory.count) lifts"
+            mm.progressText = memory.count == 1 ? "Once" : "\(memory.count) times"
             out.append(mm)
-            var bw = make("bodyweight", "Your weight", .stronger, .patch(.scale), rule: "A barbell set at or above your body weight.",
+            var bw = make("bodyweight", "Your weight", .stronger, .patch(.scale), rule: "A full barbell lift at or above your body weight.",
                           tiers: [(1, "Body", "Lifted your body weight")], timeline: bodyHits, text: { n($0) })
             bw.hidden = log.bodyWeights.isEmpty && bodyHits.isEmpty
             out.append(bw)
@@ -346,15 +378,19 @@ public enum AwardBook {
             out.append(make("moved", "Weight moved", .moving, .coin, rule: "Load × reps, every work set added up.",
                             tiers: objects.map { ($0.0 * Units.kgPerLb, lb ? "\(short($0.0)) lb" : "\(short($0.0 * Units.kgPerLb)) kg", "Moved \($0.1)") },
                             timeline: cumulative(moved), text: { lb ? "\(short($0 / Units.kgPerLb)) lb" : "\(short($0)) kg" }, icons: objects.map(\.2)))
-            let foot = s.flatMap { x in x.cardio.filter { ["run", "walk", "hike"].contains($0.modality) }.map { (x.day, $0.distanceM ?? 0) } }
+            let foot = s.flatMap { x in x.cardio.filter { ["run", "walk", "hike"].contains($0.modality) && Self.plausible($0) }.map { (x.day, $0.distanceM ?? 0) } }
             let footTiers: [Double] = mi ? [10, 26.2, 100, 250, 500, 1000].map { $0 * 1609.344 } : [10, 42.195, 100, 250, 500, 1000].map { $0 * 1000 }
             out.append(make("foot", "On foot", .moving, .odometer, rule: "Running, walking and hiking, added up.",
-                            tiers: footTiers.map { ($0 - 1, distText($0, places: 0), "\(distText($0)) on foot") },
+                            tiers: footTiers.map { m in
+                                let v = units.distance(fromMeters: m)
+                                return (m - 1, distText(m, places: abs(v - v.rounded()) > 0.05 ? 1 : 0), "\(distText(m)) on foot")
+                            },
                             timeline: cumulative(foot), text: { distText($0) }))
-            let runs = s.flatMap { x in x.cardio.filter { $0.modality == "run" }.map { (x.day, $0.distanceM ?? 0) } }
+            let runs = s.flatMap { x in x.cardio.filter { $0.modality == "run" && Self.plausible($0) }.map { (x.day, $0.distanceM ?? 0) } }
             let races: [(Double, String)] = [(5000, "5K"), (10000, "10K"), (21097.5, "Half"), (42195, "Marathon")]
             out.append(make("longrun", "Longest run", .moving, .bib, rule: "One run, in one go.",
-                            tiers: races.map { ($0.0 - 5, $0.1, $0.1 == "Half" ? "A half marathon" : $0.1 == "Marathon" ? "A marathon" : "A \($0.1) run") },
+                            // 1% short still counts: GPS rarely measures a 5K at exactly 5,000 m.
+                            tiers: races.map { ($0.0 * 0.99, $0.1, $0.1 == "Half" ? "A half marathon" : $0.1 == "Marathon" ? "A marathon" : "A \($0.1) run") },
                             timeline: bestSoFar(runs), text: { $0 > 0 ? "best " + distText($0) : "No runs yet" }))
             let climbs = s.filter { $0.cardio.contains { $0.modality.contains("climb") || $0.modality.contains("boulder") } }
             out.append(make("climb", "Climbing", .moving, .patch(.mountain), rule: "Climbing sessions.",

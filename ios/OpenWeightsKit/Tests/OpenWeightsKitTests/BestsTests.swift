@@ -67,7 +67,7 @@ struct BestsTests {
 /// Each award tier knows the workout that earned it.
 struct AwardWorkoutTests {
     @Test func distanceOnFootGoesToTheRunNotTheLiftThatDay() {
-        let run = [TrainingLog.Cardio(modality: "run", durationS: 3600, distanceM: 30_000)]
+        let run = [TrainingLog.Cardio(modality: "run", durationS: 10_800, distanceM: 30_000)] // 3 h: 6:00 /km
         let sessions = [s(day(0), [("lat_pulldown", 50, 10)], hour: 7, id: "lift"), s(day(0), hour: 18, cardio: run, id: "run"),
                         s(day(0), [("lat_pulldown", 50, 10)], hour: 20, id: "late")]
         let log = TrainingLog(sessions: sessions)
