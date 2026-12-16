@@ -287,6 +287,10 @@ struct BodyView: View {
             if DebugFlags.bool("OpenWeightsScrollEnd") { Task { proxy.scrollTo("bodyfat", anchor: .bottom) } }
             #if DEBUG
             if let k = UserDefaults.standard.string(forKey: "OpenWeightsBodyHistory").flatMap(BodyKind.init(rawValue:)) { open = k }
+            // -OpenWeightsDeleteLatest tape|calipers|weight: delete the newest after a moment (redraw check).
+            if let k = UserDefaults.standard.string(forKey: "OpenWeightsDeleteLatest").flatMap(BodyKind.init(rawValue:)) {
+                Task { try? await Task.sleep(for: .seconds(1.5)); if let d = model.bodyDays(k).first { model.deleteBody(k, d) } }
+            }
             #endif
         }
         }
@@ -303,7 +307,7 @@ struct BodyView: View {
     func latest(_ kind: BodyKind) -> some View {
         Button { open = kind } label: {
             HStack(spacing: 10) {
-                BodyLatestRow(kind: kind)
+                BodyLatestRow(kind: kind, latest: model.bodyDays(kind).first)
                 Chevron()
             }
         }
@@ -403,9 +407,10 @@ extension AppModel {
 struct BodyLatestRow: View {
     @Environment(AppModel.self) private var model
     let kind: BodyKind
+    /// Passed in, so the row redraws when an entry is added, changed or deleted.
+    let latest: BodyDay?
 
     var body: some View {
-        let latest = model.bodyDays(kind).first
         VStack(alignment: .leading, spacing: 2) {
             if let latest {
                 Text(model.bodySummary(kind, latest)).font(.headline).monospacedDigit().foregroundStyle(Palette.text)
