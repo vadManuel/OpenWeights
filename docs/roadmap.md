@@ -109,6 +109,9 @@ Where things stand and what's next. Update this as items land.
 - Program weeks run Monday to Sunday; double progression; cardio that grows (week
   cardio_scale, or progression auto with a ceiling)
 - Move a planned workout to another day (the preview's calendar button), with Undo
+- Live updates while the app is open: a WebSocket to the account's Durable Object in the
+  foreground only; an assistant change reaches the open app in about a second (reconnects
+  with backoff after deploys and network drops; the other sync moments stay)
 
 ## Next (agreed, not started)
 
@@ -137,15 +140,6 @@ Where things stand and what's next. Update this as items land.
   separate readings under it; (3) optional 7-site calipers; (4) smart-scale (BIA) body fat
   from Apple Health weighted low and smoothed over 1–2 weeks. Trends over weeks, same method
   and conditions (morning, before eating or training), matter more than the absolute number.
-- Live updates while the app is open (owner, Dec 16; on hold): the phone keeps a WebSocket to
-  its account's Durable Object (the LiveClock class, already one per account, hibernating)
-  only while in the foreground; when the assistant queues a change, the server sends "new
-  items" and the phone syncs, so it shows in about a second. The existing sync moments stay
-  (launch, foreground, pull to refresh, Sync now, after local changes, after Health reads).
-  Needs a solid reconnect (every deploy drops connections; iOS closes it in the background;
-  gym Wi-Fi). Cost: one request per app open and per assistant change; idle connections and
-  server-to-phone messages are free. Rejected for now: APNs while open (tokens, an "open"
-  flag, Apple in the middle) and 30-second polling (up to 30 s late).
 - Heart rate drives growing cardio (owner, Dec 16): "Easy / About right / Hard" after a
   cardio block that grows on its own is for workouts without heart rate. Once heart rate
   comes in (Apple Watch, or Apple Health during the block), the question isn't shown:

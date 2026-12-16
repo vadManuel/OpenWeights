@@ -14,6 +14,8 @@ final class AppModel {
     let workouts: Workouts
     let programs: Programs
     let sync: SyncEngine
+    /// Live updates while the app is open (LiveSupport.swift).
+    let live: LiveLink
     /// Rebuilt when the time zone changes (TodaySupport.watchDayChanges).
     private(set) var calendar = LocalCalendar(timeZone: .current)
     var serverURL: URL
@@ -115,6 +117,10 @@ final class AppModel {
     /// The sync in progress. Its own task, so a caller going away (pull-to-refresh ends
     /// whenever the screen redraws) never cancels the network requests halfway.
     @ObservationIgnored private var syncTask: Task<Void, Never>?
+    /// The server said the assistant queued something while a sync was running: run once more.
+    @ObservationIgnored private var syncAgain = false
+    @ObservationIgnored var liveTask: Task<Void, Never>?
+    @ObservationIgnored var networkWatch: NetworkWatch?
 
     var onboarded: Bool { gymSettings != nil }
 
@@ -150,6 +156,7 @@ final class AppModel {
         programs = Programs(db: db)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         sync = SyncEngine(db: db, builder: SnapshotBuilder(appVersion: version))
+        live = LiveLink(db: db)
         // Plans received before the app kept their custom exercises: name them now.
         try? InboxApplier.backfillCustomExercises(db.writer)
         reload()
@@ -246,14 +253,23 @@ final class AppModel {
     func syncNow() async {
         guard onboarded, account != nil else { return }
         if let running = syncTask { await running.value; return }
-        let task = Task { await runSync() }
+        let task = Task {
+            repeat { syncAgain = false; await runSync() } while syncAgain
+            syncTask = nil
+        }
         syncTask = task
         await task.value
     }
 
+    /// The server says the assistant queued something: sync now, or once more right after
+    /// the sync that's running (it may have fetched before the item arrived).
+    func syncSoon() {
+        if syncTask != nil { syncAgain = true } else { Task { await syncNow() } }
+    }
+
     private func runSync() async {
         syncing = true
-        defer { syncing = false; syncTask = nil }
+        defer { syncing = false }
         let started = Date.now
         do {
             let report = try await sync.sync()
@@ -266,6 +282,7 @@ final class AppModel {
             // A gym change says what changed, with Undo: it changes what the next workout suggests.
             if let change = (try? db.gymChanges(since: started))?.last { announce(change) }
             if report.applied > 0 { await celebrateHistory() }
+            startLive() // the first sync makes the account the socket needs
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
         } catch {

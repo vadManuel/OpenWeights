@@ -36,8 +36,9 @@ struct OpenWeightsApp: App {
                     #endif
                     .onChange(of: phase) { _, p in
                         model.sceneChanged(p)
+                        if p == .active { model.startLive() }
                         if p == .active, !model.launching { Task { await model.syncNow(); await model.readHealth(); await model.celebrateHistory() } }
-                        if p == .background { model.backupIfDue() }
+                        if p == .background { model.stopLive(); model.backupIfDue() }
                     }
             } else {
                 ContentUnavailableView("OpenWeights couldn't open its database", systemImage: "exclamationmark.triangle")

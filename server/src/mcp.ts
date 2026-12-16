@@ -92,6 +92,8 @@ export interface ToolContext {
   store: Store;
   now: () => Date;
   importBase: string; // e.g. https://example.com/import
+  /** Called when a tool queues something for the phone (app.ts tells an open app to sync). */
+  onQueued?: () => void;
 }
 
 interface PendingItem extends OutboxItem {
@@ -244,6 +246,7 @@ async function enqueue(ctx: ToolContext, kind: OutboxItem["kind"], id: string, p
     expiresAt: new Date(now.getTime() + OUTBOX_TTL_DAYS * 86_400_000).toISOString(),
     envelope: await seal(ctx.account, kind, id, payload),
   });
+  ctx.onQueued?.();
 }
 
 function countExercises(session: { blocks: WorkoutPlan["sessions"][number]["blocks"] }): number {

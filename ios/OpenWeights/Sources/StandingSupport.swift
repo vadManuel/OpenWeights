@@ -159,6 +159,7 @@ extension AppModel {
         _ = await loadStanding()
         launchStep = 2
         if account != nil {
+            startLive()
             Task { await syncNow() }
             try? await Task.sleep(for: .milliseconds(80))
             let until = Date.now.addingTimeInterval(4)

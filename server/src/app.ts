@@ -5,7 +5,7 @@ import { HISTORY_KIND, HISTORY_RECORD, HistoryDoc } from "./history";
 import { SERVER_NAME, SERVER_VERSION, SOURCE_URL, buildMcpServer } from "./mcp";
 import { Snapshot } from "./snapshot";
 import { DEFAULT_MAX_NEW_ACCOUNTS_PER_DAY, type Limits, noLimits } from "./limits";
-import { LiveSchedule, type LiveClocks } from "./live";
+import { type LiveChannel, LiveSchedule, type LiveClocks } from "./live";
 import type { Store } from "./store";
 
 export interface AppEnv {
@@ -22,6 +22,10 @@ export interface AppEnv {
   maxNewAccountsPerDay?: number;
   /** Lock-screen clock pushes (#3). Unset: the routes answer 501 (a self-host without APNs). */
   live?: LiveClocks;
+  /** Live updates while the app is open. Unset: the socket route answers 501. */
+  channel?: LiveChannel;
+  /** Runs work after the response (the Worker's ctx.waitUntil); awaited when unset. */
+  waitUntil?: (p: Promise<unknown>) => void;
 }
 
 const MAX_SNAPSHOT_BYTES = 512 * 1024;
@@ -108,13 +112,22 @@ export async function handle(request: Request, env: AppEnv): Promise<Response> {
       return tooMany("Too many OpenWeights tool calls in the last minute. Wait a minute, then continue.");
     }
     const importBase = env.importBase ?? `${url.origin}/import`;
-    const server = buildMcpServer({ account: auth.account, store: env.store, now, importBase });
+    let queued = false;
+    const server = buildMcpServer({ account: auth.account, store: env.store, now, importBase, onQueued: () => (queued = true) });
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
     });
     await server.connect(transport);
-    return transport.handleRequest(request);
+    // JSON responses: the tools have finished when this resolves.
+    const response = await transport.handleRequest(request);
+    // Something is waiting for the phone: an open app syncs now instead of on its next open.
+    if (queued && env.channel) {
+      const nudge = env.channel.notify(auth.account.accountId).catch((e) => console.log(`live notify failed: ${e}`));
+      if (env.waitUntil) env.waitUntil(nudge);
+      else await nudge;
+    }
+    return response;
   }
 
   // Phone API. The token travels in the Authorization header.
@@ -224,6 +237,16 @@ export async function handle(request: Request, env: AppEnv): Promise<Response> {
       if (!env.live) return json({ error: "not_configured" }, 501);
       await env.live.cancel(account.accountId);
       return json({ ok: true });
+    }
+
+    // The open app's live socket (src/live.ts). Only for an account that exists: the first
+    // sync creates it.
+    if (route === "GET /api/live/socket") {
+      if (!env.channel) return json({ error: "not_configured" }, 501);
+      if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return json({ error: "upgrade_required" }, 426);
+      if (!auth.exists) return json({ error: "no_account", message: "Sync once first." }, 409);
+      const pending = await env.store.countOutbox(account.accountId, now().toISOString());
+      return env.channel.connect(account.accountId, request, pending);
     }
 
     if (route === "DELETE /api/account") {

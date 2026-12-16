@@ -19,7 +19,8 @@
     "APNS_TEAM_ID": "YJ7Z4XZL5F",
     "APNS_BUNDLE_ID": "app.openweights.ios"
   },
-  // One per account: holds the next lock-screen cards and wakes to push them (src/live.ts).
+  // One per account: holds the next lock-screen cards and wakes to push them, and the open app's
+  // live socket (hibernating) that tells it to sync (src/live.ts).
   "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "LiveClock" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LiveClock"] }],
   // Daily: delete accounts the phone hasn't synced in 90 days, and old rate-limit counters (src/retention.ts).

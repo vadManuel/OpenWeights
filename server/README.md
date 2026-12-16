@@ -17,6 +17,7 @@ reads them through MCP tools. Changes the assistant makes go back to the phone. 
 | `POST /api/outbox/ack` | phone | `{ ids }` delivered, delete them |
 | `PUT /api/live` | phone | `{ token, sandbox, pushes: [{ at, state }] }`: lock-screen cards to push when the workout's clocks run out with the app asleep (≤ 8, ≤ 3 h ahead). Replaces any earlier ones. 501 without APNs configured |
 | `DELETE /api/live` | phone | nothing to push (the app is back, or the workout ended) |
+| `GET /api/live/socket` | phone | WebSocket upgrade, kept only while the app is in the foreground. The server sends `{"t":"hello","pending":n}` on connect and `{"t":"sync"}` whenever an assistant call queues something; the phone sends `ping` (answered `pong` without waking the object). No data travels on it. 409 before the first snapshot, 426 without an upgrade |
 | `DELETE /api/account` | phone | delete everything for this account |
 | `GET /import` | browser | fallback page for import links when the app isn't installed |
 | `GET /.well-known/apple-app-site-association` | Apple's CDN | lets the app open `/import` links itself (404 unless `APPLE_APP_IDS` is set) |
@@ -43,6 +44,7 @@ decrypt while handling a request, because the assistant needs the plaintext.
 | Full workout history | `history_docs` row, one per account, replaced on each upload | so the assistant can list, edit and delete workouts. Notes are left out when the user doesn't share them |
 | Outbox | `outbox` rows | changes from chat waiting for the phone |
 | Lock-screen cards | a Durable Object per account (`LiveClock`, `src/live.ts`) | pushed to the Live Activity when a rest or hold runs out with the app asleep. Each card is sealed on the phone with a key only the phone and its widget hold; the server sees a stand-in ("Time's up") and the activity's push token. Deleted once sent, cancelled, or the account is deleted |
+| Open app's socket | the same Durable Object, hibernating | tells the open app to sync when the assistant queues a change. Holds nothing; closed when the app leaves the foreground or the account is deleted |
 
 All three are ciphertext only the connector URL's secret opens. The history is the
 largest thing stored: every workout the user has logged, kept as the phone's latest
