@@ -92,6 +92,18 @@ struct ManageTests {
         try apply(.bodyMetrics(.init(metrics: [.init(type: "weight_kg", date: "2026-12-10", value: 79.5)])), db)
         #expect(try db.writer.read { try BodyMetric.fetchAll($0).map(\.value) } == [79.5])
 
+        // The assistant deletes a wrong value (delete_body_metrics); a tape value takes its
+        // body-fat estimate with it.
+        var profile = Profile()
+        profile.sex = "male"
+        profile.height_cm = 178
+        try db.setSetting(.profile, profile)
+        try apply(.bodyMetrics(.init(metrics: [.init(type: "neck_cm", date: "2026-12-11", value: 39),
+                                               .init(type: "waist_cm", date: "2026-12-11", value: 88)])), db)
+        #expect(try db.writer.read { try BodyMetric.filter(Column("type") == "body_fat_pct").fetchCount($0) } == 1)
+        try apply(.bodyMetricsDelete(.init(metrics: [.init(type: "weight_kg", date: "2026-12-10"), .init(type: "waist_cm", date: "2026-12-11")])), db)
+        #expect(try db.writer.read { try BodyMetric.fetchAll($0).map(\.type) } == ["neck_cm"])
+
         try db.writer.write { try PlanRecord(id: "p1", kind: "program", source: "outbox", receivedAt: .now, status: "inbox", payload: .object([:])).insert($0) }
         try apply(.programResponse(programId: "p1", accept: true), db)
         #expect(try db.writer.read { try PlanRecord.fetchOne($0, key: "p1")?.status } == "active")

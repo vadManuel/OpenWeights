@@ -38,6 +38,7 @@ export type OutboxKind =
   | "constraint"
   | "note"
   | "body_metrics"
+  | "body_metrics_delete"
   | "program_response";
 
 export interface OutboxItem {

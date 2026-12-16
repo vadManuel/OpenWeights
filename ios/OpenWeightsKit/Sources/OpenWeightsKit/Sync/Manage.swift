@@ -136,6 +136,12 @@ public struct BodyMetricsChange: Codable, Sendable, Equatable {
     public var metrics: [Metric]
 }
 
+/// Body values the assistant deletes (delete_body_metrics), by type and date.
+public struct BodyMetricsDelete: Codable, Sendable, Equatable {
+    public struct Key: Codable, Sendable, Equatable { public var type: String; public var date: String }
+    public var metrics: [Key]
+}
+
 extension InboxApplier {
     func applyWorkoutDelete(_ ids: [String], _ db: Database, now: Date) throws {
         for id in ids { try WorkoutTrash.delete(id, by: "assistant", db, now: now) }
@@ -239,6 +245,24 @@ extension InboxApplier {
             try Calories.updateTapeBodyFat(db, on: day)
         }
         for day in Set(c.metrics.filter { $0.type.hasSuffix("_mm") }.map(\.date)) {
+            try Calories.updateCaliperBodyFat(db, on: day)
+        }
+    }
+
+    /// Deletes the values, whatever their source. A tape or caliper value takes that day's
+    /// body-fat estimate from it too (worked out again from what's left, if it can be).
+    func applyBodyMetricsDelete(_ c: BodyMetricsDelete, _ db: Database) throws {
+        for m in c.metrics {
+            try BodyMetric.filter(Column("type") == m.type && Column("date") == m.date).deleteAll(db)
+        }
+        for day in Set(c.metrics.filter { ["neck_cm", "waist_cm", "hips_cm"].contains($0.type) }.map(\.date)) {
+            try db.execute(sql: "DELETE FROM body_metric WHERE type = 'body_fat_pct' AND source = 'tape' AND date = ?", arguments: [day])
+            if try BodyMetric.filter(Column("date") == day && ["neck_cm", "waist_cm"].contains(Column("type"))).fetchCount(db) > 0 {
+                try Calories.updateTapeBodyFat(db, on: day)
+            }
+        }
+        for day in Set(c.metrics.filter { $0.type.hasSuffix("_mm") }.map(\.date)) {
+            try db.execute(sql: "DELETE FROM body_metric WHERE type = 'body_fat_pct' AND source = 'caliper' AND date = ?", arguments: [day])
             try Calories.updateCaliperBodyFat(db, on: day)
         }
     }

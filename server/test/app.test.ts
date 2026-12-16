@@ -106,6 +106,7 @@ describe("MCP", () => {
     const writes = tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name).sort();
     expect(writes).toEqual([
       "cancel_plan",
+      "delete_body_metrics",
       "delete_workouts",
       "import_history",
       "log_body_metrics",

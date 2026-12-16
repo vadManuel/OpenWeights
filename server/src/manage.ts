@@ -206,6 +206,12 @@ export const BodyMetrics = z
   .max(60)
   .describe("weight_kg is kilograms: convert from pounds (lb ÷ 2.2046).");
 
+export const BodyMetricKeys = z
+  .array(z.strictObject({ type: z.enum(METRIC_TYPES), date: IsoDate }))
+  .min(1)
+  .max(60)
+  .describe("Which values to delete: type and date (one value per type and date).");
+
 export function checkMetrics(metrics: z.infer<typeof BodyMetrics>, today: string): Issue[] {
   const errors: Issue[] = [];
   metrics.forEach((m, i) => {

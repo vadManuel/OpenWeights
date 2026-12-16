@@ -522,6 +522,17 @@ describe("profile, constraints, notes, metrics, programs", () => {
     expect(await only("body_metrics")).toEqual({ metrics });
   });
 
+  it("delete_body_metrics queues the values to delete", async () => {
+    const { client, only, phoneOutbox } = await setup();
+    expect((await callJson(client, "delete_body_metrics", { metrics: [{ type: "weight_kg", date: "2026-12-11" }] })).text).toMatch(/is in the future/);
+    expect((await callJson(client, "delete_body_metrics", { metrics: [{ type: "mood", date: "2026-12-10" }] })).isError).toBe(true);
+    expect(await phoneOutbox()).toEqual([]);
+    const metrics = [{ type: "weight_kg", date: "2026-12-10" }];
+    const r = await callJson(client, "delete_body_metrics", { metrics });
+    expect(r.isError, r.text).toBe(false);
+    expect(await only("body_metrics_delete")).toEqual({ metrics });
+  });
+
   it("respond_to_program checks the program id", async () => {
     const { client, only } = await setup();
     expect((await callJson(client, "respond_to_program", { program_id: "nope", action: "accept" })).text).toMatch(/Known programs: prog_7/);
