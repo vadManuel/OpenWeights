@@ -128,6 +128,15 @@ Where things stand and what's next. Update this as items land.
 - Measurement reminders: once tape measurements and the body details are in, a reminder
   every two weeks to update them (tape, calipers, weight), from You › Body
 - Pace/zone guidance during cardio; Apple Watch app
+- Live updates while the app is open (owner, Dec 16; on hold): the phone keeps a WebSocket to
+  its account's Durable Object (the LiveClock class, already one per account, hibernating)
+  only while in the foreground; when the assistant queues a change, the server sends "new
+  items" and the phone syncs, so it shows in about a second. The existing sync moments stay
+  (launch, foreground, pull to refresh, Sync now, after local changes, after Health reads).
+  Needs a solid reconnect (every deploy drops connections; iOS closes it in the background;
+  gym Wi-Fi). Cost: one request per app open and per assistant change; idle connections and
+  server-to-phone messages are free. Rejected for now: APNs while open (tokens, an "open"
+  flag, Apple in the middle) and 30-second polling (up to 30 s late).
 - Heart rate drives growing cardio (owner, Dec 16): "Easy / About right / Hard" after a
   cardio block that grows on its own is for workouts without heart rate. Once heart rate
   comes in (Apple Watch, or Apple Health during the block), the question isn't shown:
