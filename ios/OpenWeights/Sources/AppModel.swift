@@ -44,7 +44,21 @@ final class AppModel {
     var syncing = false
     /// Apple Health: settings and what its screens show (HealthSupport.swift).
     var health = HealthUI()
-    var message: String? { didSet { if message != oldValue { undo = nil } } }
+    var message: String? {
+        didSet {
+            if message != oldValue { undo = nil }
+            // A message held back for an Undo toast shows once that toast is gone.
+            if message == nil, let next = pendingNotice { pendingNotice = nil; message = next }
+        }
+    }
+    /// Sync's own message, waiting while an Undo toast is up (owner, Dec 16).
+    private var pendingNotice: String?
+
+    /// A message the app shows by itself (sync results and errors): it never replaces an Undo
+    /// toast, so Undo isn't lost; it waits and shows after.
+    func notice(_ text: String) {
+        if undo != nil, message != nil { pendingNotice = text } else { message = text }
+    }
     /// Bumped when body values change, so You › Body and its histories read them again.
     var bodyRevision = 0
     /// Shown as "Undo" on the toast with the current message.
@@ -240,7 +254,7 @@ final class AppModel {
         let started = Date.now
         do {
             let report = try await sync.sync()
-            message = report.applied > 0 ? "Received \(report.applied) update\(report.applied == 1 ? "" : "s") from your assistant" : nil
+            if report.applied > 0 { notice("Received \(report.applied) update\(report.applied == 1 ? "" : "s") from your assistant") }
             if report.applied > 0 {
                 reload()
                 Task { await backup.backUp(db) }
@@ -252,7 +266,7 @@ final class AppModel {
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
         } catch {
-            message = "Sync failed: \(error.localizedDescription)"
+            notice("Sync failed: \(error.localizedDescription)")
         }
         reload()
     }
