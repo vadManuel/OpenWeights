@@ -128,6 +128,15 @@ Where things stand and what's next. Update this as items land.
 - Measurement reminders: once tape measurements and the body details are in, a reminder
   every two weeks to update them (tape, calipers, weight), from You › Body
 - Pace/zone guidance during cardio; Apple Watch app
+- Closer body fat (owner, Dec 16; not started): tape (US Navy) and calipers (JP3) are each
+  about ±3–4 points and miss in different directions (an 18% tape beside a 14% caliper day
+  is normal). In order of value: (1) log a scan (DEXA, Bod Pod, hydrostatic) as its own body
+  fat entry; it calibrates each method's offset for this person (re-scan every 6–12 months)
+  and corrects later tape and caliper estimates; (2) when tape and calipers fall in the same
+  week, one combined estimate weighted by each method's error (calipers a little more), the
+  separate readings under it; (3) optional 7-site calipers; (4) smart-scale (BIA) body fat
+  from Apple Health weighted low and smoothed over 1–2 weeks. Trends over weeks, same method
+  and conditions (morning, before eating or training), matter more than the absolute number.
 - Live updates while the app is open (owner, Dec 16; on hold): the phone keeps a WebSocket to
   its account's Durable Object (the LiveClock class, already one per account, hibernating)
   only while in the foreground; when the assistant queues a change, the server sends "new
