@@ -27,15 +27,86 @@ enum GuideActivity {
         }
         let content = ActivityContent(state: s, staleDate: staleDate)
         if Activity<GuideActivityAttributes>.activities.isEmpty {
-            _ = try? Activity.request(attributes: GuideActivityAttributes(workoutName: w.name, startedAt: w.startedAt),
-                                      content: content, pushType: nil)
+            let attributes = GuideActivityAttributes(workoutName: w.name, startedAt: w.startedAt)
+            // A push token lets the server change the card when a clock runs out with the app
+            // asleep (#3). Without the push entitlement, the card goes on without one.
+            let activity = (try? Activity.request(attributes: attributes, content: content, pushType: .token))
+                ?? (try? Activity.request(attributes: attributes, content: content, pushType: nil))
+            if let activity { watchToken(activity) }
         } else {
+            if tokenWatch == nil, let a = Activity<GuideActivityAttributes>.activities.first { watchToken(a) }
             Task { for a in Activity<GuideActivityAttributes>.activities { await a.update(content) } }
         }
     }
 
     static func end() {
+        tokenWatch?.cancel(); tokenWatch = nil; pushToken = nil
         Task { for a in Activity<GuideActivityAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) } }
+    }
+
+    // MARK: Pushed by the server (#3)
+
+    /// The activity's push token, hex; nil until the system hands one out.
+    static var pushToken: String?
+    static var tokenWatch: Task<Void, Never>?
+    /// Called when a token arrives (the app may already be asleep and need one).
+    static var onToken: (() -> Void)?
+
+    static func watchToken(_ activity: Activity<GuideActivityAttributes>) {
+        tokenWatch?.cancel()
+        tokenWatch = Task { @MainActor in
+            for await data in activity.pushTokenUpdates {
+                pushToken = data.map { String(format: "%02x", $0) }.joined()
+                onToken?()
+            }
+        }
+    }
+
+    /// The cards to show as each clock ahead runs out, in order: a get-ready gives way to
+    /// the hold, the hold to its rest, the rest to the next set. Stops where nothing is timed
+    /// (a set waits for Set done; before another exercise, Continue).
+    static func cardsAhead(_ w: WorkoutDraft, limit: Int = 8) -> [(at: Date, state: GuideActivityAttributes.ContentState)] {
+        var out: [(Date, GuideActivityAttributes.ContentState)] = []
+        var sim = w
+        while out.count < limit, let g = sim.guide, !g.isPaused {
+            if let end = g.endsAt {
+                _ = sim.tick(now: end)
+                out.append((end, state(sim)))
+            } else if let up = g.restUpAt, up > .now {
+                var rested = state(sim)
+                rested.title = "Rested"
+                rested.clockStart = nil; rested.clockEnd = nil
+                rested.elapsedFrom = g.since
+                out.append((up, rested))
+                break
+            } else {
+                break
+            }
+        }
+        return out
+    }
+
+    /// Development-signed builds (installed from Xcode) get pushes from Apple's sandbox;
+    /// TestFlight and the App Store have no embedded profile and use production.
+    static let apnsSandbox: Bool = {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url) else { return false }
+        return String(decoding: data, as: UTF8.self)
+            .range(of: "<key>aps-environment</key>\\s*<string>development</string>", options: .regularExpression) != nil
+    }()
+
+    /// The request for PUT /api/live, or nil when there's nothing to push or no token yet.
+    static func liveSchedule(_ w: WorkoutDraft) -> Data? {
+        guard let token = pushToken else { return nil }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let pushes: [[String: Any]] = cardsAhead(w).compactMap { card in
+            guard let standIn = LiveSeal.standIn(for: card.state), let data = try? JSONEncoder().encode(standIn),
+                  let object = try? JSONSerialization.jsonObject(with: data) else { return nil }
+            return ["at": iso.string(from: card.at), "state": object]
+        }
+        guard !pushes.isEmpty else { return nil }
+        return try? JSONSerialization.data(withJSONObject: ["token": token, "sandbox": apnsSandbox, "pushes": pushes])
     }
 
     static func state(_ w: WorkoutDraft) -> GuideActivityAttributes.ContentState {

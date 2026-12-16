@@ -11,8 +11,17 @@
     "MAX_NEW_ACCOUNTS_PER_DAY": "1000",
     // Apps allowed to open import links as Universal Links ("<team id>.<bundle id>", comma-separated).
     // Self-hosting: put your own team id and bundle id here, or remove it if you have no app build.
-    "APPLE_APP_IDS": "YJ7Z4XZL5F.app.openweights.ios"
+    "APPLE_APP_IDS": "YJ7Z4XZL5F.app.openweights.ios",
+    // Lock-screen clock pushes (src/live.ts). Also needs the APNs key as a secret:
+    //   npx wrangler secret put APNS_KEY   (paste the .p8 file's contents)
+    // Self-hosting without an app build: remove these and the routes answer 501.
+    "APNS_KEY_ID": "",
+    "APNS_TEAM_ID": "YJ7Z4XZL5F",
+    "APNS_BUNDLE_ID": "app.openweights.ios"
   },
+  // One per account: holds the next lock-screen cards and wakes to push them (src/live.ts).
+  "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "LiveClock" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LiveClock"] }],
   // Daily: delete accounts the phone hasn't synced in 90 days, and old rate-limit counters (src/retention.ts).
   "triggers": { "crons": ["17 4 * * *"] },
   // Invocation logs record request URLs, and MCP URLs contain each user's secret: keep them off.

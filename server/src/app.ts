@@ -5,6 +5,7 @@ import { HISTORY_KIND, HISTORY_RECORD, HistoryDoc } from "./history";
 import { SERVER_NAME, SERVER_VERSION, SOURCE_URL, buildMcpServer } from "./mcp";
 import { Snapshot } from "./snapshot";
 import { DEFAULT_MAX_NEW_ACCOUNTS_PER_DAY, type Limits, noLimits } from "./limits";
+import { LiveSchedule, type LiveClocks } from "./live";
 import type { Store } from "./store";
 
 export interface AppEnv {
@@ -19,6 +20,8 @@ export interface AppEnv {
   appleAppIds?: string;
   limits?: Limits;
   maxNewAccountsPerDay?: number;
+  /** Lock-screen clock pushes (#3). Unset: the routes answer 501 (a self-host without APNs). */
+  live?: LiveClocks;
 }
 
 const MAX_SNAPSHOT_BYTES = 512 * 1024;
@@ -207,7 +210,24 @@ export async function handle(request: Request, env: AppEnv): Promise<Response> {
       return json({ ok: true, deleted });
     }
 
+    // The phone is going to sleep with a clock running: push the card that comes after it.
+    if (route === "PUT /api/live") {
+      if (!env.live) return json({ error: "not_configured" }, 501);
+      const parsed = LiveSchedule.safeParse(safeJson(await request.text()));
+      if (!parsed.success) return json({ error: "invalid_request", issues: parsed.error.issues.slice(0, 10) }, 400);
+      await env.live.schedule(account.accountId, parsed.data);
+      return json({ ok: true });
+    }
+
+    // Back in the app (or the workout ended): nothing to push.
+    if (route === "DELETE /api/live") {
+      if (!env.live) return json({ error: "not_configured" }, 501);
+      await env.live.cancel(account.accountId);
+      return json({ ok: true });
+    }
+
     if (route === "DELETE /api/account") {
+      await env.live?.cancel(account.accountId);
       await env.store.deleteAccount(account.accountId);
       return json({ ok: true });
     }

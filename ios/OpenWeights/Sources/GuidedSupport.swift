@@ -33,7 +33,32 @@ extension AppModel {
             scheduleGuideNotification(w)
             GuideActivity.update(w, units: units)
             bridgeClockEnd()
+            scheduleLivePush() // asleep (a lock-screen button): the cards ahead changed
         }
+    }
+
+    // MARK: Pushed cards (#3)
+
+    /// With the app asleep nothing on the phone can change the lock-screen card when a clock
+    /// runs out, so the server pushes the cards ahead at their times (server/src/live.ts).
+    /// Only while the app isn't in front: in front, it updates the card itself.
+    func scheduleLivePush() {
+        guard UIApplication.shared.applicationState != .active else { return }
+        guard let w = activeWorkout, w.guide != nil, let body = GuideActivity.liveSchedule(w) else { return cancelLivePush() }
+        livePushScheduled = true
+        let sync = sync
+        Task.detached {
+            let task = await UIApplication.shared.beginBackgroundTask(withName: "live-push")
+            try? await sync.scheduleLive(body)
+            await UIApplication.shared.endBackgroundTask(task)
+        }
+    }
+
+    func cancelLivePush() {
+        guard livePushScheduled else { return }
+        livePushScheduled = false
+        let sync = sync
+        Task.detached { try? await sync.cancelLive() }
     }
 
     /// In the background the app can be suspended before a clock runs out, and then nothing
@@ -142,8 +167,10 @@ extension AppModel {
             player.keepAlive((player.soundsOn || player.voiceOn) && player.canPlayAudio)
             scheduleGuideNotification(w) // silent if the app will cue it itself
             bridgeClockEnd()
+            scheduleLivePush()
         case .active:
             ClockBridge.finish()
+            cancelLivePush()
             player.keepAlive(false)
             startGuideTicker()
             guideTick()

@@ -87,6 +87,8 @@ final class AppModel {
     var guideGuardUntil = Date.distantPast
     /// True during that window, so the guarded buttons redraw when it ends.
     var guideGuarded = false
+    /// The server holds lock-screen cards to push for this workout (#3).
+    @ObservationIgnored var livePushScheduled = false
     /// A full-screen flash for a cue (accessibility setting).
     var flash: Color?
     /// Runs the guided clock, in the foreground and (with sound on) in the background.
@@ -140,6 +142,7 @@ final class AppModel {
         workoutOpen = activeWorkout != nil
         // Lock-screen buttons run here, in the app's process.
         GuideActionHandler.handle = { [weak self] in self?.handleGuideAction($0) }
+        GuideActivity.onToken = { [weak self] in self?.scheduleLivePush() }
         // A phone call pauses guided mode; it never resumes by itself.
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
@@ -447,6 +450,7 @@ final class AppModel {
         guideTicker = nil
         CuePlayer.shared.keepAlive(false)
         clearGuideNotification()
+        cancelLivePush()
         GuideActivity.end()
         UIApplication.shared.isIdleTimerDisabled = false
     }

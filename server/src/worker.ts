@@ -1,5 +1,6 @@
 import { handle } from "./app";
 import { D1Limits } from "./limits";
+import { DurableLiveClocks, apnsConfig } from "./live";
 import { expireAccounts } from "./retention";
 import { D1Store } from "./store";
 
@@ -8,7 +9,15 @@ export interface Env {
   IMPORT_BASE?: string;
   APPLE_APP_IDS?: string;
   MAX_NEW_ACCOUNTS_PER_DAY?: string;
+  /** Lock-screen clock pushes (src/live.ts). The key is a secret: `wrangler secret put APNS_KEY`. */
+  LIVE?: DurableObjectNamespace;
+  APNS_KEY?: string;
+  APNS_KEY_ID?: string;
+  APNS_TEAM_ID?: string;
+  APNS_BUNDLE_ID?: string;
 }
+
+export { LiveClock } from "./live";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -18,6 +27,7 @@ export default {
       appleAppIds: env.APPLE_APP_IDS,
       maxNewAccountsPerDay: env.MAX_NEW_ACCOUNTS_PER_DAY ? Number(env.MAX_NEW_ACCOUNTS_PER_DAY) : undefined,
       limits: new D1Limits(env.DB),
+      live: env.LIVE && apnsConfig(env) ? new DurableLiveClocks(env.LIVE) : undefined,
     });
   },
 

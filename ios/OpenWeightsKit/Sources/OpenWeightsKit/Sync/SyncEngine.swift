@@ -102,6 +102,19 @@ public actor SyncEngine {
         let _: OK = try await request(settings, token, "DELETE", "api/account")
     }
 
+    /// Lock-screen clock pushes (#3): the server sends `body`'s sealed cards to the Live
+    /// Activity when its clocks run out. `body` is the request as server/src/live.ts reads it.
+    public func scheduleLive(_ body: Data) async throws {
+        guard let settings = try db.setting(.account, as: AccountSettings.self), let token = AccountToken(settings.token) else { return }
+        let _: OK = try await request(settings, token, "PUT", "api/live", body: body)
+    }
+
+    /// Nothing to push any more: the app is back, or the workout is over.
+    public func cancelLive() async throws {
+        guard let settings = try db.setting(.account, as: AccountSettings.self), let token = AccountToken(settings.token) else { return }
+        let _: OK = try await request(settings, token, "DELETE", "api/live")
+    }
+
     // MARK: wire
 
     struct OutboxResponse: Decodable {

@@ -62,6 +62,9 @@ targets:
         # Shared with the widgets: the summary they show (#14). Needs the App Group registered for
         # both App IDs (registered 2026-12-11, Xcode › Signing & Capabilities › App Groups). Links.entitlements has it too.
         com.apple.security.application-groups: [group.app.openweights.ios]
+        # Lock-screen cards pushed by the server when a clock runs out with the app asleep (#3).
+        # Export for TestFlight / the App Store switches it to production.
+        aps-environment: development
         # Apple Health (#13): reads workouts, weight, heart rate, sleep; saves workouts.
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []

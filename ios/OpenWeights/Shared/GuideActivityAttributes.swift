@@ -1,5 +1,6 @@
 import ActivityKit
 import AppIntents
+import CryptoKit
 import Foundation
 
 /// Guided mode on the lock screen and in the Dynamic Island. Shared by the app and the
@@ -28,6 +29,9 @@ struct GuideActivityAttributes: ActivityAttributes {
         /// What to show once the clock runs out, in case the app is asleep then: the
         /// activity goes stale at `clockEnd` and the widget switches to this (#3).
         var then: Face?
+        /// A card pushed by the server (#3): the real card, sealed with a key only this phone
+        /// and its widget hold. The fields beside it are a stand-in the server can see.
+        var sealed: String? = nil
 
         /// The parts of the card that change when a clock runs out.
         struct Face: Codable, Hashable {
@@ -49,6 +53,7 @@ struct GuideActivityAttributes: ActivityAttributes {
 
         /// The state to draw: once stale, what comes after the clock.
         func showing(stale: Bool) -> ContentState {
+            if let sealed { return LiveSeal.open(sealed)?.showing(stale: stale) ?? self }
             guard stale, let f = then else { return self }
             return ContentState(phase: f.phase, title: f.title, detail: f.detail, hero: f.hero, clockStart: f.clockStart,
                                 clockEnd: f.clockEnd, pausedLeft: nil, progress: f.progress, elapsedFrom: f.elapsedFrom,
@@ -58,6 +63,44 @@ struct GuideActivityAttributes: ActivityAttributes {
 
     var workoutName: String
     var startedAt: Date
+}
+
+/// Seals lock-screen cards for the server to push (#3), so it carries them without reading
+/// them. The key is made on this phone and kept in the App Group the widget shares; it never
+/// leaves the phone.
+enum LiveSeal {
+    static let appGroup = "group.app.openweights.ios"
+    static let keyName = "liveCardKey"
+
+    static var key: SymmetricKey? {
+        UserDefaults(suiteName: appGroup)?.data(forKey: keyName).map { SymmetricKey(data: $0) }
+    }
+
+    /// The app makes the key the first time it seals a card.
+    static func makeKey() -> SymmetricKey {
+        if let key { return key }
+        let new = SymmetricKey(size: .bits256)
+        UserDefaults(suiteName: appGroup)?.set(new.withUnsafeBytes { Data($0) }, forKey: keyName)
+        return new
+    }
+
+    static func seal(_ state: GuideActivityAttributes.ContentState) -> String? {
+        guard let data = try? JSONEncoder().encode(state), let box = try? ChaChaPoly.seal(data, using: makeKey()) else { return nil }
+        return box.combined.base64EncodedString()
+    }
+
+    static func open(_ sealed: String) -> GuideActivityAttributes.ContentState? {
+        guard let key, let data = Data(base64Encoded: sealed), let box = try? ChaChaPoly.SealedBox(combined: data),
+              let plain = try? ChaChaPoly.open(box, using: key) else { return nil }
+        return try? JSONDecoder().decode(GuideActivityAttributes.ContentState.self, from: plain)
+    }
+
+    /// The card as the server sees it: a stand-in, and the real one sealed.
+    static func standIn(for state: GuideActivityAttributes.ContentState) -> GuideActivityAttributes.ContentState? {
+        guard let sealed = seal(state) else { return nil }
+        return .init(phase: .set, title: "Time's up", detail: "Open OpenWeights for what's next", hero: "Go",
+                     progress: "", sealed: sealed)
+    }
 }
 
 /// What a lock-screen button does. The app registers the handler at launch; the intent

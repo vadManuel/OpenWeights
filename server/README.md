@@ -15,6 +15,8 @@ reads them through MCP tools. Changes the assistant makes go back to the phone. 
 | `PUT /api/history` | phone | upload the encrypted full workout history, `{ as_of, envelope }` (≤ 1.9 MB). The account must exist (snapshot first) |
 | `GET /api/outbox` | phone | plans, programs and other changes from chat waiting for pickup |
 | `POST /api/outbox/ack` | phone | `{ ids }` delivered, delete them |
+| `PUT /api/live` | phone | `{ token, sandbox, pushes: [{ at, state }] }`: lock-screen cards to push when the workout's clocks run out with the app asleep (≤ 8, ≤ 3 h ahead). Replaces any earlier ones. 501 without APNs configured |
+| `DELETE /api/live` | phone | nothing to push (the app is back, or the workout ended) |
 | `DELETE /api/account` | phone | delete everything for this account |
 | `GET /import` | browser | fallback page for import links when the app isn't installed |
 | `GET /.well-known/apple-app-site-association` | Apple's CDN | lets the app open `/import` links itself (404 unless `APPLE_APP_IDS` is set) |
@@ -40,6 +42,7 @@ decrypt while handling a request, because the assistant needs the plaintext.
 | Training snapshot | `accounts` row | the summary the assistant plans from |
 | Full workout history | `history_docs` row, one per account, replaced on each upload | so the assistant can list, edit and delete workouts. Notes are left out when the user doesn't share them |
 | Outbox | `outbox` rows | changes from chat waiting for the phone |
+| Lock-screen cards | a Durable Object per account (`LiveClock`, `src/live.ts`) | pushed to the Live Activity when a rest or hold runs out with the app asleep. Each card is sealed on the phone with a key only the phone and its widget hold; the server sees a stand-in ("Time's up") and the activity's push token. Deleted once sent, cancelled, or the account is deleted |
 
 All three are ciphertext only the connector URL's secret opens. The history is the
 largest thing stored: every workout the user has logged, kept as the phone's latest
@@ -72,6 +75,7 @@ shares (`sharing`): `update_profile` refuses it, and only the app can change it.
 | `APPLE_APP_IDS` | Apps allowed to open import links as Universal Links: `<team id>.<bundle id>`, comma-separated. **Self-hosting:** put your own team id and bundle id here (and `applinks:<your server host>` in the app's Associated Domains), or remove it if you have no app build of your own. Unset, the server serves no apple-app-site-association file and import links open the web page. |
 | `MAX_NEW_ACCOUNTS_PER_DAY` | Cap on new accounts per UTC day (default 1,000) |
 | `IMPORT_BASE` | Where import links point (default `<origin>/import`) |
+| `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID` | Lock-screen pushes: the APNs auth key's id, your team id, the app's bundle id. The key itself is a secret: `npx wrangler secret put APNS_KEY < AuthKey_<id>.p8`. Without all four, `/api/live` answers 501 and the lock screen relies on the stale date alone |
 
 ## Abuse limits
 

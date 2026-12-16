@@ -3,6 +3,8 @@
 <!-- Universal Links and the widgets' App Group, without iCloud: until the iCloud container iCloud.app.openweights.ios exists. See project.yml. -->
 <plist version="1.0">
 <dict>
+	<key>aps-environment</key>
+	<string>development</string>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:$(OPENWEIGHTS_LINK_DOMAIN)</string>
