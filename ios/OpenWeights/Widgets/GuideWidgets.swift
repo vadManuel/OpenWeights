@@ -80,7 +80,8 @@ func symbol(_ p: GuideState.Phase) -> String {
     }
 }
 
-func phaseColor(_ p: GuideState.Phase) -> Color { p == .rest || p == .paused ? grey : voltText }
+/// Cyan while something runs (a set, a rest, a hold), as in the app; grey only when paused.
+func phaseColor(_ p: GuideState.Phase) -> Color { p == .paused ? grey : voltText }
 
 /// Counts down by itself: the system keeps it right with the app asleep.
 struct ClockText: View {

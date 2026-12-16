@@ -29,6 +29,7 @@ struct AccentPaletteTests {
                 #expect(ColorMath.contrast(t.fill, Self.card[dark]!) >= 3, "\(mode): fill on a card")
                 #expect(ColorMath.contrast(t.text, Self.floor[dark]!) >= 4.5, "\(mode): text on the floor")
                 #expect(ColorMath.contrast(t.text, Self.card[dark]!) >= 4.5, "\(mode): text on a card")
+                #expect(ColorMath.contrast(t.text, t.onFill) >= 4.5, "\(mode): small text on a tag")
             }
         }
     }

@@ -417,6 +417,12 @@ interface ActiveProgram {
   phase?: "accumulation" | "intensification" | "realization" | "deload";
   split: string;                      // "Upper/Lower, 4x/week"
   intent?: string;                    // the assistant's own summary when it built the program
+  cardio_growth?: {                   // cardio blocks with progression auto, as they stand now
+    template: string; session: string; modality: string;
+    factor: number;                   // 1.21 = 21% more than planned (before a week's cardio_scale)
+    minutes_now?: number; max_minutes?: number;
+    distance_now?: number; max_distance?: number;
+  }[];
 }
 
 interface PlanOutcome {

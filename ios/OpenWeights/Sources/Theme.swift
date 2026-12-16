@@ -252,7 +252,8 @@ struct TapeTag: View {
             .overlay { if kind == .outline { RoundedRectangle(cornerRadius: 2).strokeBorder(Palette.text, lineWidth: 1.5) } }
     }
     var fg: Color { switch kind { case .accent: Palette.onAccent; case .ink: Palette.ground; case .best: Palette.onBest; case .done: Palette.onDone; case .outline: Palette.text } }
-    var bg: Color { switch kind { case .accent: Palette.accent; case .ink: Palette.text; case .best: Palette.best; case .done: Palette.done; case .outline: .clear } }
+    // Small text: an accent tag sits on the deeper cyan (the text tone), so white stays readable in light mode.
+    var bg: Color { switch kind { case .accent: Palette.accentText; case .ink: Palette.text; case .best: Palette.best; case .done: Palette.done; case .outline: .clear } }
 }
 
 

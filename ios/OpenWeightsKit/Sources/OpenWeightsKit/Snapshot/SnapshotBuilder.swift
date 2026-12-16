@@ -375,8 +375,24 @@ public struct SnapshotBuilder: Sendable {
             if week <= weeksList.count, case .string(let ph) = weeksList[week - 1]["phase"] ?? .null { phase = ph }
             var intent: String?
             if case .string(let i) = o["intent"] ?? .null { intent = i }
+            // How far each automatically growing cardio block has come (#cardio-growth).
+            let growth: [Snapshot.CardioGrowth] = (p.programPlan.map { plan in
+                (plan.cardio_progress ?? [:]).sorted { $0.key < $1.key }.compactMap { key, progress -> Snapshot.CardioGrowth? in
+                    let parts = key.split(separator: ":")
+                    guard parts.count == 2, let k = Int(parts[1]),
+                          let t = plan.templates.first(where: { $0.ref == String(parts[0]) }), t.blocks.indices.contains(k) else { return nil }
+                    let b = t.blocks[k].scalingCardio(by: progress.factor)
+                    return .init(template: t.ref, session: t.name, modality: b.modality ?? "cardio",
+                                 factor: (progress.factor * 100).rounded() / 100,
+                                 minutes_now: b.segments.flatMap { CardioPlanText.seconds($0) }.map { Int((Double($0) / 60).rounded()) },
+                                 max_minutes: b.max_minutes,
+                                 distance_now: b.segments.flatMap { Block.distance($0) }.map { ($0 * 10).rounded() / 10 },
+                                 max_distance: b.max_distance)
+                }
+            }) ?? []
             return .init(id: p.id, name: name, created_by: "assistant", started: start, week: week,
-                         total_weeks: weeksList.isEmpty ? nil : weeksList.count, phase: phase, split: split, intent: intent)
+                         total_weeks: weeksList.isEmpty ? nil : weeksList.count, phase: phase, split: split, intent: intent,
+                         cardio_growth: growth.isEmpty ? nil : growth)
         }
         let outcomes: [Snapshot.PlanOutcome] = input.plans.filter { $0.kind == "plan" }.prefix(10).map { p in
             var name = "Plan"

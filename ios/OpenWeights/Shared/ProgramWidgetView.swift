@@ -230,7 +230,8 @@ struct WTag: View {
         Text(text).font(.caption2.weight(.bold))
             .padding(.horizontal, 6).padding(.vertical, 2)
             .foregroundStyle(ink ? WColor.ground : WColor.onAccent)
-            .background(ink ? WColor.text : WColor.accent, in: RoundedRectangle(cornerRadius: 2))
+            // Small text: on the deeper cyan (the text tone), where white reads well in light mode too.
+            .background(ink ? WColor.text : WColor.accentText, in: RoundedRectangle(cornerRadius: 2))
     }
 }
 

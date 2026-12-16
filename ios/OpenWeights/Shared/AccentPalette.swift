@@ -11,7 +11,8 @@ enum Accent {
         let fill: UInt32
         /// Text and icons on `fill`.
         let onFill: UInt32
-        /// The accent as text or an icon on a card or the floor.
+        /// The accent as text or an icon on a card or the floor; also the fill under small
+        /// text (tags), where `onFill` must read at 4.5:1.
         let text: UInt32
     }
 

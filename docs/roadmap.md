@@ -128,6 +128,11 @@ Where things stand and what's next. Update this as items land.
 - Measurement reminders: once tape measurements and the body details are in, a reminder
   every two weeks to update them (tape, calipers, weight), from You › Body
 - Pace/zone guidance during cardio; Apple Watch app
+- Heart rate drives growing cardio (owner, Dec 16): "Easy / About right / Hard" after a
+  cardio block that grows on its own is for workouts without heart rate. Once heart rate
+  comes in (Apple Watch, or Apple Health during the block), the question isn't shown:
+  time in the planned zone decides instead (stayed in or under it: grow; drifted above:
+  same; well above twice in a row: back off). Not built yet.
 - Check the program screens on a device (built and tested, not yet looked at in use)
 - Share from the celebration's shelf: an image of the workout's rank bar, bests and awards,
   sent or posted through the share sheet

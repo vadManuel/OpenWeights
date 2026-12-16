@@ -265,6 +265,22 @@ public struct Snapshot: Codable, Sendable, Equatable {
         public var phase: String?
         public var split: String
         public var intent: String?
+        /// Cardio blocks with progression auto, and how far each has grown from the plan.
+        public var cardio_growth: [CardioGrowth]? = nil
+    }
+
+    public struct CardioGrowth: Codable, Sendable, Equatable {
+        /// The template ("R1") and its name ("Run: endurance").
+        public var template: String
+        public var session: String
+        public var modality: String
+        /// 1.21 = 21% more than planned (before any week's cardio_scale).
+        public var factor: Double
+        /// The block's main length now, and the plan's ceiling.
+        public var minutes_now: Int?
+        public var max_minutes: Double?
+        public var distance_now: Double?
+        public var max_distance: Double?
     }
 
     public struct PlanOutcome: Codable, Sendable, Equatable {

@@ -72,5 +72,11 @@ struct CardioProgressTests {
         #expect(after.cardio_progress?["R1:0"]?.factor == 1.1)
         s = ProgramSchedule(after, calendar: cal)
         #expect(s.entries[1].session.blocks[0].segments?[1].duration_s == 1440) // 20 min × 1.1 × 1.1, rounded to 30 s
+
+        // The assistant sees how far the run has grown.
+        let snap = try SnapshotBuilder(appVersion: "test").build(db, now: .now, timeZone: TimeZone(identifier: "America/Chicago")!)
+        let growth = try #require(snap.program?.cardio_growth?.first)
+        #expect(growth.template == "R1" && growth.factor == 1.1 && growth.modality == "run")
+        #expect(growth.minutes_now == 32 && growth.max_minutes == 35) // 5 + 22 + 5
     }
 }
