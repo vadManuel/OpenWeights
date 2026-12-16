@@ -96,30 +96,39 @@ export type HistoryDoc = z.infer<typeof HistoryDoc>;
 
 export type BodyEntry = { type: string; date: string; value: number; source?: string | null; pending?: "logged" | "deleted" };
 
-/** Body values with this chat's pending log_body_metrics / delete_body_metrics on top. */
+/**
+ * Body values with this chat's pending log_body_metrics / update_body_metrics /
+ * delete_body_metrics on top, as the phone will apply them (ios Sync/Manage.swift). A day
+ * can hold one value of a type per source (a tape and a caliper body fat, a Health weight
+ * beside the user's), so entries are kept apart by source.
+ */
 export function overlayBody(entries: BodyEntry[], outbox: PendingInput[]): BodyEntry[] {
-  const map = new Map(entries.map((e) => [`${e.type}|${e.date}`, { ...e }]));
+  let list: BodyEntry[] = entries.map((e) => ({ ...e }));
+  const same = (e: BodyEntry, type: string, date: string) => e.type === type && e.date === date && !e.pending;
   for (const item of [...outbox].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
     if (item.kind === "body_metrics") {
-      for (const m of item.payload.metrics ?? []) map.set(`${m.type}|${m.date}`, { ...m, source: "assistant", pending: "logged" });
+      // The phone replaces every value of the type that day.
+      for (const m of item.payload.metrics ?? []) {
+        list = list.filter((e) => !(e.type === m.type && e.date === m.date));
+        list.push({ ...m, source: "assistant", pending: "logged" });
+      }
     } else if (item.kind === "body_metrics_update") {
+      // The phone moves or changes the user's (or the assistant's) value; Health's stays.
       for (const c of item.payload.changes ?? []) {
-        const k = `${c.type}|${c.date}`;
-        const e = map.get(k);
+        const old = list.filter((e) => same(e, c.type, c.date) && e.source !== "healthkit");
+        const e = old.find((x) => x.source === "user") ?? old.at(-1);
         if (!e) continue;
         const date = c.new_date ?? c.date;
-        if (date !== c.date) map.set(k, { ...e, pending: "deleted" });
-        map.set(`${c.type}|${date}`, { ...e, date, value: c.value ?? e.value, source: "assistant", pending: "logged" });
+        // Moved: the old day shows it leaving. Changed in place: the new value simply replaces it.
+        if (date !== c.date) for (const x of old) x.pending = "deleted";
+        list = list.filter((x) => !(x.type === c.type && x.date === date && x.source !== "healthkit" && !x.pending));
+        list.push({ ...e, date, value: c.value ?? e.value, source: "assistant", pending: "logged" });
       }
     } else if (item.kind === "body_metrics_delete") {
-      for (const m of item.payload.metrics ?? []) {
-        const k = `${m.type}|${m.date}`;
-        const e = map.get(k);
-        if (e) map.set(k, { ...e, pending: "deleted" });
-      }
+      for (const m of item.payload.metrics ?? []) for (const e of list) if (same(e, m.type, m.date)) e.pending = "deleted";
     }
   }
-  return [...map.values()].sort((a, b) => b.date.localeCompare(a.date) || a.type.localeCompare(b.type));
+  return list.sort((a, b) => b.date.localeCompare(a.date) || a.type.localeCompare(b.type) || (a.source ?? "").localeCompare(b.source ?? ""));
 }
 
 // ── Pending changes overlaid ──────────────────────────────────────────────

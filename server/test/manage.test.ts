@@ -549,6 +549,41 @@ describe("profile, constraints, notes, metrics, programs", () => {
     expect((await callJson(old, "list_body_metrics", {})).body.note).toMatch(/hasn't sent body history/);
   });
 
+  it("list_body_metrics keeps a day's values from different sources apart", async () => {
+    const app = makeApp();
+    const token = generateToken();
+    await uploadSnapshot(app, token, docSnapshot());
+    const doc = docHistory();
+    doc.schema_version = "1.1";
+    doc.body_metrics = [
+      { type: "body_fat_pct", date: "2026-12-09", value: 22.9, source: "tape" },
+      { type: "body_fat_pct", date: "2026-12-09", value: 18.7, source: "caliper" },
+      { type: "weight_kg", date: "2026-12-09", value: 91.0, source: "user" },
+      { type: "weight_kg", date: "2026-12-09", value: 91.4, source: "healthkit" },
+      { type: "waist_cm", date: "2026-12-08", value: 97.5, source: "assistant" },
+    ];
+    expect((await uploadHistory(app, token, doc)).status).toBe(200);
+    const client = await connect(app, token);
+    const rows = async (type: string) =>
+      (await callJson(client, "list_body_metrics", { type })).body.entries.map((e: any) => [e.date, e.value, e.source, e.pending ?? null]);
+    expect(await rows("body_fat_pct")).toEqual([
+      ["2026-12-09", 18.7, "caliper", null],
+      ["2026-12-09", 22.9, "tape", null],
+    ]);
+    // A changed value replaces the user's; Health's stays beside it.
+    await callJson(client, "update_body_metrics", { changes: [{ type: "weight_kg", date: "2026-12-09", value: 90.8 }] });
+    expect(await rows("weight_kg")).toEqual([
+      ["2026-12-09", 90.8, "assistant", "logged"],
+      ["2026-12-09", 91.4, "healthkit", null],
+    ]);
+    // Moved: the old day shows it leaving.
+    await callJson(client, "update_body_metrics", { changes: [{ type: "waist_cm", date: "2026-12-08", new_date: "2026-12-07" }] });
+    expect(await rows("waist_cm")).toEqual([
+      ["2026-12-08", 97.5, "assistant", "deleted"],
+      ["2026-12-07", 97.5, "assistant", "logged"],
+    ]);
+  });
+
   it("update_body_metrics moves or changes a value in one step", async () => {
     const { client, only } = await setup();
     expect((await callJson(client, "update_body_metrics", { changes: [{ type: "weight_kg", date: "2026-12-08" }] })).text).toMatch(/give new_date, value or both/);
