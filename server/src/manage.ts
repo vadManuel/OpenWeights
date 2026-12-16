@@ -212,6 +212,18 @@ export const BodyMetricKeys = z
   .max(60)
   .describe("Which values to delete: type and date (one value per type and date).");
 
+export const BodyMetricUpdates = z
+  .array(
+    z.strictObject({
+      type: z.enum(METRIC_TYPES),
+      date: IsoDate.describe("The entry's date now."),
+      new_date: IsoDate.optional().describe("Move it to this day (replaces a value of that type there)."),
+      value: z.number().optional().describe("New value, in the type's unit (kg, cm, mm, …). Leave out to keep it."),
+    }),
+  )
+  .min(1)
+  .max(60);
+
 export function checkMetrics(metrics: z.infer<typeof BodyMetrics>, today: string): Issue[] {
   const errors: Issue[] = [];
   metrics.forEach((m, i) => {

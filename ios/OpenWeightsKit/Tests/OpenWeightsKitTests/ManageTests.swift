@@ -104,6 +104,11 @@ struct ManageTests {
         try apply(.bodyMetricsDelete(.init(metrics: [.init(type: "weight_kg", date: "2026-12-10"), .init(type: "waist_cm", date: "2026-12-11")])), db)
         #expect(try db.writer.read { try BodyMetric.fetchAll($0).map(\.type) } == ["neck_cm"])
 
+        // update_body_metrics: a weight moved to the right day with the right number.
+        try apply(.bodyMetrics(.init(metrics: [.init(type: "weight_kg", date: "2026-12-08", value: 84.1)])), db)
+        try apply(.bodyMetricsUpdate(.init(changes: [.init(type: "weight_kg", date: "2026-12-08", new_date: "2026-12-09", value: 82.2)])), db)
+        #expect(try db.writer.read { try BodyMetric.filter(Column("type") == "weight_kg").fetchAll($0).map { [$0.date, String($0.value)] } } == [["2026-12-09", "82.2"]])
+
         try db.writer.write { try PlanRecord(id: "p1", kind: "program", source: "outbox", receivedAt: .now, status: "inbox", payload: .object([:])).insert($0) }
         try apply(.programResponse(programId: "p1", accept: true), db)
         #expect(try db.writer.read { try PlanRecord.fetchOne($0, key: "p1")?.status } == "active")
@@ -127,5 +132,36 @@ struct ManageTests {
         try apply(.workoutDelete(sessionIds: [id]), db)
         doc = try HistoryDoc.build(db, timeZone: utc)
         #expect(doc.workouts.isEmpty && doc.recently_deleted.first?.workout.session_id == id)
+    }
+}
+
+/// You › Body's history screens: days you can add, change (a new date too) and delete, with Undo.
+struct BodyLogTests {
+    @Test func changeMoveDeleteAndUndo() throws {
+        let db = try AppDatabase.inMemory()
+        var profile = Profile()
+        profile.sex = "male"; profile.birth_year = 1994; profile.height_cm = 178
+        try db.setSetting(.profile, profile)
+        try db.saveBodyDay(.weight, values: ["weight_kg": 84.1], on: "2026-12-12")
+        try db.saveBodyDay(.weight, values: ["weight_kg": 82.0], on: "2026-12-10")
+        var days = try db.bodyDays(.weight)
+        #expect(days.map(\.date) == ["2026-12-12", "2026-12-10"])
+
+        // A typo: change the number; then move it onto Dec 10, which replaces that day's.
+        try db.saveBodyDay(.weight, values: ["weight_kg": 82.1], on: "2026-12-12", replacing: days[0])
+        days = try db.bodyDays(.weight)
+        #expect(try db.hasBodyDay(.weight, on: "2026-12-10", except: days[0]) == ["weight_kg": 82.0])
+        try db.saveBodyDay(.weight, values: ["weight_kg": 82.1], on: "2026-12-10", replacing: days[0])
+        #expect(try db.bodyDays(.weight).map { [$0.date, String($0.values["weight_kg"]!)] } == [["2026-12-10", "82.1"]])
+
+        // Calipers: the day's body fat comes and goes with its sites.
+        try db.saveBodyDay(.calipers, values: ["chest_mm": 12, "abdomen_mm": 20, "thigh_mm": 15], on: "2026-12-12")
+        let cal = try #require(try db.bodyDays(.calipers).first)
+        #expect(cal.bodyFat.map { Int($0.rounded()) } == 14)
+        let removed = try db.deleteBodyDay(.calipers, cal)
+        #expect(try db.bodyDays(.calipers).isEmpty)
+        #expect(try db.writer.read { try BodyMetric.filter(Column("type") == "body_fat_pct").fetchCount($0) } == 0)
+        try db.restoreBody(removed)
+        #expect(try db.bodyDays(.calipers).first?.bodyFat.map { Int($0.rounded()) } == 14)
     }
 }

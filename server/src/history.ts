@@ -102,6 +102,15 @@ export function overlayBody(entries: BodyEntry[], outbox: PendingInput[]): BodyE
   for (const item of [...outbox].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
     if (item.kind === "body_metrics") {
       for (const m of item.payload.metrics ?? []) map.set(`${m.type}|${m.date}`, { ...m, source: "assistant", pending: "logged" });
+    } else if (item.kind === "body_metrics_update") {
+      for (const c of item.payload.changes ?? []) {
+        const k = `${c.type}|${c.date}`;
+        const e = map.get(k);
+        if (!e) continue;
+        const date = c.new_date ?? c.date;
+        if (date !== c.date) map.set(k, { ...e, pending: "deleted" });
+        map.set(`${c.type}|${date}`, { ...e, date, value: c.value ?? e.value, source: "assistant", pending: "logged" });
+      }
     } else if (item.kind === "body_metrics_delete") {
       for (const m of item.payload.metrics ?? []) {
         const k = `${m.type}|${m.date}`;

@@ -119,6 +119,7 @@ describe("MCP", () => {
       "save_note",
       "save_program",
       "save_workout_plan",
+      "update_body_metrics",
       "update_profile",
       "update_workout",
     ]);

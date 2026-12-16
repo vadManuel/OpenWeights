@@ -549,6 +549,16 @@ describe("profile, constraints, notes, metrics, programs", () => {
     expect((await callJson(old, "list_body_metrics", {})).body.note).toMatch(/hasn't sent body history/);
   });
 
+  it("update_body_metrics moves or changes a value in one step", async () => {
+    const { client, only } = await setup();
+    expect((await callJson(client, "update_body_metrics", { changes: [{ type: "weight_kg", date: "2026-12-08" }] })).text).toMatch(/give new_date, value or both/);
+    expect((await callJson(client, "update_body_metrics", { changes: [{ type: "weight_kg", date: "2026-12-08", value: 900 }] })).text).toMatch(/outside/);
+    const changes = [{ type: "weight_kg", date: "2026-12-08", new_date: "2026-12-09", value: 82.2 }];
+    const r = await callJson(client, "update_body_metrics", { changes });
+    expect(r.isError, r.text).toBe(false);
+    expect(await only("body_metrics_update")).toEqual({ changes });
+  });
+
   it("delete_body_metrics queues the values to delete", async () => {
     const { client, only, phoneOutbox } = await setup();
     expect((await callJson(client, "delete_body_metrics", { metrics: [{ type: "weight_kg", date: "2026-12-11" }] })).text).toMatch(/is in the future/);

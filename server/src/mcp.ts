@@ -26,6 +26,7 @@ import {
 import { MAX_IMPORT_CHARS, encodeImport } from "./importlink";
 import {
   BodyMetricKeys,
+  BodyMetricUpdates,
   BodyMetrics,
   METRIC_TYPES,
   type Constraint,
@@ -82,8 +83,8 @@ export const INSTRUCTIONS = `OpenWeights is the user's workout tracker. Their tr
 - Gym changes the user mentions ("I bought a pull-up bar", "I'm at a hotel this week") go through save_gym, or in the gyms field of prepare_import. If the user shares a photo of their equipment, read the list back and get their OK before saving.
 - Workout history from another app (Fitbod, Strong, Hevy… export) or an OpenWeights export goes through import_history, in batches. Show the user your exercise name → id mapping for anything you weren't sure of before the first call.
 - list_workouts and get_workout read the user's full workout history, including changes you saved in this chat. A workout the user did but didn't record goes through log_workout.
-- Before update_workout, delete_workouts, restore_workouts or delete_body_metrics, tell the user exactly what will change and get their OK. Changes reach the phone the next time the app opens, and the user can undo them for 30 days in Recently deleted.
-- Profile, goals, units and schedule go through update_profile; injuries and exercises to avoid through save_constraint (it limits the next plan right away); journal entries through save_note; weight, sleep and the like through log_body_metrics (list_body_metrics reads them back; the same type and date replaces a value; delete_body_metrics removes a wrong one); the user's answer to a proposed program through respond_to_program. You can't change what the user shares with you; only the app can.
+- Before update_workout, delete_workouts, restore_workouts, update_body_metrics or delete_body_metrics, tell the user exactly what will change and get their OK. Changes reach the phone the next time the app opens, and the user can undo them for 30 days in Recently deleted.
+- Profile, goals, units and schedule go through update_profile; injuries and exercises to avoid through save_constraint (it limits the next plan right away); journal entries through save_note; weight, sleep and the like through log_body_metrics (list_body_metrics reads them back; update_body_metrics changes a value or its date; delete_body_metrics removes a wrong one); the user's answer to a proposed program through respond_to_program. You can't change what the user shares with you; only the app can.
 - Every workout you save carries a line of encouragement, shown full screen as it starts. Write it like a friend who knows why they train, not like a coach giving cues: feeling, not instructions (those go in intent). Lines for later weeks must still be true on the day they're read.`;
 
 export interface ToolContext {
@@ -1113,6 +1114,31 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
       const n = limit ?? 100;
       const note = historyNote(view);
       return text({ ...(note ? { note } : {}), as_of: view.as_of, total: matching.length, entries: matching.slice(0, n) });
+    },
+  );
+
+  server.registerTool(
+    "update_body_metrics",
+    {
+      title: "Update body metrics",
+      description:
+        "Changes body values in one step: a new value, a new date (moving an entry onto a day replaces that day's value of the type), or both. Find entries with list_body_metrics first. Before calling, tell the user exactly what will change and get their OK. Tape and caliper changes work out that day's body fat again.",
+      inputSchema: { changes: BodyMetricUpdates },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ changes }) => {
+      const loaded = await loadState(ctx);
+      if (!loaded.ok) return loaded.result;
+      const today = loaded.state.today;
+      const errors: Issue[] = [];
+      changes.forEach((c, i) => {
+        if (c.new_date && c.new_date > today) errors.push({ path: `changes[${i}].new_date`, message: `${c.new_date} is in the future` });
+        if (c.new_date === undefined && c.value === undefined) errors.push({ path: `changes[${i}]`, message: "give new_date, value or both" });
+        if (c.value !== undefined) errors.push(...checkMetrics([{ type: c.type, date: c.new_date ?? c.date, value: c.value }], today).map((e) => ({ ...e, path: `changes[${i}].value` })));
+      });
+      if (errors.length) return rejected("Changes", errors);
+      await enqueue(ctx, "body_metrics_update", ulid(ctx.now().getTime()), { changes });
+      return text({ status: "queued", changed: changes.length, note: APPLY_NOTE });
     },
   );
 

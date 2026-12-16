@@ -162,6 +162,8 @@ public actor SyncEngine {
             return .init(id: raw.id, kind: .bodyMetrics(try token.open(BodyMetricsChange.self, raw.envelope, kind: raw.kind, recordId: raw.id)))
         case "body_metrics_delete":
             return .init(id: raw.id, kind: .bodyMetricsDelete(try token.open(BodyMetricsDelete.self, raw.envelope, kind: raw.kind, recordId: raw.id)))
+        case "body_metrics_update":
+            return .init(id: raw.id, kind: .bodyMetricsUpdate(try token.open(BodyMetricsUpdate.self, raw.envelope, kind: raw.kind, recordId: raw.id)))
         case "program_response":
             struct P: Decodable { var program_id: String; var action: String }
             let p = try token.open(P.self, raw.envelope, kind: raw.kind, recordId: raw.id)

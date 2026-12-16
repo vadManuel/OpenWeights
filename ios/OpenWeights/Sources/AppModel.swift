@@ -45,6 +45,8 @@ final class AppModel {
     /// Apple Health: settings and what its screens show (HealthSupport.swift).
     var health = HealthUI()
     var message: String? { didSet { if message != oldValue { undo = nil } } }
+    /// Bumped when body values change, so You › Body and its histories read them again.
+    var bodyRevision = 0
     /// Shown as "Undo" on the toast with the current message.
     var undo: (() -> Void)?
     /// The assistant's words for the workout just started (#20), shown before the first set.

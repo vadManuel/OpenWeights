@@ -37,6 +37,7 @@ public struct InboxItem: Sendable {
         case note(NoteChange)
         case bodyMetrics(BodyMetricsChange)
         case bodyMetricsDelete(BodyMetricsDelete)
+        case bodyMetricsUpdate(BodyMetricsUpdate)
         case programResponse(programId: String, accept: Bool)
     }
     public var id: String // outbox item id, or a generated one for imports
@@ -119,6 +120,7 @@ public struct InboxApplier: Sendable {
         case let .note(change): try applyNote(change, db)
         case let .bodyMetrics(change): try applyBodyMetrics(change, db)
         case let .bodyMetricsDelete(change): try applyBodyMetricsDelete(change, db)
+        case let .bodyMetricsUpdate(change): try applyBodyMetricsUpdate(change, db)
         case let .programResponse(id, accept): try applyProgramResponse(id, accept: accept, db)
         }
     }

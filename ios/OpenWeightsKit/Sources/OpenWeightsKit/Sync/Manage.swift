@@ -136,6 +136,14 @@ public struct BodyMetricsChange: Codable, Sendable, Equatable {
     public var metrics: [Metric]
 }
 
+/// Body values the assistant changes (update_body_metrics): a new value, a new date, or both.
+public struct BodyMetricsUpdate: Codable, Sendable, Equatable {
+    public struct Change: Codable, Sendable, Equatable {
+        public var type: String; public var date: String; public var new_date: String?; public var value: Double?
+    }
+    public var changes: [Change]
+}
+
 /// Body values the assistant deletes (delete_body_metrics), by type and date.
 public struct BodyMetricsDelete: Codable, Sendable, Equatable {
     public struct Key: Codable, Sendable, Equatable { public var type: String; public var date: String }
@@ -255,16 +263,26 @@ extension InboxApplier {
         for m in c.metrics {
             try BodyMetric.filter(Column("type") == m.type && Column("date") == m.date).deleteAll(db)
         }
-        for day in Set(c.metrics.filter { ["neck_cm", "waist_cm", "hips_cm"].contains($0.type) }.map(\.date)) {
-            try db.execute(sql: "DELETE FROM body_metric WHERE type = 'body_fat_pct' AND source = 'tape' AND date = ?", arguments: [day])
-            if try BodyMetric.filter(Column("date") == day && ["neck_cm", "waist_cm"].contains(Column("type"))).fetchCount(db) > 0 {
-                try Calories.updateTapeBodyFat(db, on: day)
-            }
+        for day in Set(c.metrics.filter { $0.type.hasSuffix("_cm") || $0.type.hasSuffix("_mm") }.map(\.date)) {
+            try Calories.recomputeBodyFat(db, on: day)
         }
-        for day in Set(c.metrics.filter { $0.type.hasSuffix("_mm") }.map(\.date)) {
-            try db.execute(sql: "DELETE FROM body_metric WHERE type = 'body_fat_pct' AND source = 'caliper' AND date = ?", arguments: [day])
-            try Calories.updateCaliperBodyFat(db, on: day)
+    }
+
+    /// Moves or changes values: the entry's value (or the new one) lands on the new day as the
+    /// assistant's, replacing that day's value of the type; body fat is worked out again.
+    func applyBodyMetricsUpdate(_ c: BodyMetricsUpdate, _ db: Database) throws {
+        var days: Set<String> = []
+        for ch in c.changes {
+            let old = try BodyMetric.filter(Column("type") == ch.type && Column("date") == ch.date && Column("source") != "healthkit")
+                .order(Column("source") == "user").fetchAll(db).last
+            guard let value = ch.value ?? old?.value else { continue }
+            let day = ch.new_date ?? ch.date
+            try BodyMetric.filter(Column("type") == ch.type && Column("date") == ch.date && Column("source") != "healthkit").deleteAll(db)
+            try BodyMetric.filter(Column("type") == ch.type && Column("date") == day && Column("source") != "healthkit").deleteAll(db)
+            try BodyMetric(id: ULID.make(), type: ch.type, date: day, value: value, source: "assistant").insert(db)
+            if ch.type.hasSuffix("_cm") || ch.type.hasSuffix("_mm") { days.formUnion([ch.date, day]) }
         }
+        for d in days { try Calories.recomputeBodyFat(db, on: d) }
     }
 
     func applyProgramResponse(_ programId: String, accept: Bool, _ db: Database) throws {

@@ -39,6 +39,7 @@ export type OutboxKind =
   | "note"
   | "body_metrics"
   | "body_metrics_delete"
+  | "body_metrics_update"
   | "program_response";
 
 export interface OutboxItem {
