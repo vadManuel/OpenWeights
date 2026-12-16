@@ -674,7 +674,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     {
       title: "List workouts",
       description:
-        "The user's logged workouts, newest first, from their full history: date, name, gym, minutes, exercises, set count, cardio, source. Includes changes saved from this chat (marked pending). Filter by dates, exercise or name; page with cursor. Use get_workout for sets and loads.",
+        "The user's logged workouts, newest first, from their full history: date, name, gym, minutes, exercises, set count, cardio, active calories (kcal; kcal_measured when an Apple Watch measured them, else the app's estimate), source. Includes changes saved from this chat (marked pending). Filter by dates, exercise or name; page with cursor. Use get_workout for sets and loads.",
       inputSchema: {
         from: IsoDate.optional().describe("First day, YYYY-MM-DD (the user's local date)."),
         to: IsoDate.optional().describe("Last day."),

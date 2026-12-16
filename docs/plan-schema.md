@@ -588,6 +588,8 @@ interface WorkoutRecord {
   name?: string; gym_id?: string; plan_id?: string; session_rpe?: number;
   notes?: string;                      // omitted when the user doesn't share notes
   paused_s?: number;
+  active_kcal?: number;                // 1.2: Apple Watch's measured active calories, else the estimate
+  active_kcal_measured?: true;         // 1.2: set when active_kcal was measured
   exercises: { exercise_id: string; substituted_for?: string;
                sets: { reps?: number; load_kg?: number; time_s?: number; distance_m?: number;
                        rpe?: number; warmup?: boolean }[] }[];

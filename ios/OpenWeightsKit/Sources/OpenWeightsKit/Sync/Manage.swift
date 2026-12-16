@@ -341,10 +341,15 @@ public struct WorkoutRecord: Codable, Sendable, Equatable {
     public var session_rpe: Double?
     public var notes: String?
     public var paused_s: Int?
+    /// Active calories: measured by a wearable, else the app's estimate (1.2).
+    public var active_kcal: Int?
+    public var active_kcal_measured: Bool?
     public var exercises: [Exercise]
     public var cardio: [HistoryImport.Cardio]
 
-    init(_ w: StoredWorkout, includeNotes: Bool) {
+    init(_ w: StoredWorkout, includeNotes: Bool, kcal: Calories.Estimate? = nil) {
+        active_kcal = kcal.map { Int($0.total.rounded()) }
+        active_kcal_measured = kcal?.isMeasured == true ? true : nil
         let s = w.session
         session_id = s.id; external_id = s.externalId; source = s.source
         started_at = HistoryImport.iso(s.startedAt); ended_at = s.endedAt.map(HistoryImport.iso); local_date = s.localDate
@@ -384,7 +389,7 @@ public struct HistoryDoc: Codable, Sendable, Equatable {
         /// Body fat: the value after the latest scan's correction (BodyFat.swift).
         public var corrected: Double? = nil
     }
-    public var schema_version = "1.1"
+    public var schema_version = "1.2"
     public var as_of: String
     public var workouts: [WorkoutRecord]
     public var recently_deleted: [Deleted]
@@ -398,10 +403,11 @@ public struct HistoryDoc: Codable, Sendable, Equatable {
             let exercises = Dictionary(grouping: try SessionExercise.order(Column("position")).fetchAll(db), by: \.sessionId)
             let sets = Dictionary(grouping: try SetLog.fetchAll(db), by: \.sessionExerciseId)
             let cardio = Dictionary(grouping: try CardioLog.order(Column("position")).fetchAll(db), by: \.sessionId)
+            let kcal = try Calories.all(db)
             let workouts = sessions.map { s in
                 let ex = exercises[s.id] ?? []
                 return WorkoutRecord(StoredWorkout(session: s, exercises: ex, sets: ex.flatMap { sets[$0.id] ?? [] }, cardio: cardio[s.id] ?? []),
-                                     includeNotes: notes)
+                                     includeNotes: notes, kcal: kcal[s.id])
             }
             let trash = try WorkoutTrash.list(db).map {
                 Deleted(trash_id: $0.id, reason: $0.reason, deleted_at: HistoryImport.iso($0.deletedAt), deleted_by: $0.deletedBy,

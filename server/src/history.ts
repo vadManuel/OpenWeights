@@ -69,6 +69,9 @@ export const WorkoutRecord = z.looseObject({
   session_rpe: z.number().optional(),
   notes: z.string().optional(),
   paused_s: z.number().optional(),
+  // 1.2: active calories, Apple Watch's when measured, else the phone's estimate.
+  active_kcal: z.number().optional(),
+  active_kcal_measured: z.boolean().optional(),
   exercises: z.array(WorkoutExercise),
   cardio: z.array(WorkoutCardio),
 });
@@ -183,10 +186,14 @@ export function applyChanges(w: WorkoutRecord, changes: Record<string, unknown>,
   const next: WorkoutRecord = structuredClone(w);
   for (const k of CHANGE_KEYS) if (changes[k] !== undefined) (next as Record<string, unknown>)[k] = structuredClone(changes[k]);
   if (changes.started_at !== undefined) next.local_date = localDate(new Date(next.started_at), timezone);
+  // Worked out from the rest: the phone sends the new number once it applies the change.
+  delete next.active_kcal;
+  delete next.active_kcal_measured;
   return next;
 }
 
-const unmarked = ({ pending: _, ...rest }: ViewWorkout): WorkoutRecord => rest;
+// Calories are derived on the phone, so they never make two versions differ.
+const unmarked = ({ pending: _, active_kcal: _k, active_kcal_measured: _m, ...rest }: ViewWorkout): WorkoutRecord => rest;
 
 export const sameWorkout = (a: WorkoutRecord, b: WorkoutRecord) => JSON.stringify(unmarked(a)) === JSON.stringify(unmarked(b));
 
@@ -400,6 +407,7 @@ export function workoutRow(w: ViewWorkout, rc: RenderContext, deleted?: ViewDele
     exercises: w.exercises.map((e) => exerciseName(e.exercise_id, rc.custom)),
     sets: w.exercises.reduce((n, e) => n + e.sets.length, 0),
     ...(cardioSummary(w, rc.units) ? { cardio: cardioSummary(w, rc.units) } : {}),
+    ...(w.active_kcal !== undefined ? { kcal: w.active_kcal, ...(w.active_kcal_measured ? { kcal_measured: true } : {}) } : {}),
     source: w.source,
     ...(deleted ? { deleted: { at: deleted.deleted_at, by: deleted.deleted_by } } : {}),
     ...((deleted?.pending ?? w.pending) ? { pending: deleted?.pending ?? w.pending } : {}),

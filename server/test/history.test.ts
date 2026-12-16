@@ -101,3 +101,20 @@ describe("import_history", () => {
     expect(big.isError).toBe(true);
   });
 });
+
+describe("calories in the history document", async () => {
+  const { sameWorkout, applyChanges, workoutRow } = await import("../src/history");
+  const w = {
+    session_id: "s1", source: "app", started_at: "2026-12-15T18:00:00Z", ended_at: "2026-12-15T19:04:00Z",
+    local_date: "2026-12-15", exercises: [], cardio: [], active_kcal: 312, active_kcal_measured: true,
+  };
+  it("lists them and never lets them make two versions differ", () => {
+    const row = workoutRow(w as any, { gyms: [], custom: [], units: { load: "lb", distance: "mi" } } as any);
+    expect(row).toMatchObject({ kcal: 312, kcal_measured: true });
+    const { active_kcal: _a, active_kcal_measured: _b, ...bare } = w;
+    expect(sameWorkout(w as any, bare as any)).toBe(true);
+    // An edit drops them until the phone works them out again.
+    const next = applyChanges(w as any, { name: "Upper A" }, "UTC");
+    expect(next.active_kcal).toBeUndefined();
+  });
+});
