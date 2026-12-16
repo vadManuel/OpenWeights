@@ -104,7 +104,10 @@ Where things stand and what's next. Update this as items land.
   other unit show and take its own numbers
 - Plate tree: a plate comes off after 12 weeks under its number; earned again, it slams back
   on in the celebration
-- App color (black and white, pink, cyan), with an icon to match; in the "Everything" export
+- One cyan accent (done, today, links, main actions; the App color picker and its icons are gone)
+- Guided: the last lift gets its reps-left question on a "Plan done" screen before Finish
+- Program weeks run Monday to Sunday; double progression; cardio that grows (week
+  cardio_scale, or progression auto with a ceiling)
 - Move a planned workout to another day (the preview's calendar button), with Undo
 
 ## Next (agreed, not started)
