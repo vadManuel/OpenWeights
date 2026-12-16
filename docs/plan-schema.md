@@ -119,6 +119,7 @@ interface Block {
   type: "straight" | "superset" | "circuit" | "cardio";
   phase?: "warmup" | "main" | "cooldown"; // default main; warmup/cooldown are optional rounds:
                                           // run first/last, skippable in one tap, left out of completion
+                                          // their loaded moves take a fixed load (progression fixed), not rpe
   // straight: exactly 1 exercise, all sets, then move on
   // superset: 2–4 exercises, alternated set by set
   // circuit:  1–10 exercises, each with one SetGroup of count 1
@@ -180,7 +181,7 @@ interface Intensity {
 |---|---|
 | `auto` | RPE/% targets resolve from the current e1RM. This is right for nearly everything. |
 | `double` | Reps climb within the range. When every set hits the top, the load goes up one step. Useful for dumbbells and machines with big jumps. |
-| `fixed` | Use `load` exactly. For tests, technique work, and fixed implements. |
+| `fixed` | Use `load` exactly. For warm-up and cool-down blocks, rehab, tests, technique work, and fixed implements. |
 
 **No history:** if the user has never done the exercise, the phone runs calibration.
 It starts light, ramps up, and stops at the prescribed RPE. That set seeds the e1RM.

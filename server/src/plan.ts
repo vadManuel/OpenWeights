@@ -43,10 +43,10 @@ const LOAD_KEYS = ["rpe", "pct_e1rm", "pct_of_top", "load"];
 
 export const Intensity = z
   .strictObject({
-    rpe: z.number().min(5).max(10).optional().describe("Target RPE, 5–10. Preferred."),
+    rpe: z.number().min(5).max(10).optional().describe("Target RPE, 5–10. Preferred for working sets."),
     pct_e1rm: z.number().min(0.5).max(1).optional().describe("Fraction of estimated 1RM, e.g. 0.8."),
     pct_of_top: z.number().min(0.5).max(1).optional().describe("Back-off sets: fraction of today's top set."),
-    load: z.number().min(-500).max(2000).optional().describe("Fixed load in the user's units. Only with progression: fixed."),
+    load: z.number().min(-500).max(2000).optional().describe("Fixed load in the user's units. Only with progression: fixed. Suggested for warm-up and cool-down blocks instead of rpe."),
     bodyweight: z.boolean().optional().describe("No external load. rpe optional."),
     assisted: z.boolean().optional().describe("App picks the assistance. Needs rpe."),
   })
@@ -235,7 +235,7 @@ export const Block = z
       "straight: 1 exercise, all sets. superset: 2–4 exercises alternated. circuit: rounds/amrap/emom. cardio: segments.",
     ),
     phase: z.enum(["warmup", "main", "cooldown"]).optional().describe(
-      "Default main. warmup/cooldown blocks are optional rounds the user can skip in one tap; the app runs them first/last whatever their order. Leave them out unless useful. Mobility moves: search_exercises with pattern mobility.",
+      "Default main. warmup/cooldown blocks are optional rounds the user can skip in one tap; the app runs them first/last whatever their order. Leave them out unless useful. Give their loaded moves a fixed load (progression: fixed) or bodyweight, not rpe. Mobility moves: search_exercises with pattern mobility.",
     ),
     exercises: z.array(Prescription).max(10).optional().describe("straight, superset, circuit."),
     rest_between_s: int(0, 300).optional().describe("superset: rest between exercises in a round."),
