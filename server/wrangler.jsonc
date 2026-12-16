@@ -15,7 +15,7 @@
     // Lock-screen clock pushes (src/live.ts). Also needs the APNs key as a secret:
     //   npx wrangler secret put APNS_KEY   (paste the .p8 file's contents)
     // Self-hosting without an app build: remove these and the routes answer 501.
-    "APNS_KEY_ID": "",
+    "APNS_KEY_ID": "W257SBVN28",
     "APNS_TEAM_ID": "YJ7Z4XZL5F",
     "APNS_BUNDLE_ID": "app.openweights.ios"
   },
