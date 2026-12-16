@@ -399,6 +399,8 @@ struct SetRow: View {
                 .accessibilityLabel("Set \(label) done")
             }
             .removableSet(name: "set \(label)", remove: onRemove)
+            // The red lane ends at the row's own edge, not past the card.
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             if isCurrent, let plates {
                 Label(plates, systemImage: "circle.grid.2x1").font(.footnote).monospacedDigit()
                     .foregroundStyle(Palette.secondary).padding(.leading, 40)

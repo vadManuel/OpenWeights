@@ -389,4 +389,15 @@ extension AwardTests {
         let squat = [w("2026-02-02", [("barbell_back_squat", 80, 5)])]
         #expect(awards(squat, today: "2026-02-03", weights: [("2026-01-01", 80)])["bodyweight"]!.isEarned)
     }
+
+    @Test func switchingUnitsNeverChangesWhatsEarned() {
+        // 100 kg squat (two 20 kg plates a side), 45 kg dumbbell, 150 km on foot.
+        let walk = [TrainingLog.Cardio(modality: "walk", durationS: 0, distanceM: 150_000)]
+        let s = [w("2026-02-02", [("barbell_back_squat", 100, 5), ("dumbbell_bench_press", 45, 8)], cardio: walk)]
+        let kg = awards(s, today: "2026-02-03", units: .metric), lb = awards(s, today: "2026-02-03", units: .imperial)
+        for id in ["plates", "dumbbell", "foot", "moved", "longrun"] { #expect(kg[id]!.earned == lb[id]!.earned, "\(id)") }
+        #expect(kg["plates"]!.earned.count == 2 && kg["plates"]!.tiers[1].mark == "100 kg" && lb["plates"]!.tiers[1].mark == "225 lb")
+        #expect(kg["dumbbell"]!.earned.count == 3)
+        #expect(kg["foot"]!.tiers.map(\.mark) == ["16 km", "42.2 km", "161 km", "402 km", "805 km", "1,609 km"])
+    }
 }

@@ -351,17 +351,21 @@ public enum AwardBook {
             out.append(make("bests", "New bests", .stronger, .seal, rule: "Times a lift beat its best estimated 1-rep max.",
                             tiers: [1, 10, 25, 50, 100, 250].map { (Double($0), "\($0)", $0 == 1 ? "A new best" : "\($0) new bests") },
                             timeline: cumulative(bests), text: { n($0) }))
-            let plate = lb ? 45 * Units.kgPerLb : 20.0
-            let bar = plate
-            let clubs = (1...4).map { bar + 2 * plate * Double($0) }
+            // Each tier is one weight whatever the units, so switching units never adds or takes away
+            // a tier: set in pounds, labelled in the round kilos a kg gym loads, which count too
+            // (2.5% leeway: 100 kg, two 20 kg plates a side, is the Two plate club's 225 lb).
+            let leeway = 0.975
+            let clubs: [(lb: Double, kg: String)] = [(135, "60"), (225, "100"), (315, "140"), (405, "180")]
             let clubName = ["One", "Two", "Three", "Four"]
+            let clubLabel = { (c: (lb: Double, kg: String)) in lb ? "\(Int(c.lb)) lb" : "\(c.kg) kg" }
             out.append(make("plates", "Plate clubs", .stronger, .plateClub,
-                            rule: "A barbell set of \(clubs.map { num(units.load(fromKg: $0)) }.joined(separator: ", ")) \(units.load.rawValue): one to four big plates a side on a standard bar.",
-                            tiers: clubs.enumerated().map { i, kg in (kg - 0.3, loadText(kg), "\(clubName[i]) plate club") },
+                            rule: "A barbell set of \(clubs.map { lb ? "\(Int($0.lb))" : $0.kg }.joined(separator: ", ")) \(units.load.rawValue): one to four big plates a side.",
+                            tiers: clubs.enumerated().map { i, c in (c.lb * Units.kgPerLb * leeway, clubLabel(c), "\(clubName[i]) plate club") },
                             timeline: bestSoFar(barbellTop), text: { $0 > 0 ? "best " + loadText($0) : "No barbell lifts yet" }))
-            let hands = lb ? [50.0, 70, 100].map { $0 * Units.kgPerLb } : [22.5, 32.5, 45]
+            let hands: [(lb: Double, kg: String)] = [(50, "22.5"), (70, "32.5"), (100, "45")]
             out.append(make("dumbbell", "Heavy hands", .stronger, .dumbbell, rule: "A set with a dumbbell this heavy.",
-                            tiers: hands.map { ($0 - 0.2, num(units.load(fromKg: $0)), "\(loadText($0)) dumbbells") },
+                            tiers: hands.map { h in (h.lb * Units.kgPerLb * leeway, lb ? "\(Int(h.lb))" : h.kg,
+                                                     "\(lb ? "\(Int(h.lb)) lb" : "\(h.kg) kg") dumbbells") },
                             timeline: bestSoFar(dumbbellTop), text: { $0 > 0 ? "best " + loadText($0) : "Not yet" }))
             var mm = make("memory", "Muscle memory", .stronger, .rosette, rule: "Back to a lift's best after more than four weeks away from it.",
                           tiers: [(1, "Regained", "Muscle memory")], timeline: memory, text: { n($0) })
@@ -380,11 +384,12 @@ public enum AwardBook {
                             tiers: objects.map { ($0.0 * Units.kgPerLb, lb ? "\(short($0.0)) lb" : "\(short($0.0 * Units.kgPerLb)) kg", "Moved \($0.1)") },
                             timeline: cumulative(moved), text: { lb ? "\(short($0 / Units.kgPerLb)) lb" : "\(short($0)) kg" }, icons: objects.map(\.2)))
             let foot = s.flatMap { x in x.cardio.filter { ["run", "walk", "hike"].contains($0.modality) && Self.plausible($0) }.map { (x.day, $0.distanceM ?? 0) } }
-            let footTiers: [Double] = mi ? [10, 26.2, 100, 250, 500, 1000].map { $0 * 1609.344 } : [10, 42.195, 100, 250, 500, 1000].map { $0 * 1000 }
+            // One distance per tier whatever the units (set in miles; the marathon is a marathon).
+            let footTiers: [Double] = [10 * 1609.344, 42_195, 100 * 1609.344, 250 * 1609.344, 500 * 1609.344, 1000 * 1609.344]
             out.append(make("foot", "On foot", .moving, .odometer, rule: "Running, walking and hiking, added up.",
                             tiers: footTiers.map { m in
-                                let v = units.distance(fromMeters: m)
-                                return (m - 1, distText(m, places: abs(v - v.rounded()) > 0.05 ? 1 : 0), "\(distText(m)) on foot")
+                                let places = m == 42_195 ? 1 : 0
+                                return (m - 1, distText(m, places: places), "\(distText(m, places: places)) on foot")
                             },
                             timeline: cumulative(foot), text: { distText($0) }))
             let runs = s.flatMap { x in x.cardio.filter { $0.modality == "run" && Self.plausible($0) }.map { (x.day, $0.distanceM ?? 0) } }
@@ -455,7 +460,8 @@ public enum AwardBook {
         func num(_ v: Double) -> String { TrainingMath.number(TrainingMath.roundedLoad(v)) }
         func loadText(_ kg: Double) -> String { "\(num(units.load(fromKg: kg))) \(units.load.rawValue)" }
         func distText(_ m: Double, places: Int = 1) -> String {
-            "\(TrainingMath.number(units.distance(fromMeters: m), places: places)) \(units.distance.rawValue)"
+            let v = units.distance(fromMeters: m)
+            return "\(places == 0 ? n(v) : TrainingMath.number(v, places: places)) \(units.distance.rawValue)"
         }
         func short(_ v: Double) -> String {
             v >= 1_000_000 ? "\(TrainingMath.number(v / 1_000_000))M" : v >= 10_000 ? "\(Int((v / 1000).rounded()))k" : n(v)
