@@ -95,6 +95,13 @@ public struct InboxApplier: Sendable {
                 }
             }
         case let .program(id, payload):
+            // Programs from now on run in Monday-to-Sunday weeks (ProgramPlan.calendar_weeks).
+            var payload = payload
+            if case .object(var root) = payload, case .object(var program)? = root["program"] {
+                program["calendar_weeks"] = .bool(true)
+                root["program"] = .object(program)
+                payload = .object(root)
+            }
             try PlanRecord(id: id, kind: "program", source: source, receivedAt: now, status: "inbox", payload: payload).save(db)
             try NewExercise.save(payload["program"]?["new_exercises"].flatMap { try? $0.decoded([NewExercise].self) } ?? [], db, now: now)
         case let .gym(gymId, created, change):

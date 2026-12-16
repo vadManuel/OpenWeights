@@ -33,6 +33,22 @@ public struct ProgramPlan: Codable, Sendable, Equatable {
     public var new_exercises: [NewExercise]?
     /// Workouts the user moved to another day on the phone, by entry id ("w2-3") → day.
     public var moved: [String: String]?
+    /// Weeks run Monday to Sunday: week 1 is the rest of the week the program starts in
+    /// (owner, Dec 16). Stamped by the phone on programs it receives from then on; programs
+    /// already running keep 7-day blocks from their start, so logged workouts stay matched.
+    public var calendar_weeks: Bool?
+
+    /// The day week `n` begins: its Monday (week 1: the start date), or the old 7-day blocks.
+    public func weekStart(_ n: Int, calendar: LocalCalendar) -> String {
+        guard calendar_weeks == true else { return calendar.adding(days: 7 * (n - 1), to: start_date) }
+        return n <= 1 ? start_date : calendar.adding(days: 7 * (n - 1), to: calendar.weekStart(start_date))
+    }
+
+    /// Which week a day falls in (1 before the start).
+    public func week(of day: String, calendar: LocalCalendar) -> Int {
+        let from = calendar_weeks == true ? calendar.weekStart(start_date) : start_date
+        return max(1, calendar.days(from: from, to: day) / 7 + 1)
+    }
 }
 
 public struct SessionPlan: Codable, Sendable, Equatable, Identifiable {

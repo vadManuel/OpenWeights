@@ -250,7 +250,7 @@ interface ProgramPlan {
   replaces_program_id?: string;
   name: string;                       // ≤ 32 chars: "Winter strength block"
   intent: string;                     // ≤ 600 chars: goal, split, how it progresses
-  start_date: string;
+  start_date: string;                 // weeks run Mon–Sun: week 1 = start_date to that Sunday
   split: string;                      // "Upper/Lower, 4x/week"
   days?: ("mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun")[];
   templates: SessionPlan[];           // refs "A", "B", …; no date or encouragement

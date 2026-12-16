@@ -370,7 +370,9 @@ export const ProgramPlan = z
       .max(PROGRAM_NAME_MAX, `program names are at most ${PROGRAM_NAME_MAX} characters; put the rest in intent`)
       .describe(`Short title, ≤ ${PROGRAM_NAME_MAX} characters.`),
     intent: z.string().min(1).max(3000).describe("Goal, split, and how it progresses, ≤ 600 chars."),
-    start_date: IsoDate,
+    start_date: IsoDate.describe(
+      "First day of the program. Weeks run Monday to Sunday: week 1 is start_date to that Sunday (shorter if it starts mid-week), week 2 starts the next Monday.",
+    ),
     split: z.string().min(1).max(80),
     days: z.array(Day).max(7).optional(),
     templates: z.array(SessionPlan.omit({ date: true, encouragement: true })).min(1).max(7),

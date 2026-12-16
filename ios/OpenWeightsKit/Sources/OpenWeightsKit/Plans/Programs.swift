@@ -23,14 +23,19 @@ public struct ProgramSchedule: Sendable, Equatable {
         let useDays = (program.days?.count ?? 0) == program.rotation.count
         var out: [Entry] = []
         for week in program.weeks {
-            let weekStart = calendar.adding(days: 7 * (week.week - 1), to: program.start_date)
+            let weekStart = program.weekStart(week.week, calendar: calendar)
+            // Days left in this week: 7, or fewer in a first week that starts mid-week.
+            let monday = program.calendar_weeks == true ? calendar.weekStart(weekStart) : weekStart
+            let span = 7 - calendar.days(from: monday, to: weekStart)
             for (i, ref) in program.rotation.enumerated() {
                 guard var s = templates[ref] else { continue }
                 var date: String
                 if useDays, let day = program.days?[i] {
-                    date = (0..<7).map { calendar.adding(days: $0, to: weekStart) }.first { calendar.weekdayKey($0) == day } ?? weekStart
+                    // Its weekday in this week; a first week that starts after it has none.
+                    guard let d = (0..<span).map({ calendar.adding(days: $0, to: weekStart) }).first(where: { calendar.weekdayKey($0) == day }) else { continue }
+                    date = d
                 } else {
-                    date = calendar.adding(days: i * 7 / max(1, program.rotation.count), to: weekStart)
+                    date = calendar.adding(days: i * span / max(1, program.rotation.count), to: weekStart)
                 }
                 s.ref = "w\(week.week)-\(i + 1)"
                 if let moved = program.moved?[s.ref] { date = moved }

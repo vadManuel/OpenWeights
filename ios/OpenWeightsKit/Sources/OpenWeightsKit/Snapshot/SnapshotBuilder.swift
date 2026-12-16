@@ -370,7 +370,7 @@ public struct SnapshotBuilder: Sendable {
                   case .string(let start) = o["start_date"] ?? .null,
                   case .string(let split) = o["split"] ?? .null else { return nil }
             let weeksList: [JSONValue] = { if case .array(let a) = o["weeks"] ?? .null { return a }; return [] }()
-            let week = max(1, (daysAgo(start) / 7) + 1)
+            let week = p.programPlan?.week(of: today, calendar: cal) ?? max(1, (daysAgo(start) / 7) + 1)
             var phase: String?
             if week <= weeksList.count, case .string(let ph) = weeksList[week - 1]["phase"] ?? .null { phase = ph }
             var intent: String?

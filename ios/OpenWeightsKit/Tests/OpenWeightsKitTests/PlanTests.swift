@@ -140,6 +140,24 @@ struct ProgramTests {
         #expect(s.lastDate == "2027-01-08")
     }
 
+    /// Weeks run Monday to Sunday (owner, Dec 16): a program starting on a Thursday has a
+    /// short first week, and week 2 starts on the next Monday.
+    @Test func calendarWeeksStartOnMonday() throws {
+        var p = try #require(PlanRecord(id: "prog1", kind: "program", source: "outbox", receivedAt: Fixture.now, status: "inbox", payload: Self.program).programPlan)
+        p.start_date = "2026-12-24" // a Thursday
+        p.calendar_weeks = true
+        let s = ProgramSchedule(p, calendar: Fixture.cal)
+        #expect(s.entries.prefix(2).map(\.id) == ["w1-3", "w1-4"]) // Mon and Tue of week 1 are before the start
+        #expect(s.entries.prefix(6).map(\.date) == ["2026-12-24", "2026-12-25", "2026-12-28", "2026-12-29", "2026-12-31", "2027-01-01"])
+        #expect(s.week(containing: "2026-12-27") == 1 && s.week(containing: "2026-12-28") == 2)
+        #expect(p.week(of: "2026-12-27", calendar: Fixture.cal) == 1 && p.week(of: "2026-12-28", calendar: Fixture.cal) == 2)
+        #expect(s.lastDate == "2027-01-08") // week 3 ends with that week's Friday
+
+        // Programs already running keep their 7-day blocks.
+        p.calendar_weeks = nil
+        #expect(ProgramSchedule(p, calendar: Fixture.cal).week(containing: "2026-12-28") == 1)
+    }
+
     @Test func acceptTrackAndFinish() throws {
         let f = try Fixture()
         let programs = Programs(db: f.db, timeZone: Fixture.tz)
