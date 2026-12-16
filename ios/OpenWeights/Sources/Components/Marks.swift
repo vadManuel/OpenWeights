@@ -2,9 +2,10 @@ import OpenWeightsKit
 import SwiftUI
 
 /// Done, planned and missed, by shape (no words): the same everywhere a day or a session shows
-/// its state. Done is a cyan disc with a tick, today a thick cyan ring, planned a thin ink ring.
+/// its state. Done is a cyan disc with a tick, today a thick cyan ring, planned a thin ink ring,
+/// missed a dashed ring, a rest day a dot (inside the ring when it's today).
 enum DayMark {
-    case done, planned, missed, today
+    case done, planned, missed, today, rest, restToday
 
     @MainActor @ViewBuilder func view(size: CGFloat = 28) -> some View {
         switch self {
@@ -17,6 +18,12 @@ enum DayMark {
         case .planned: Circle().strokeBorder(Palette.text, lineWidth: 2).frame(width: size, height: size)
         case .missed: Circle().strokeBorder(Palette.secondary, style: StrokeStyle(lineWidth: 2, dash: [3, 3])).frame(width: size, height: size)
         case .today: Circle().strokeBorder(Palette.accent, lineWidth: max(3, size * 0.14)).frame(width: size, height: size)
+        case .rest, .restToday:
+            ZStack {
+                if self == .restToday { Circle().strokeBorder(Palette.accent, lineWidth: max(3, size * 0.14)) }
+                Circle().fill(Palette.tertiary).frame(width: 5, height: 5)
+            }
+            .frame(width: size, height: size)
         }
     }
 }
@@ -25,6 +32,40 @@ enum DayMark {
 struct DoneMark: View {
     var size: CGFloat = 28
     var body: some View { DayMark.done.view(size: size).accessibilityHidden(true) }
+}
+
+/// The tick at the end of the chosen row in a list of choices (a day, a voice, a backup).
+struct SelectedCheck: View {
+    var body: some View {
+        Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Palette.accentText)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A settings row's icon and title in ink, so a Form's cyan tint stays on what you act on.
+struct RowLabel: View {
+    let title: String
+    let icon: String
+    init(_ title: String, systemImage: String) { self.title = title; self.icon = systemImage }
+    var body: some View { Label(title, systemImage: icon).foregroundStyle(Palette.text) }
+}
+
+/// Segments of a run of steps: reached ones solid cyan, the rest outlined (onboarding's steps,
+/// a program's weeks).
+struct StepBar: View {
+    let count: Int
+    let filled: Int
+    var height: CGFloat = 5
+    var spacing: CGFloat = 4
+    var body: some View {
+        HStack(spacing: spacing) {
+            ForEach(0..<max(count, 1), id: \.self) { k in
+                Capsule().fill(k < filled ? Palette.accent : .clear)
+                    .overlay { if k >= filled { Capsule().strokeBorder(Palette.stroke, lineWidth: 1.5) } }
+                    .frame(height: height)
+            }
+        }
+    }
 }
 
 /// "Mon" over "14": a day at the start of a row.
@@ -39,7 +80,7 @@ struct DateColumn: View {
         let today = day == model.today
         VStack(alignment: .leading, spacing: 0) {
             Text(date?.formatted(.dateTime.weekday(.abbreviated)) ?? "").font(.caption.weight(.bold))
-                .foregroundStyle(today ? Palette.text : Palette.secondary)
+                .foregroundStyle(today ? Palette.accentText : Palette.secondary)
             Text(date?.formatted(.dateTime.day()) ?? "").font(.title3.weight(.bold)).monospacedDigit()
                 .foregroundStyle(dim ? Palette.secondary : Palette.text)
         }

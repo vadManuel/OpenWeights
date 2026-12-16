@@ -291,7 +291,7 @@ struct CelebrationView: View {
     private var header: some View {
         VStack(spacing: 4) {
             Text(c.kind == .history ? "From your history" : "\(c.workoutName) saved")
-                .font(.subheadline.weight(.bold)).foregroundStyle(Palette.secondary)
+                .font(.subheadline.weight(.bold)).foregroundStyle(Palette.accentText)
             if let shown = scoreShown ?? c.score, c.kind == .workout {
                 // "+14" sits centred under the score in a slot of its own, so the score never moves.
                 let big = step == .rank || step == .shelf
@@ -447,7 +447,7 @@ struct CelebrationView: View {
             if awards.count > 1 {
                 HStack(spacing: 6) {
                     ForEach(awards.indices, id: \.self) { k in
-                        Capsule().fill(k <= i ? Palette.text : Palette.well).frame(width: k == i ? 18 : 8, height: 8)
+                        Capsule().fill(k <= i ? Palette.accent : Palette.well).frame(width: k == i ? 18 : 8, height: 8)
                     }
                 }
                 .accessibilityHidden(true)
@@ -531,17 +531,17 @@ struct CelebrationView: View {
                 Button("Done") { dismiss() }.buttonStyle(PrimaryButtonStyle())
                     .opacity(buttonsIn)
                 if !awards.isEmpty {
-                    Button("See all awards") {
+                    Button {
                         dismiss()
                         model.tab = .progress
                         model.progressView = .trends
                         var path = NavigationPath(); path.append(AwardsRoute()); model.progressPath = path
-                    }
-                    .font(.body.weight(.semibold)).foregroundStyle(Palette.text).frame(maxWidth: .infinity, minHeight: 44)
+                    } label: { Text("See all awards").frame(maxWidth: .infinity) }
+                    .buttonStyle(TextActionStyle(font: .body.weight(.semibold)))
                 }
             } else {
-                Button("Skip to shelf") { toShelf() }
-                    .font(.body.weight(.semibold)).foregroundStyle(Palette.secondary).frame(maxWidth: .infinity, minHeight: 52)
+                Button { toShelf() } label: { Text("Skip to shelf").frame(maxWidth: .infinity, minHeight: 52) }
+                    .buttonStyle(TextActionStyle(kind: .quiet, font: .body.weight(.semibold)))
             }
         }
         .padding(.horizontal, 20).padding(.bottom, 4)

@@ -38,9 +38,7 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                ForEach(1...lastStep, id: \.self) { n in Capsule().fill(n <= step ? Palette.accent : Palette.stroke).frame(height: 5) }
-            }
+            StepBar(count: lastStep, filled: step, spacing: 8)
             .padding(.horizontal, 20).padding(.top, 12)
             .accessibilityElement().accessibilityLabel("Step \(step) of \(lastStep)")
 
@@ -130,20 +128,12 @@ struct OnboardingView: View {
         }
         VStack(alignment: .leading, spacing: 10) {
             GroupHeading("Experience", inset: false)
-            Picker("Experience", selection: $experience) {
-                Text("Beginner").tag("beginner")
-                Text("Intermediate").tag("intermediate")
-                Text("Advanced").tag("advanced")
-            }
-            .pickerStyle(.segmented).controlSize(.large)
+            SegmentSwitch(options: [("Beginner", "beginner"), ("Intermediate", "intermediate"), ("Advanced", "advanced")],
+                          selected: experience) { experience = $0 }
         }
         VStack(alignment: .leading, spacing: 10) {
             GroupHeading("Units", inset: false)
-            Picker("Units", selection: $metric) {
-                Text("kg and km").tag(true)
-                Text("lb and mi").tag(false)
-            }
-            .pickerStyle(.segmented).controlSize(.large)
+            SegmentSwitch(options: [("kg and km", true), ("lb and mi", false)], selected: metric) { metric = $0 }
         }
     }
 
@@ -166,7 +156,7 @@ struct OnboardingView: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 6)
         }
-        .tint(Palette.text)
+        .tint(Palette.accentText)
         .card(padding: 0)
         VStack(alignment: .leading, spacing: 10) {
             Text("Have a tape measure? Neck and waist give a body-fat estimate, for closer numbers. Also optional.")
@@ -212,7 +202,7 @@ struct OnboardingView: View {
             ForEach(Catalog.shared.presets) { p in
                 Button { presetId = p.id } label: {
                     CardRow(title: p.name, chevron: false) {
-                        if p.id == presetId { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Palette.accentText) }
+                        if p.id == presetId { SelectedCheck() }
                     }
                 }
                 .buttonStyle(.plain)

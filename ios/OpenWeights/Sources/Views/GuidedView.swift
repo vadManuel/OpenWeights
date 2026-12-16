@@ -254,7 +254,7 @@ struct StepStateLine<Trailing: View>: View {
 
     var body: some View {
         HStack {
-            Text(text).font(.headline).foregroundStyle(Palette.text).lineLimit(2)
+            Text(text).font(.headline).foregroundStyle(Palette.accentText).lineLimit(2)
             Spacer(minLength: 8)
             trailing
         }
@@ -429,9 +429,11 @@ struct SetupCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 if s.isEmpty, let choices {
                     Label("\(choices.labels[0]), or another", systemImage: "slider.horizontal.3").font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.accentText)
                 } else if s.isEmpty {
                     Label(item.isCable ? "Save the pulley and attachment" : { if case .plateLoaded? = item.implement { "Save the sled and seat" } else { "Save the seat setting" } }(),
                           systemImage: "slider.horizontal.3").font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.accentText)
                 } else {
                     if let choices, let m = s.machine, choices.labels.indices.contains(m) {
                         Text(choices.labels[m]).font(.subheadline.weight(.bold))
@@ -732,16 +734,12 @@ struct RestStepView: View {
 
     func topLine(_ w: WorkoutDraft) -> some View {
         HStack {
-            Text("Rest").font(.headline).foregroundStyle(Palette.text)
-            Spacer(minLength: 8)
+            StepStateLine("Rest") { EmptyView() }
             if case let .set(i, j)? = w.lastLoggedStep, let it = w.items[safe: i] {
                 // "Edit set 1" while the same exercise goes on; "Edit last set" once it moves on.
                 let same: Bool = { if case let .set(k, _)? = w.guideStep { return k == i }; return false }()
                 Button(same ? "Edit set \(j + 1)" : "Edit last set") { editing = true }
-                    .font(.subheadline.weight(.bold)).foregroundStyle(Palette.text)
-                    .padding(.horizontal, 14).frame(minHeight: 44)
-                    .overlay { Capsule().strokeBorder(Palette.text, lineWidth: 1.5) }
-                    .contentShape(Capsule())
+                    .buttonStyle(SmallButtonStyle(accent: true))
                     .accessibilityLabel("Edit \(it.name), set \(j + 1)")
                     .sheet(isPresented: $editing) {
                         NavigationStack {
@@ -862,7 +860,7 @@ struct ClockFace: View {
     let seconds: Int
     var fraction: Double? = nil
     var color: Color = Palette.text
-    var barColor: Color = Palette.text
+    var barColor: Color = Palette.accent
     var countsDown = true
     let size: CGFloat
 
@@ -950,7 +948,7 @@ struct BetweenExercises: View {
         let words = { (s: Int) in Duration.seconds(s).formatted(.units(allowed: [.minutes, .seconds], width: .wide)) }
         VStack(spacing: 14) {
             ClockFace(seconds: left > 0 ? left : elapsed, fraction: left > 0 ? Double(left) / Double(target) : 1,
-                      color: left > 0 ? Palette.text : Palette.secondary, barColor: left > 0 ? Palette.text : Palette.done,
+                      color: left > 0 ? Palette.text : Palette.secondary, barColor: Palette.accent,
                       countsDown: left > 0, size: size)
             if left <= 0 {
                 Label("Rested enough", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Palette.accentText)
@@ -1150,9 +1148,7 @@ struct GuideDoneView: View {
             let stats = [(value: "\(minutes(w))", label: "min")] + cells(w)
             StepLayout(spacing: 12) {
                 HStack(spacing: 12) {
-                    Image(systemName: "checkmark").font(.system(size: 22, weight: .heavy)).foregroundStyle(Palette.onDone)
-                        .frame(width: 44, height: 44).background(Palette.done, in: Circle())
-                        .accessibilityHidden(true)
+                    DoneMark(size: 44)
                     Text("Workout done").font(.stamped(titleSize)).foregroundStyle(Palette.text)
                         .lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
                 }

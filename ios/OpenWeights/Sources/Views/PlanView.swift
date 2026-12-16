@@ -82,10 +82,11 @@ struct ProgramCard: View {
         let phase = ProgramPhase.words(schedule.entries.first { $0.week == max(1, week) }?.phase ?? "")
         NavigationLink { ProgramDetail(program: program, schedule: schedule) } label: {
             VStack(alignment: .leading, spacing: 10) {
-                Text((started ? ["Week \(week) of \(schedule.weeks)", phase]
-                      : ["\(schedule.weeks) weeks, starts \(model.relativeDay(start) == "Tomorrow" ? "tomorrow" : model.relativeDay(start))"])
-                    .compactMap { $0 }.joined(separator: ", "))
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary)
+                if started {
+                    StateLine(lead: "Week \(week) of \(schedule.weeks)", rest: phase)
+                } else {
+                    StateLine(lead: "\(schedule.weeks) weeks", rest: "starts \(model.relativeDay(start) == "Tomorrow" ? "tomorrow" : model.relativeDay(start))")
+                }
                 HStack(spacing: 10) {
                     Text(program.name).font(.stamped(titleSize)).foregroundStyle(Palette.text)
                         .multilineTextAlignment(.leading).lineLimit(2).minimumScaleFactor(0.7)
@@ -93,11 +94,7 @@ struct ProgramCard: View {
                     Image(systemName: "chevron.right").font(.body.weight(.bold)).foregroundStyle(Palette.secondary)
                 }
                 HStack(spacing: 4) {
-                    ForEach(1...max(1, schedule.weeks), id: \.self) { w in
-                        Capsule().fill(w <= week ? Palette.text : .clear)
-                            .overlay { if w > week { Capsule().strokeBorder(Palette.stroke, lineWidth: 1.5) } }
-                            .frame(height: 7)
-                    }
+                    StepBar(count: schedule.weeks, filled: week, height: 7)
                 }
                 .padding(.vertical, 2)
                 .accessibilityHidden(true)
@@ -244,21 +241,12 @@ struct DayDots: View {
             ForEach(days) { d in
                 let today = d.day == model.today
                 VStack(spacing: 5) {
-                    ZStack {
-                        switch d.mark(today: model.today) {
-                        case .done:
-                            Circle().fill(Palette.done)
-                            Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(Palette.onDone)
-                        case .planned:
-                            // Today is a thick cyan ring; done days are cyan discs with a tick.
-                            if today { Circle().strokeBorder(Palette.accent, lineWidth: max(3, size * 0.14)) } else { Circle().strokeBorder(Palette.text, lineWidth: 2) }
-                        case .missed: Circle().strokeBorder(Palette.secondary, style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
-                        case .rest:
-                            if today { Circle().strokeBorder(Palette.accent, lineWidth: 3) }
-                            Circle().fill(Palette.tertiary).frame(width: 5, height: 5)
-                        }
+                    switch d.mark(today: model.today) {
+                    case .done: DayMark.done.view(size: size)
+                    case .planned: (today ? DayMark.today : .planned).view(size: size)
+                    case .missed: DayMark.missed.view(size: size)
+                    case .rest: (today ? DayMark.restToday : .rest).view(size: size)
                     }
-                    .frame(width: size, height: size)
                     Text(model.calendar.date(d.day)?.formatted(.dateTime.weekday(.narrow)) ?? "")
                         .font(.caption.weight(today ? .heavy : .semibold))
                         .foregroundStyle(today ? Palette.accentText : Palette.secondary)
@@ -332,7 +320,7 @@ struct PlanDayRows: View {
                     DateColumn(day: day)
                 } trailing: {
                     if item.isNew { TapeTag("New") }
-                    (missed ? DayMark.missed : DayMark.planned).view()
+                    (missed ? DayMark.missed : day == model.today ? .today : .planned).view()
                 }
             }
             .buttonStyle(.plain)
@@ -345,7 +333,6 @@ struct PlanDayRows: View {
 /// No program and nothing new: the Plan tab is where you connect your assistant.
 struct PlanEmptyCard: View {
     @Environment(AppModel.self) private var model
-    @State private var copied = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -362,19 +349,13 @@ struct PlanEmptyCard: View {
             }
             .font(.subheadline).foregroundStyle(Palette.text)
             if let url = model.connectorURL {
-                Button {
-                    UIPasteboard.general.string = url.absoluteString
-                    copied = true
-                } label: { Label(copied ? "Copied" : "Copy connector link", systemImage: copied ? "checkmark" : "doc.on.doc") }
-                    .buttonStyle(PrimaryButtonStyle())
+                CopyButton("Copy connector link", text: url.absoluteString, primary: true, height: 56)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(padding: 20, radius: 28)
-        Button { model.tab = .today } label: {
-            Text("Or start an empty workout on Today ›").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.accentText)
-                .frame(minHeight: 44)
-        }
+        Button { model.tab = .today } label: { LinkLabel("Or start an empty workout on Today") }
+            .buttonStyle(.plain)
         .padding(.horizontal, 4)
     }
 }

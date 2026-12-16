@@ -63,6 +63,7 @@ struct RootView: View {
                 #endif
             } else if !model.onboarded {
                 OnboardingView()
+                    .tint(Palette.accentText)
             } else {
                 TabView(selection: $model.tab) {
                     Tab("Today", systemImage: "dumbbell.fill", value: AppTab.today) { TodayView() }
@@ -107,9 +108,7 @@ struct ToastModifier: ViewModifier {
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(Palette.text)
                     if let undo = model.undo {
-                        Button("Undo") { undo() }
-                            .font(.subheadline.weight(.bold)).foregroundStyle(Palette.accentText)
-                            .frame(minHeight: 44)
+                        Button("Undo") { undo() }.buttonStyle(TextActionStyle(font: .subheadline.weight(.bold)))
                     }
                 }
                 .padding(.horizontal, 16).padding(.vertical, model.undo == nil ? 12 : 2)

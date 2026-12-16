@@ -389,7 +389,7 @@ extension SessionDetail {
                           + c.cardio.map { "\(CardioSection.label($0.modality).lowercased()) \(Int($0.kcal))" }).joined(separator: ", "))
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 8)
-                    Image(systemName: "info.circle").foregroundStyle(Palette.text)
+                    Image(systemName: "info.circle").foregroundStyle(Palette.accentText)
                 }
                 .font(.footnote).foregroundStyle(Palette.secondary)
                 .frame(minHeight: 44).padding(.horizontal, 4)
@@ -658,7 +658,7 @@ struct FocusMusclesView: View {
                             HStack {
                                 Text(Self.label(m)).foregroundStyle(Palette.text)
                                 Spacer()
-                                if on { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Palette.text) }
+                                if on { SelectedCheck() }
                             }
                             .contentShape(Rectangle())
                         }
@@ -921,7 +921,7 @@ struct YouView: View {
                 if DebugFlags.bool("OpenWeightsScrollEnd") { Task { proxy.scrollTo("end", anchor: .bottom) } }
             }
             }
-            .tint(Palette.text)
+            .tint(Palette.accentText)
             .scrollContentBackground(.hidden)
             .screenBackground()
             .navigationTitle("You")
@@ -933,7 +933,7 @@ struct YouView: View {
 
     func row(_ route: YouRoute, _ title: String, _ icon: String, _ value: String) -> some View {
         NavigationLink(value: route) {
-            LabeledContent { Text(value) } label: { Label(title, systemImage: icon) }
+            LabeledContent { Text(value) } label: { RowLabel(title, systemImage: icon) }
         }
     }
 
@@ -987,7 +987,7 @@ struct UnitsRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Label("Units", systemImage: "ruler").foregroundStyle(Palette.text)
+            RowLabel("Units", systemImage: "ruler")
             Spacer(minLength: 8)
             SegmentSwitch(options: [("lb, mi", false), ("kg, km", true)], selected: model.units.load == .kg) {
                 model.setUnits($0 ? .metric : .imperial)
@@ -1145,7 +1145,7 @@ struct RestAlertsRow: View {
             LabeledContent {
                 Text(on ? "On" : "Off").foregroundStyle(Palette.secondary)
             } label: {
-                Label("Rest alerts", systemImage: "bell")
+                RowLabel("Rest alerts", systemImage: "bell")
             }
         }
         .foregroundStyle(Palette.text)
@@ -1175,7 +1175,6 @@ enum YouRoute: Hashable {
 struct YouScreen: View {
     @Environment(AppModel.self) private var model
     let route: YouRoute
-    @State private var copied = false
     @State private var confirmDelete = false
 
     var body: some View {
@@ -1186,7 +1185,7 @@ struct YouScreen: View {
         case .health: HealthView()
         default:
             Form { content }
-                .tint(Palette.text)
+                .tint(Palette.accentText)
                 .toggleStyle(ChalkToggleStyle())
                 .scrollContentBackground(.hidden)
                 .screenBackground()
@@ -1253,10 +1252,7 @@ struct YouScreen: View {
                     }
                     HStack(spacing: 8) {
                         if let url = model.connectorURL {
-                            Button {
-                                UIPasteboard.general.string = url.absoluteString; copied = true
-                            } label: { Label(copied ? "Copied" : "Copy link", systemImage: copied ? "checkmark" : "doc.on.doc") }
-                                .buttonStyle(SecondaryButtonStyle(height: 48, emphasized: true))
+                            CopyButton("Copy link", text: url.absoluteString)
                         }
                         Button { Task { await model.syncNow() } } label: { Label("Sync now", systemImage: "arrow.triangle.2.circlepath") }
                             .buttonStyle(SecondaryButtonStyle(height: 48, emphasized: true))
@@ -1356,7 +1352,7 @@ struct VoicePicker: View {
                                 Text([quality(v), v.language].joined(separator: ", ")).font(.footnote).foregroundStyle(Palette.secondary)
                             }
                             Spacer()
-                            if v.identifier == chosen { Image(systemName: "checkmark").foregroundStyle(Palette.accentText) }
+                            if v.identifier == chosen { SelectedCheck() }
                         }
                         .frame(minHeight: 44)
                     }
@@ -1400,7 +1396,7 @@ struct YourDataSection: View {
                 Text(sub).font(.subheadline).foregroundStyle(Palette.secondary)
             }
             Spacer(minLength: 8)
-            Image(systemName: "square.and.arrow.up").font(.body.weight(.semibold)).foregroundStyle(Palette.text)
+            Image(systemName: "square.and.arrow.up").font(.body.weight(.semibold)).foregroundStyle(Palette.accentText)
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())

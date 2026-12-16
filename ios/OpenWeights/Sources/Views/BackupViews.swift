@@ -30,10 +30,10 @@ struct BackupSection: View {
             .buttonStyle(SecondaryButtonStyle(height: 44, fill: true))
             .disabled(backup.status == .backingUp || backup.status == .restoring || backup.status == .unavailable)
             .listRowBackground(Palette.surface)
-            Toggle(isOn: $backup.enabled) { Label("Back up to iCloud", systemImage: "icloud") }
+            Toggle(isOn: $backup.enabled) { RowLabel("Back up to iCloud", systemImage: "icloud") }
                 .disabled(backup.status == .signedOut || backup.status == .unavailable)
             Button { restoring = true } label: {
-                HStack { Text("Restore from a backup").foregroundStyle(Palette.text); Spacer(); Image(systemName: "chevron.right").foregroundStyle(Palette.tertiary) }
+                HStack { Text("Restore from a backup").foregroundStyle(Palette.text); Spacer(); Chevron() }
             }
             .disabled(backup.status == .signedOut || backup.status == .unavailable)
         } footer: {
@@ -130,7 +130,7 @@ struct RestoreSheet: View {
                                 Button { selected = e.id } label: { row(e) }
                             }
                             if entries.count > 3 && !showAll {
-                                Button("Older backups") { showAll = true }.foregroundStyle(Palette.accentText)
+                                Button("Older backups") { showAll = true }.buttonStyle(TextActionStyle(font: .body))
                             }
                         }
                     }
@@ -201,7 +201,7 @@ struct RestoreSheet: View {
                     .font(.footnote).foregroundStyle(isNewer(e) ? Palette.warning : Palette.secondary)
             }
             Spacer()
-            if selected == e.id { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Palette.accentText) }
+            if selected == e.id { SelectedCheck() }
         }
         .frame(minHeight: 52)
         .contentShape(Rectangle())

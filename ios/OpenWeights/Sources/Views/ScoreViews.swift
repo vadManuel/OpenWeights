@@ -153,7 +153,7 @@ struct ScoreSparkline: View {
                     .foregroundStyle(Palette.text).lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
             }
             if let last = points.last {
-                PointMark(x: .value("Day", cal.date(last.day) ?? .now), y: .value("Score", last.value)).foregroundStyle(Palette.text).symbolSize(60)
+                PointMark(x: .value("Day", cal.date(last.day) ?? .now), y: .value("Score", last.value)).foregroundStyle(Palette.accent).symbolSize(60)
             }
         }
         .chartXAxis(.hidden).chartYAxis(.hidden)
@@ -174,7 +174,7 @@ struct CardioSparkline: View {
                     .foregroundStyle(Palette.secondary).lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
             }
             if let last = weeks.last {
-                PointMark(x: .value("Week", cal.date(last.start) ?? .now), y: .value("Minutes", last.average)).foregroundStyle(Palette.secondary).symbolSize(45)
+                PointMark(x: .value("Week", cal.date(last.start) ?? .now), y: .value("Minutes", last.average)).foregroundStyle(Palette.accent).symbolSize(45)
             }
         }
         .chartXAxis(.hidden).chartYAxis(.hidden)
@@ -384,7 +384,7 @@ struct CardioChart: View {
                     .foregroundStyle(Palette.secondary).lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
             }
             if let last = weeks.last {
-                PointMark(x: .value("Week", cal.date(last.start) ?? .now), y: .value("Minutes", last.average)).foregroundStyle(Palette.secondary).symbolSize(60)
+                PointMark(x: .value("Week", cal.date(last.start) ?? .now), y: .value("Minutes", last.average)).foregroundStyle(Palette.accent).symbolSize(60)
             }
         }
         .chartYScale(domain: 0...top)
@@ -484,7 +484,7 @@ struct ScoreChart: View {
                     }
             }
             if let last = points.last {
-                PointMark(x: .value("Day", cal.date(last.day) ?? .now), y: .value("Score", last.value)).foregroundStyle(Palette.text).symbolSize(110)
+                PointMark(x: .value("Day", cal.date(last.day) ?? .now), y: .value("Score", last.value)).foregroundStyle(Palette.accent).symbolSize(110)
             }
         }
         .chartYScale(domain: y)

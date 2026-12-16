@@ -31,10 +31,10 @@ struct HealthItemsList: View {
                                              ("heart", "Resting heart rate and HRV"), ("bed.double", "Sleep"), ("lungs", "VO\u{2082} max")]
     var body: some View {
         Section("From Health") {
-            ForEach(Self.reads, id: \.1) { Label($0.1, systemImage: $0.0) }
+            ForEach(Self.reads, id: \.1) { RowLabel($0.1, systemImage: $0.0) }
         }
         Section {
-            Label("Workouts you do here", systemImage: "dumbbell")
+            RowLabel("Workouts you do here", systemImage: "dumbbell")
         } header: { Text("To Health") } footer: {
             Text(HealthView.privacy)
         }
@@ -54,7 +54,7 @@ struct HealthView: View {
             .solidRows()
         }
         .toggleStyle(ChalkToggleStyle())
-        .tint(Palette.text)
+        .tint(Palette.accentText)
         .scrollContentBackground(.hidden)
         .screenBackground()
         .navigationTitle("Apple Health")
@@ -75,7 +75,7 @@ struct HealthView: View {
         Section { status }
         Section("From Health") {
             NavigationLink { HealthKindsView() } label: {
-                LabeledContent { Text(HealthKinds.summary(model.health.settings)) } label: { Label("Workouts", systemImage: "figure.run") }
+                LabeledContent { Text(HealthKinds.summary(model.health.settings)) } label: { RowLabel("Workouts", systemImage: "figure.run") }
             }
             metric("Weight", "scalemass", "weight_kg") { "\(TrainingMath.number(model.units.bodyWeight(fromKg: $0))) \(model.units.body_weight.rawValue)" }
             metric("Body fat", "percent", "body_fat_pct") { "\(TrainingMath.number($0, places: 0)) %" }
@@ -145,7 +145,7 @@ struct HealthView: View {
         let m = model.latestMetric(type)
         return LabeledContent {
             Text(m.map { "\(value($0.value)), \(when($0.date, night: night))" } ?? "–")
-        } label: { Label(title, systemImage: symbol) }
+        } label: { RowLabel(title, systemImage: symbol) }
     }
 
     func when(_ day: String, night: Bool) -> String {
@@ -164,12 +164,13 @@ struct HealthKindsView: View {
             Section("Bring in") {
                 ForEach(HealthKinds.all, id: \.modality) { k in
                     Toggle(isOn: Binding(get: { model.health.settings.brings(k.modality) }, set: { model.setHealthKind(k.modality, on: $0) })) {
-                        Label(k.name, systemImage: k.symbol)
+                        RowLabel(k.name, systemImage: k.symbol)
                     }
                 }
             }
         }
-        .tint(Palette.done)
+        .toggleStyle(ChalkToggleStyle())
+        .tint(Palette.accentText)
         .scrollContentBackground(.hidden)
         .screenBackground()
         .navigationTitle("Workouts from Health")
@@ -199,7 +200,7 @@ struct HealthFirstReadSheet: View {
                         ForEach(kinds, id: \.modality) { k in
                             Toggle(isOn: Binding(get: { model.health.settings.brings(k.modality) }, set: { model.setHealthKind(k.modality, on: $0) })) {
                                 HStack {
-                                    Label(k.name, systemImage: k.symbol)
+                                    RowLabel(k.name, systemImage: k.symbol)
                                     Spacer()
                                     Text("\(first.available[k.modality] ?? 0)").foregroundStyle(Palette.secondary).monospacedDigit()
                                 }
@@ -208,7 +209,8 @@ struct HealthFirstReadSheet: View {
                     }
                 }
             }
-            .tint(Palette.done)
+            .toggleStyle(ChalkToggleStyle())
+            .tint(Palette.accentText)
             .scrollContentBackground(.hidden)
             .navigationTitle("Connected")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } } }

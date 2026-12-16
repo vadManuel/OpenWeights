@@ -146,7 +146,7 @@ struct SupportRow<Leading: View>: View {
             leading
             Button { store.tappedSupport = true; open = true } label: {
                 LabeledContent { Text(store.tippedAt == nil ? "" : "Thank you") } label: {
-                    Label("Support OpenWeights", systemImage: "circle.circle")
+                    RowLabel("Support OpenWeights", systemImage: "circle.circle")
                 }
             }
             .foregroundStyle(Palette.text)
@@ -176,9 +176,8 @@ struct SupportReminderCard: View {
                 HStack(spacing: 10) {
                     Button("Leave a tip") { store.tappedSupport = true; open = true }
                         .buttonStyle(SecondaryButtonStyle(height: 48))
-                    Button("Not now") { withAnimation { hidden = true } }
-                        .font(.body.weight(.semibold)).foregroundStyle(Palette.text)
-                        .frame(minWidth: 88, minHeight: 48)
+                    Button { withAnimation { hidden = true } } label: { Text("Not now").frame(minWidth: 88, minHeight: 48) }
+                        .buttonStyle(TextActionStyle(kind: .quiet, font: .body.weight(.semibold)))
                 }
                 .padding(.top, 8)
             }

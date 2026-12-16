@@ -22,7 +22,7 @@ struct IntroView: View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer(minLength: 40)
             Text(intro.title)
-                .font(.subheadline.weight(.bold)).foregroundStyle(Palette.secondary)
+                .font(.subheadline.weight(.bold)).foregroundStyle(Palette.accentText)
                 .opacity(shown > 0 ? 1 : 0)
                 .accessibilityHidden(true)
             FlowLayout(spacing: 9) {

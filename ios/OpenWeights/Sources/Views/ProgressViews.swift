@@ -349,7 +349,7 @@ struct MuscleSection: View {
     static let scale = 30.0
 
     var body: some View {
-        CardGroup(heading: "Work sets, last 7 days", footer: "Green: 10 to 20 sets. Tick: your weekly average.") {
+        CardGroup(heading: "Work sets, last 7 days", footer: "Cyan: 10 to 20 sets. Tick: your weekly average.") {
             ForEach(rows) { row in
                 NavigationLink(value: MuscleRoute(name: row.name)) {
                     HStack(spacing: 10) {

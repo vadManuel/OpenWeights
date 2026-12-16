@@ -45,7 +45,7 @@ struct AwardsView: View {
                                 Text("of \(s.total) earned").font(.title3.weight(.bold)).foregroundStyle(Palette.secondary)
                             }
                             .accessibilityElement(children: .combine)
-                            ProgressView(value: Double(s.earned), total: Double(max(1, s.total))).tint(Palette.text)
+                            ProgressView(value: Double(s.earned), total: Double(max(1, s.total))).tint(Palette.accent)
                                 .accessibilityHidden(true)
                         }
                         if !s.nextUp.isEmpty {
@@ -99,7 +99,7 @@ struct NextUpRow: View {
             AwardArt(award, earned: false, size: 48)
             VStack(alignment: .leading, spacing: 6) {
                 Text(award.next?.title ?? award.name).font(.body.weight(.bold)).foregroundStyle(Palette.text)
-                ProgressView(value: award.fraction).tint(Palette.text)
+                ProgressView(value: award.fraction).tint(Palette.accent)
             }
             Text(progressLine(award)).font(.subheadline.weight(.heavy)).foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.7)
         }
@@ -148,7 +148,7 @@ struct TierPips: View {
     var body: some View {
         HStack(spacing: 4) {
             ForEach(0..<count, id: \.self) { i in
-                Circle().fill(i < earned ? Palette.text : .clear).overlay(Circle().stroke(Palette.stroke, lineWidth: i < earned ? 0 : 1.2))
+                Circle().fill(i < earned ? Palette.done : .clear).overlay(Circle().stroke(Palette.stroke, lineWidth: i < earned ? 0 : 1.2))
                     .frame(width: 6, height: 6)
             }
         }
@@ -247,9 +247,9 @@ struct AwardSheet: View {
                 VStack(spacing: 6) {
                     Text(t.mark.replacingOccurrences(of: "×", with: ""))
                         .font(.caption.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.5)
-                        .foregroundStyle(got ? Palette.onAccent : Palette.secondary)
+                        .foregroundStyle(got ? Palette.onDone : Palette.secondary)
                         .frame(width: 44, height: 44)
-                        .background(Circle().fill(got ? Palette.text : .clear))
+                        .background(Circle().fill(got ? Palette.done : .clear))
                         .overlay(Circle().stroke(got ? .clear : Palette.stroke, style: .init(lineWidth: 1.5, dash: [3, 3])))
                     Text(t.finish).font(.caption2.weight(.semibold)).foregroundStyle(Palette.secondary).lineLimit(1).minimumScaleFactor(0.7)
                 }

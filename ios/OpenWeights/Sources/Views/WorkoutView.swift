@@ -204,9 +204,8 @@ struct ExerciseCard: View {
                             }
                         }
                     }
-                    Button("Add set") { model.addSet(item: index) }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.accentText)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                    Button { model.addSet(item: index) } label: { Text("Add set").frame(maxWidth: .infinity) }
+                        .buttonStyle(TextActionStyle())
                 }
                 .card(padding: 14)
                 .sheet(isPresented: .init(get: { timing != nil }, set: { if !$0 { timing = nil } })) {
@@ -301,8 +300,7 @@ struct CollapsedCard: View {
     var body: some View {
         Button(action: expand) {
             HStack(spacing: 12) {
-                Image(systemName: "checkmark").font(.subheadline.weight(.heavy)).foregroundStyle(Palette.onAccent)
-                    .frame(width: 32, height: 32).background(Palette.accent, in: Circle())
+                DoneMark(size: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.headline).foregroundStyle(Palette.text)
                     Text(summary).font(.footnote).monospacedDigit().foregroundStyle(Palette.secondary)
@@ -410,12 +408,12 @@ struct SetRow: View {
                 HStack(spacing: 8) {
                     if set.hold == true {
                         Button(action: onTime) { Label("Time it", systemImage: "play.fill") }
-                            .buttonStyle(CaptionButtonStyle())
+                            .buttonStyle(SmallButtonStyle())
                     }
                     Button { onHold(set.hold != true) } label: {
                         Label(set.hold == true ? "Reps" : "Hold", systemImage: "arrow.left.arrow.right")
                     }
-                    .buttonStyle(CaptionButtonStyle())
+                    .buttonStyle(SmallButtonStyle())
                     .accessibilityLabel(set.hold == true ? "Switch set \(label) to reps" : "Switch set \(label) to a hold")
                 }
                 .padding(.leading, 40)
@@ -559,7 +557,7 @@ struct GroupCard: View {
                         .font(.caption.weight(.bold)).tracking(0.6).foregroundStyle(Palette.text)
                         .padding(.horizontal, 10).padding(.vertical, 4).background(Palette.well, in: Capsule())
                     Text(roundCaption(done: roundsDone, total: rounds, item: first))
-                        .font(.footnote).foregroundStyle(Palette.secondary)
+                        .font(.footnote).foregroundStyle(roundsDone >= rounds ? Palette.accentText : Palette.secondary)
                 }
                 ForEach(Array(indices.enumerated()), id: \.element) { n, i in
                     if let item = w.items[safe: i] {
@@ -600,9 +598,8 @@ struct GroupCard: View {
                         }
                     }
                 }
-                Button("Add round") { for i in indices { model.addSet(item: i) } }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.accentText)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                Button { for i in indices { model.addSet(item: i) } } label: { Text("Add round").frame(maxWidth: .infinity) }
+                    .buttonStyle(TextActionStyle())
             }
             .card(padding: 14)
             .sheet(isPresented: .init(get: { swapIndex != nil }, set: { if !$0 { swapIndex = nil } })) {
@@ -990,18 +987,6 @@ extension WorkoutDraft {
     }
 }
 
-
-/// A small outlined capsule on a set's caption line (Time it, ⇄ Hold), 44 pt tall.
-struct CaptionButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
-            .padding(.horizontal, 14).frame(minHeight: 44)
-            .overlay { Capsule().strokeBorder(Palette.stroke) }
-            .contentShape(Capsule())
-            .opacity(configuration.isPressed ? 0.6 : 1)
-    }
-}
 
 /// "Time it": counts a hold for one set in the list view, then logs the seconds held.
 struct HoldTimerSheet: View {

@@ -162,7 +162,7 @@ struct WeekDays: View {
                 VStack(spacing: 2) {
                     DayCell(state: k >= 0 && k < chars.count ? chars[k] : "r", isToday: isToday, size: 15)
                     Text(date.formatted(.dateTime.weekday(.narrow))).font(.system(size: 9, weight: isToday ? .heavy : .semibold))
-                        .foregroundStyle(isToday ? WColor.accent : WColor.secondary)
+                        .foregroundStyle(isToday ? WColor.accentText : WColor.secondary)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -247,6 +247,8 @@ enum WColor {
     static let accent = Accent.color(.fill)
     static let done = accent
     static let onAccent = Accent.color(.onFill)
+    /// The accent as small text (today's weekday letter).
+    static let accentText = Accent.color(.text)
     static let hairline = dynamic(0xC3C7C2, 0x3A3D42)
     static let iron = dynamic(0x2E3136, 0xC9CDD2)
     static let steel = dynamic(0x7A8086, 0x9AA0A6)

@@ -42,12 +42,9 @@ struct ClimbRoutesEditor: View {
                 }
             }
             Button { change { $0.append(next(climbs, grades: grades, kinds: kinds)) } } label: {
-                Label("Route", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text)
-                    .padding(.horizontal, 16).frame(minHeight: 44)
-                    .overlay { Capsule().strokeBorder(Palette.stroke, lineWidth: 1.5) }
-                    .contentShape(Capsule())
+                Label("Route", systemImage: "plus")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SmallButtonStyle(accent: true))
             .accessibilityLabel("Add a route")
         }
     }
@@ -179,7 +176,7 @@ struct WallGradesView: View {
                                 }
                             }
                             Spacer()
-                            if grades.scale(kind) == s { Image(systemName: "checkmark").font(.headline).foregroundStyle(Palette.text) }
+                            if grades.scale(kind) == s { SelectedCheck() }
                         }
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
@@ -210,7 +207,7 @@ struct WallGradesView: View {
                             ForEach(left, id: \.self) { name in
                                 Button(name) { update { g in if kind == .boulder { g.boulderColors.append(name) } else { g.ropeColors.append(name) } } }
                             }
-                        } label: { Label("Color", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.text) }
+                        } label: { Label("Color", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.accentText) }
                         .accessibilityLabel("Add a color")
                     }
                 }

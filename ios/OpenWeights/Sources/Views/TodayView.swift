@@ -249,7 +249,6 @@ struct TodayWeek: View {
 /// an answer comes first.
 struct NothingPlanned: View {
     @Environment(AppModel.self) private var model
-    @State private var copied = false
     static let prompt = "Plan this week's workouts with OpenWeights."
 
     var body: some View {
@@ -259,11 +258,7 @@ struct NothingPlanned: View {
                 HeroTitle("Ask your assistant", size: 44).padding(.top, 12)
                 VStack(alignment: .leading, spacing: 14) {
                     Text(Self.prompt).font(.title3.weight(.semibold)).foregroundStyle(Palette.text)
-                    Button {
-                        UIPasteboard.general.string = Self.prompt
-                        copied = true
-                    } label: { Label(copied ? "Copied" : "Copy prompt", systemImage: copied ? "checkmark" : "doc.on.doc") }
-                        .buttonStyle(SecondaryButtonStyle(height: 48, emphasized: true))
+                    CopyButton("Copy prompt", text: Self.prompt)
                 }
                 .card()
                 .padding(.top, 24)
@@ -283,7 +278,6 @@ struct NothingPlanned: View {
 struct ConnectSteps: View {
     @Environment(AppModel.self) private var model
     var compact = false
-    @State private var copied = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? Metrics.headingSpacing : 0) {
@@ -301,11 +295,7 @@ struct ConnectSteps: View {
                 }
                 .font(.body.weight(.medium)).foregroundStyle(Palette.text)
                 if let url = model.connectorURL {
-                    Button {
-                        UIPasteboard.general.string = url.absoluteString
-                        copied = true
-                    } label: { Label(copied ? "Copied" : "Copy connector link", systemImage: copied ? "checkmark" : "doc.on.doc") }
-                        .buttonStyle(SecondaryButtonStyle(height: 50, emphasized: true))
+                    CopyButton("Copy connector link", text: url.absoluteString, height: 50)
                 } else {
                     ProgressView()
                 }
@@ -549,7 +539,7 @@ struct MoveDaySheet: View {
                     if now.map({ $0 < model.today }) ?? true {
                         CardGroup(heading: "Now") {
                             CardRow(title: now.map { model.relativeDay($0) } ?? "Not on a day", chevron: false) {
-                                Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Palette.text)
+                                SelectedCheck()
                             }
                         }
                     }
@@ -559,7 +549,7 @@ struct MoveDaySheet: View {
                                 let here = c.day == now
                                 Button { pick(c.day) } label: {
                                     CardRow(title: model.relativeDay(c.day), value: here ? nil : words(c), chevron: false) {
-                                        if here { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(Palette.text) }
+                                        if here { SelectedCheck() }
                                     }
                                 }
                                 .buttonStyle(.plain)

@@ -179,6 +179,6 @@ struct ActionButtons: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(primary ? ink : .white)
-        .background(primary ? volt : Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(primary ? volt : Color.white.opacity(0.12), in: Capsule())
     }
 }

@@ -180,11 +180,8 @@ struct MachinesChoiceCard: View {
             Text("Which machines are here?").font(.headline).foregroundStyle(Palette.text)
             Text("Tick the machines you have.")
                 .font(.subheadline).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
-            Button(action: choose) {
-                Text("Choose machines").font(.headline).frame(maxWidth: .infinity, minHeight: 50)
-                    .foregroundStyle(Palette.onAccent).background(Palette.accent, in: Capsule())
-            }
-            .buttonStyle(.plain)
+            Button("Choose machines", action: choose)
+            .buttonStyle(PrimaryButtonStyle(height: 50))
             .padding(.top, 8)
         }
         .card()
@@ -396,7 +393,7 @@ struct GymCheckRow: View {
             Button(action: toggle) {
                 HStack(spacing: 12) {
                     Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title2)
-                        .foregroundStyle(on ? Palette.text : Palette.stroke)
+                        .foregroundStyle(on ? Palette.accent : Palette.stroke)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(name).font(.body.weight(.semibold)).foregroundStyle(Palette.text)
                         if let sub { Text(sub).font(.footnote).foregroundStyle(Palette.secondary) }
@@ -415,7 +412,7 @@ struct GymCheckRow: View {
                             Text(detail).font(.subheadline).monospacedDigit()
                                 .foregroundStyle(detailDimmed ? Palette.tertiary : Palette.secondary)
                         }
-                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.tertiary)
+                        Chevron()
                     }
                     .frame(minHeight: 50).contentShape(Rectangle())
                 }
@@ -516,10 +513,9 @@ struct NumberChips: View {
                     if let a = adding, a > 0, !values.contains(a) { values.append(a); values.sort() }
                     adding = nil
                 } label: {
-                    Text(addLabel).font(.subheadline.weight(.semibold)).padding(.horizontal, 18).frame(minHeight: 44)
-                        .foregroundStyle(Palette.text).overlay { Capsule().strokeBorder(Palette.stroke, lineWidth: 1.5) }
+                    Text(addLabel)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SmallButtonStyle(accent: true))
                 .disabled((adding ?? 0) <= 0)
             }
         }
@@ -580,10 +576,9 @@ struct DumbbellsEditor: View {
                             if let e = extra, e > 0 { var l = available; if !l.contains(e) { l.append(e) }; store(l) }
                             extra = nil
                         } label: {
-                            Text("+ Pair").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44)
-                                .foregroundStyle(Palette.text).overlay { Capsule().strokeBorder(Palette.stroke, lineWidth: 1.5) }
+                            Text("+ Pair")
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(SmallButtonStyle(accent: true))
                         .disabled((extra ?? 0) <= 0)
                     }
                 }
@@ -843,7 +838,7 @@ struct MachineEditor: View {
                 ChoiceRow(label: "Which one", options: (0..<count).map { (label($0), $0) }, selection: $index)
             } else {
                 Picker("Which one", selection: $index) { ForEach(0..<count, id: \.self) { Text(label($0)).tag($0) } }
-                    .pickerStyle(.menu).tint(Palette.text)
+                    .pickerStyle(.menu).tint(Palette.accentText)
             }
             CardGroup {
                 LabeledField(label: "Name") {
@@ -864,17 +859,14 @@ struct MachineEditor: View {
                     base.wrappedValue = b
                     index = count - 1
                 } label: {
-                    Text("+ Another \(GymArea.name(id).lowercased())").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44)
-                        .foregroundStyle(Palette.text).overlay { Capsule().strokeBorder(Palette.stroke, lineWidth: 1.5) }
+                    Text("+ Another \(GymArea.name(id).lowercased())")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SmallButtonStyle(accent: true))
             }
             Spacer(minLength: 0)
             if index > 0 {
-                Button(role: .destructive) { confirmRemove = true } label: {
-                    Text("Remove").font(.subheadline.weight(.semibold)).padding(.horizontal, 12).frame(minHeight: 44)
-                }
-                .buttonStyle(.plain).foregroundStyle(Palette.danger)
+                Button(role: .destructive) { confirmRemove = true } label: { Text("Remove").padding(.horizontal, 12) }
+                .buttonStyle(TextActionStyle(kind: .destructive))
                 .accessibilityLabel("Remove \(label(index))")
                 .confirmationDialog("Remove \(label(index))?", isPresented: $confirmRemove, titleVisibility: .visible) {
                     Button("Remove", role: .destructive) {
@@ -901,10 +893,9 @@ struct MachineEditor: View {
                     .font(.body).foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
                 if unit != g.unit {
                     Button { m.wrappedValue.unit = g.unit == userUnit ? nil : g.unit } label: {
-                        Text("Mark it in \(g.unit)").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44)
-                            .foregroundStyle(Palette.text).overlay { Capsule().strokeBorder(Palette.stroke, lineWidth: 1.5) }
+                        Text("Mark it in \(g.unit)")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SmallButtonStyle())
                 }
             }
         }

@@ -130,6 +130,38 @@ extension View {
     }
 }
 
+/// A small outlined capsule, 44 pt tall: "Time it" on a set, "+ Pair", "+ Route". `accent` for
+/// actions that add something (cyan text); ink for quieter choices ("Mark it in kg").
+struct SmallButtonStyle: ButtonStyle {
+    var accent = false
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(accent ? Palette.accentText : Palette.text)
+            .padding(.horizontal, 16).frame(minHeight: 44)
+            .overlay { Capsule().strokeBorder(Palette.stroke, lineWidth: 1.5) }
+            .contentShape(Capsule())
+            .opacity(configuration.isPressed ? 0.6 : enabled ? 1 : 0.4)
+    }
+}
+
+/// A text-only action, 44 pt tall: cyan for things you do ("Add set", "Undo", "Older
+/// backups"), grey for a quiet way out ("Not now", "Skip"), red for destructive ones.
+struct TextActionStyle: ButtonStyle {
+    enum Kind { case action, quiet, destructive }
+    var kind: Kind = .action
+    var font: Font = .subheadline.weight(.semibold)
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(font)
+            .foregroundStyle(kind == .action ? Palette.accentText : kind == .quiet ? Palette.secondary : Palette.danger)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
 /// A selectable capsule (goals, equipment).
 struct ChipToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {

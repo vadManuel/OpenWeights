@@ -151,6 +151,34 @@ struct Chevron: View {
     }
 }
 
+/// "Copy link": copies the text, then says "Copied" with a cyan tick. Secondary (outlined) by
+/// default; `primary` when copying is the screen's main action.
+struct CopyButton: View {
+    let title: String
+    let text: String
+    var primary = false
+    var height: CGFloat = 48
+    @State private var copied = false
+    init(_ title: String, text: String, primary: Bool = false, height: CGFloat = 48) {
+        self.title = title; self.text = text; self.primary = primary; self.height = height
+    }
+    var body: some View {
+        let button = Button {
+            UIPasteboard.general.string = text
+            copied = true
+        } label: {
+            Label {
+                Text(copied ? "Copied" : title)
+            } icon: {
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                    .foregroundStyle(primary ? Palette.onAccent : copied ? Palette.accentText : Palette.text)
+            }
+        }
+        .sensoryFeedback(.success, trigger: copied)
+        if primary { button.buttonStyle(PrimaryButtonStyle(height: height)) } else { button.buttonStyle(SecondaryButtonStyle(height: height, emphasized: true)) }
+    }
+}
+
 /// "See the exercises ›": a text link with the chevron after it, 44 pt tall.
 struct LinkLabel: View {
     let text: String
