@@ -171,8 +171,8 @@ enum GuideActivity {
             if g?.isPaused == true { s.pausedLeft = w.cardioElapsed(at: .now) } else { s.elapsedFrom = g?.since }
         default:
             s.phase = .done
-            s.title = "Workout done"
-            s.detail = "Open OpenWeights to save it"
+            s.title = w.planId != nil ? "Plan done" : "Workout done"
+            s.detail = "Finish on your phone"
             s.progress = "All done"
         }
         if s.hero == nil, s.clockEnd == nil, s.elapsedFrom == nil, s.pausedLeft == nil {

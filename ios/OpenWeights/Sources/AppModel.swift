@@ -399,6 +399,26 @@ final class AppModel {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["rest"])
     }
 
+    /// 20 minutes after guided mode reaches the end without Save, one reminder (the workout's
+    /// time already stopped at the last set, so nothing is lost by saving late).
+    func scheduleUnsavedReminder() {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: ["unsaved"])
+        Task {
+            guard await AppModel.mayNotify() else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Workout not saved"
+            content.body = "Open OpenWeights to finish it."
+            content.sound = .default
+            try? await center.add(UNNotificationRequest(identifier: "unsaved", content: content,
+                                                        trigger: UNTimeIntervalNotificationTrigger(timeInterval: 20 * 60, repeats: false)))
+        }
+    }
+
+    func cancelUnsavedReminder() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["unsaved"])
+    }
+
     /// Only fires if the app isn't in front; in the app, the timer bar shows it.
     private func scheduleRestNotification(at date: Date) {
         let center = UNUserNotificationCenter.current()
@@ -422,6 +442,7 @@ final class AppModel {
             // Guided to the end: the workout ended with its last step, not when Save was tapped.
             let ended = w.guide?.phase == .done ? (w.guide?.since ?? .now) : .now
             let saved = w.doneCount > 0 ? try workouts.finish(w, sessionRpe: rpe, endedAt: ended) : nil
+            cancelUnsavedReminder()
             endRest()
             endGuide()
             activeWorkout = nil
@@ -439,6 +460,7 @@ final class AppModel {
     }
 
     func discardWorkout() {
+        cancelUnsavedReminder()
         endRest()
         endGuide()
         activeWorkout = nil

@@ -839,8 +839,8 @@ struct EffortPicker: View {
                         Text("\(v)").font(.title3.weight(.bold)).monospacedDigit()
                             .foregroundStyle(on ? Palette.onAccent : Palette.text)
                             .frame(maxWidth: .infinity, minHeight: 58)
-                            .background(on ? Palette.accent : Palette.well, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .contentShape(Rectangle())
+                            .background(on ? Palette.accent : Palette.well, in: Capsule())
+                            .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(v), \(FinishSheet.feel[v] ?? "")")

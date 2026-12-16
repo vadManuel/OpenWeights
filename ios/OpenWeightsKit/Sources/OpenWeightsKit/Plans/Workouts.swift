@@ -81,6 +81,20 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         public var barKind: String? = nil
         /// Bodyweight with assistance: loads are the help, stored negative (−40 = 40 lb of help).
         public var assisted: Bool? = nil
+        /// The plan gave fixed weights (rehab, tests): reps left changes nothing, so it isn't asked.
+        public var fixedLoad: Bool? = nil
+
+        /// Whether "how many more could you have done?" means anything here: the app sets this
+        /// lift's weight from the answer. Not for holds, warm-ups, plain bodyweight moves or
+        /// fixed weights. Weighted and assisted bodyweight moves are asked.
+        public var asksEffort: Bool {
+            guard phase == nil, fixedLoad != true, sets.contains(where: { $0.done && $0.hold != true }) else { return false }
+            switch measure {
+            case .loadReps: return true
+            case .bodyweight: return assisted == true || sets.contains { $0.done && ($0.load ?? 0) > 0 }
+            default: return false
+            }
+        }
 
         /// How one set is measured: a hold set of a rep exercise is measured in seconds.
         public func measure(of set: PlannedSet) -> Measure { set.hold == true ? measure.asHold : measure }
@@ -572,7 +586,8 @@ public struct Workouts: Sendable {
                                    canHold: i.ex?.hold,
                                    lastHold: i.ex?.hold == true ? try lastTime(chosen, measure: i.measure, units: units, holds: true) : nil,
                                    barKind: i.ex.flatMap { resolver.barKind(for: $0, gym: gym) },
-                                   assisted: assisted ? true : nil))
+                                   assisted: assisted ? true : nil,
+                                   fixedLoad: !assisted && !p.sets.isEmpty && p.sets.allSatisfy { $0.intensity.load != nil && $0.intensity.rpe == nil } ? true : nil))
             }
         }
         // Each session of a plan is tracked on its own ("plan:A"), like program sessions, so

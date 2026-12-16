@@ -35,6 +35,8 @@ extension AppModel {
             bridgeClockEnd()
             scheduleLivePush() // asleep (a lock-screen button): the cards ahead changed
         }
+        // Guided to the end but not saved: one nudge later, in case the phone went in a pocket.
+        if w.guide?.phase != before?.phase { w.guide?.phase == .done ? scheduleUnsavedReminder() : cancelUnsavedReminder() }
     }
 
     // MARK: Pushed cards (#3)

@@ -21,7 +21,7 @@ public struct GuideState: Codable, Sendable, Equatable {
         case hold     // a timed set is running
         case cardio   // log a cardio block
         case interval // a cardio interval is running (`interval` says which)
-        case done     // nothing left
+        case done     // nothing left (with `rate` set: the plan's last lift is asked about before Finish)
     }
 
     /// The set (or cardio block) being done, or coming next during a rest. By id, so
@@ -44,8 +44,12 @@ public struct GuideState: Codable, Sendable, Equatable {
     /// the rest actually taken before the next set ("Rested 2:42").
     public var lastLogged: UUID?
     public var lastLoggedAt: Date?
-    /// Exercises (item ids) to ask "how many more could you have done?" about in this rest.
+    /// Exercises (item ids) to ask "how many more could you have done?" about in this rest,
+    /// or, when `done`, about the last lift before Finish.
     public var rate: [UUID]?
+
+    /// Done, but still asking about the last lift: the "Plan done" screen, before Finish.
+    public var isWrappingUp: Bool { phase == .done && rate != nil }
     /// The last whole second a countdown cue was sent for.
     public var cued: Int?
     /// Which cardio interval is running.
@@ -566,7 +570,11 @@ extension WorkoutDraft {
     /// superset or circuit) follows the plan's rest clock; moving on to another exercise
     /// waits until the user taps Continue (owner: only circuits and intervals run on timers).
     mutating func advance(from step: GuideStep, at t: Date) -> [GuideEvent] {
-        guard let next = nextPending(after: guideSteps.firstIndex(of: step)) else { return finishGuide(at: t) }
+        guard let next = nextPending(after: guideSteps.firstIndex(of: step)) else {
+            // The last step: its lift is asked about too, on the "Plan done" screen.
+            if case let .set(i, _) = step { return finishGuide(at: t, rate: rateAfter(item: i)) }
+            return finishGuide(at: t)
+        }
         guard case let .set(i, j) = step else { return waitForNext(next, at: t, rate: nil, target: 0) }
         let rest = restAfter(item: i, set: j) ?? 0
         let run = displayGroups.first { $0.contains(i) } ?? [i]
@@ -575,9 +583,7 @@ extension WorkoutDraft {
         let flows = nextItem == i || (nextItem.map { run.contains($0) } == true && items[i].groupKind != nil && items[i].phase == nil)
         let exerciseDone = run.allSatisfy { k in !items[k].sets.indices.contains { isPending(.set(item: k, set: $0)) } }
         let roundDone = run.count > 1 && run.allSatisfy { k in items[k].sets.count <= j || !isPending(.set(item: k, set: j)) }
-        // Effort is asked after rep sets only: a hold has no "reps left".
-        let asked = run.filter { k in items[k].sets.contains(where: \.done) && !items[k].measure.isTimed }.map { items[$0].id }
-        let rate = exerciseDone && !items[i].measure(of: items[i].sets[j]).isTimed && items[i].phase == nil && !asked.isEmpty ? asked : nil
+        let rate = exerciseDone ? rateAfter(item: i) : nil
         // Before another exercise: the plan's rest shows as a countdown, but it waits for Continue.
         guard flows else { return waitForNext(next, at: t, rate: rate, target: rest) }
         guard rest > 0 else {
@@ -654,9 +660,24 @@ extension WorkoutDraft {
         return []
     }
 
-    mutating func finishGuide(at t: Date) -> [GuideEvent] {
+    /// Who to ask "how many more could you have done?" once item `i`'s exercise (or its
+    /// superset) is finished: each of its lifts whose weight the app sets from the answer.
+    func rateAfter(item i: Int) -> [UUID]? {
+        let run = displayGroups.first { $0.contains(i) } ?? [i]
+        let asked = run.filter { items[$0].asksEffort }.map { items[$0].id }
+        return asked.isEmpty ? nil : asked
+    }
+
+    /// Finish on the "Plan done" screen: on to Workout done (the rating and Save).
+    public mutating func finishWrapUp() {
+        guard guide?.phase == .done else { return }
+        guide?.rate = nil
+    }
+
+    mutating func finishGuide(at t: Date, rate: [UUID]? = nil) -> [GuideEvent] {
         guide?.current = nil
         guide?.restTarget = nil
+        guide?.rate = rate
         guide?.phase = .done
         guide?.endsAt = nil
         guide?.total = nil

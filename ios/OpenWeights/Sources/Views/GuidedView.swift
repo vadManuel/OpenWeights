@@ -19,6 +19,7 @@ struct GuidedView: View {
                     switch (g.phase, w.guideStep) {
                     case let (.set, .set(i, j)?): SetStepView(item: i, set: j)
                     case (.rest, _): RestStepView()
+                    case (.done, _) where g.isWrappingUp: RestStepView()
                     case let (.ready, .set(i, j)?), let (.hold, .set(i, j)?): ClockStepView(item: i, set: j)
                     case let (.ready, .cardio(k)?), let (.interval, .cardio(k)?): IntervalStepView(index: k)
                     case let (.cardio, .cardio(k)?): CardioStepView(index: k)
@@ -383,18 +384,21 @@ struct StepOptions: View {
 /// content scrolls and the buttons stay pinned, so "Set done" is never scrolled away.
 struct StepLayout<Content: View, Bottom: View>: View {
     var spacing: CGFloat = 12
+    /// Scroll the content above the buttons (big text, or more than fits: a superset's questions).
+    var scrolls = false
     @ViewBuilder let content: Content
     @ViewBuilder let bottom: Bottom
     @Environment(\.dynamicTypeSize) private var type
 
-    init(spacing: CGFloat = 12, @ViewBuilder content: () -> Content, @ViewBuilder bottom: () -> Bottom) {
+    init(spacing: CGFloat = 12, scrolls: Bool = false, @ViewBuilder content: () -> Content, @ViewBuilder bottom: () -> Bottom) {
         self.spacing = spacing
+        self.scrolls = scrolls
         self.content = content()
         self.bottom = bottom()
     }
 
     var body: some View {
-        if type.isAccessibilitySize {
+        if type.isAccessibilitySize || scrolls {
             ScrollView {
                 VStack(alignment: .leading, spacing: spacing) { content }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -717,24 +721,27 @@ struct RestStepView: View {
     // get the equipment ready while you rest. No achievements here: they wait for the end.
     var body: some View {
         if let w = model.activeWorkout, let g = w.guide {
-            StepLayout(spacing: 0) {
-                topLine(w)
-                RestFace(guide: g, size: (g.rate?.count ?? 0) > 1 ? 110 : 150)
+            let asked = g.rate?.count ?? 0
+            // Three or more lifts to ask about don't fit above the buttons: the step scrolls.
+            StepLayout(spacing: 0, scrolls: asked > 2) {
+                topLine(w, title: g.isWrappingUp ? (w.planId != nil ? "Plan done" : "Last set done") : "Rest")
+                // After the last set the clock is only the time since it: small, the question leads.
+                RestFace(guide: g, size: g.isWrappingUp ? 56 : asked > 1 ? 110 : 150)
                     .padding(.top, 16)
                 Spacer(minLength: 24)
                 if g.rate != nil { RatingView().padding(.bottom, 28) }
                 nextBlock(w)
             } bottom: {
-                restButtons(w, g)
+                if g.isWrappingUp { wrapUpButtons() } else { restButtons(w, g) }
             }
         }
     }
 
     // MARK: Top line
 
-    func topLine(_ w: WorkoutDraft) -> some View {
+    func topLine(_ w: WorkoutDraft, title: String) -> some View {
         HStack {
-            StepStateLine("Rest") { EmptyView() }
+            StepStateLine(title) { EmptyView() }
             if case let .set(i, j)? = w.lastLoggedStep, let it = w.items[safe: i] {
                 // "Edit set 1" while the same exercise goes on; "Edit last set" once it moves on.
                 let same: Bool = { if case let .set(k, _)? = w.guideStep { return k == i }; return false }()
@@ -788,6 +795,16 @@ struct RestStepView: View {
     }
 
     // MARK: Buttons
+
+    /// After the plan's last set: add something, or Finish (on to the rating and Save).
+    func wrapUpButtons() -> some View {
+        HStack(spacing: 10) {
+            Button("Add exercise") { model.showingList = true }
+                .buttonStyle(SecondaryButtonStyle(height: 64, emphasized: true))
+            Button("Finish") { model.guide(automatic: true) { w, _ in w.finishWrapUp(); return [] } }
+                .buttonStyle(PrimaryButtonStyle(height: 64))
+        }
+    }
 
     @ViewBuilder func restButtons(_ w: WorkoutDraft, _ g: GuideState) -> some View {
         let timed = g.endsAt != nil || g.pausedLeft != nil
@@ -1168,12 +1185,13 @@ struct GuideDoneView: View {
                 .padding(.top, 6)
                 EffortPicker(rpe: $rpe).padding(.top, 18)
             } bottom: {
+                Button { model.showingList = true } label: { Label("Add exercise", systemImage: "plus").frame(maxWidth: .infinity) }
+                    .buttonStyle(TextActionStyle(font: .body.weight(.semibold)))
                 HStack(spacing: 10) {
                     Button("Save") { if let rpe { model.finishWorkout(rpe: Double(rpe)) } }
                         .buttonStyle(PrimaryButtonStyle(height: 68))
                         .disabled(rpe == nil)
                     Menu {
-                        Button { model.showingList = true } label: { Label("Add more", systemImage: "plus") }
                         Button(role: .destructive) { confirmDiscard = true } label: { Label("Discard workout", systemImage: "trash") }
                     } label: {
                         Image(systemName: "ellipsis").font(.title3.weight(.bold)).foregroundStyle(Palette.text)

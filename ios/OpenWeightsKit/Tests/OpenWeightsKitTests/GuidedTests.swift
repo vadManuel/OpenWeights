@@ -91,6 +91,47 @@ struct GuidedTests {
         #expect(w.items[0].sets[0].rpe == 10 && w.items[1].sets[0].rpe == 10)
     }
 
+    /// The plan's last lift is asked about too (owner, Dec 16): the workout waits on the
+    /// "Plan done" screen until Finish, then shows Workout done.
+    @Test func lastSetAsksBeforeFinish() {
+        var w = draft([item("squat", group: 0, sets: 1), item("bench", group: 1, sets: 1)])
+        _ = w.startGuide(now: at(0))
+        _ = w.completeStep(now: at(10))
+        _ = w.skipClock(now: at(20))
+        #expect(w.completeStep(now: at(30)) == [.done])
+        #expect(w.guide?.phase == .done && w.guide?.isWrappingUp == true)
+        #expect(w.guide?.rate == [w.items[1].id])
+        #expect(w.guide?.since == at(30)) // the workout's time stops at the last set
+        w.rate(.threePlus)
+        #expect(w.items[1].sets[0].rpe == 7)
+        w.finishWrapUp()
+        #expect(w.guide?.phase == .done && w.guide?.isWrappingUp == false)
+    }
+
+    /// Only lifts whose weight the app sets from the answer are asked: not plain bodyweight
+    /// moves or the plan's fixed weights.
+    @Test func onlyLiftsTheAppLoadsAreAsked() {
+        var press = item("press", group: 0, sets: 1, kind: "superset", between: 0, round: 90)
+        var rehab = item("wrist_curl", group: 0, sets: 1, kind: "superset", between: 0, round: 90)
+        rehab.fixedLoad = true
+        var raise = item("leg_raise", group: 0, sets: 1, kind: "superset", measure: .bodyweight, between: 0, round: 90)
+        raise.sets[0].suggestedLoad = nil
+        raise.sets[0].load = nil
+        press.name = "Press"
+        var w = draft([press, rehab, raise])
+        _ = w.startGuide(now: at(0))
+        _ = w.completeStep(now: at(10))
+        _ = w.completeStep(now: at(20))
+        #expect(w.completeStep(now: at(30)) == [.done])
+        #expect(w.guide?.rate == [w.items[0].id])
+
+        // Nothing to ask: straight to Workout done.
+        var only = draft([raise])
+        _ = only.startGuide(now: at(0))
+        _ = only.completeStep(now: at(10))
+        #expect(only.guide?.phase == .done && only.guide?.isWrappingUp == false)
+    }
+
     @Test func timedSetGetsReadyHoldsAndCuesSwitchSides() {
         var w = draft([item("side_plank", group: 0, sets: 2, rest: 30, measure: .time, time: 40, perSide: true)])
         #expect(w.startGuide(now: at(0)) == [.getReady])
