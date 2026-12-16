@@ -917,9 +917,16 @@ struct YouView: View {
                     row(.export, "Export", "square.and.arrow.up", "")
                 }
                 .solidRows()
-                SupportRow()
-                    .solidRows()
-                    .id("end")
+                SupportRow {
+                    // Cyan by default; on = pink everywhere (app, icon, widgets, Lock Screen).
+                    Toggle(isOn: Binding(get: { AccentStore.shared.accent == .pink },
+                                         set: { AccentStore.shared.accent = $0 ? .pink : .cyan })) {
+                        RowLabel("Pink app color", systemImage: "paintpalette")
+                    }
+                    .toggleStyle(ChalkToggleStyle())
+                }
+                .solidRows()
+                .id("end")
             }
             .onAppear { // simulator screenshots: -OpenWeightsScrollEnd YES
                 if DebugFlags.bool("OpenWeightsScrollEnd") { Task { proxy.scrollTo("end", anchor: .bottom) } }
@@ -1411,7 +1418,7 @@ struct YourDataSection: View {
         let url = FileManager.default.temporaryDirectory.appending(path: "OpenWeights-\(json ? "export" : "workouts")-\(day).\(json ? "json" : "csv")")
         do {
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
-            let data = json ? try DataExport.json(model.db, appVersion: version)
+            let data = json ? try DataExport.json(model.db, appVersion: version, deviceSettings: ["app_color": .string(AccentStore.shared.accent.rawValue)])
                             : Data(try DataExport.csv(model.db, units: model.units).utf8)
             try data.write(to: url, options: .atomic)
             shared = SharedFile(url: url)

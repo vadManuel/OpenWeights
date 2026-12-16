@@ -244,12 +244,13 @@ enum WColor {
     static let text = dynamic(0x17191C, 0xECEEEA)
     static let secondary = dynamic(0x5A6067, 0xA9AEB3)
     static let stroke = dynamic(0x7A8086, 0x737980)
-    /// The cyan accent, as in the app: today, done and Start.
-    static let accent = Accent.color(.fill)
-    static let done = accent
-    static let onAccent = Accent.color(.onFill)
+    /// The accent, as in the app (cyan, or pink): today, done and Start. Read fresh for each
+    /// widget render, so a change shows at the next reload.
+    static var accent: Color { Accent.saved.color(.fill) }
+    static var done: Color { accent }
+    static var onAccent: Color { Accent.saved.color(.onFill) }
     /// The accent as small text (today's weekday letter).
-    static let accentText = Accent.color(.text)
+    static var accentText: Color { Accent.saved.color(.text) }
     static let hairline = dynamic(0xC3C7C2, 0x3A3D42)
     static let iron = dynamic(0x2E3136, 0xC9CDD2)
     static let steel = dynamic(0x7A8086, 0x9AA0A6)

@@ -1,11 +1,14 @@
 import Foundation
 
-/// The app's one accent: cyan (canvas page "Cyan, the one accent"). It marks what to press
-/// (Start, Set done, Finish, links), what's done (ticks, done days and sets) and today, the way the
-/// archived lime design did. `AccentPaletteTests` keeps it readable and apart from Best, errors
-/// and every plate color, for color-blind lifters too. Plain Foundation so the app, the widgets
-/// and the tests share it.
-enum Accent {
+/// The app's one accent: cyan by default, or pink with You › Pink app color (canvas page "Cyan, the
+/// one accent"). It marks what to press (Start, Set done, Finish, links), what's done (ticks, done
+/// days and sets) and today, the way the archived lime design did. The app icon, the widgets and
+/// the Lock Screen follow it. `AccentPaletteTests` keeps both colors readable and apart from Best,
+/// errors and every plate color, for color-blind lifters too. Plain Foundation so the app, the
+/// widgets and the tests share it.
+enum Accent: String, CaseIterable, Sendable {
+    case cyan, pink
+
     struct Tones: Sendable, Equatable {
         /// Buttons, done marks, today's ring, selected chips and switches.
         let fill: UInt32
@@ -16,14 +19,39 @@ enum Accent {
         let text: UInt32
     }
 
-    /// Light mode uses a brighter cyan with white text (the owner's pick, Dec 16): 3.6:1, so labels
-    /// on the fill are big and bold. Increase Contrast moves to a deeper cyan where white is 7.7:1.
-    static func tones(dark: Bool, increasedContrast: Bool = false) -> Tones {
-        switch (dark, increasedContrast) {
-        case (false, false): Tones(fill: 0x0890C0, onFill: 0xFFFFFF, text: 0x0C6A85)
-        case (true, false): Tones(fill: 0x2EC7FF, onFill: 0x17191C, text: 0x5CD3FF)
-        case (false, true): Tones(fill: 0x0A5A70, onFill: 0xFFFFFF, text: 0x0A5A70)
-        case (true, true): Tones(fill: 0x8FE0FF, onFill: 0x17191C, text: 0x8FE0FF)
+    /// Light-mode cyan is a brighter cyan with white text (the owner's pick, Dec 16): 3.6:1, so
+    /// labels on the fill are big and bold. Increase Contrast moves to deeper tones.
+    func tones(dark: Bool, increasedContrast: Bool = false) -> Tones {
+        switch (self, dark, increasedContrast) {
+        case (.cyan, false, false): Tones(fill: 0x0890C0, onFill: 0xFFFFFF, text: 0x0C6A85)
+        case (.cyan, true, false): Tones(fill: 0x2EC7FF, onFill: 0x17191C, text: 0x5CD3FF)
+        case (.cyan, false, true): Tones(fill: 0x0A5A70, onFill: 0xFFFFFF, text: 0x0A5A70)
+        case (.cyan, true, true): Tones(fill: 0x8FE0FF, onFill: 0x17191C, text: 0x8FE0FF)
+        case (.pink, false, false): Tones(fill: 0xC42A82, onFill: 0xFFFFFF, text: 0xB0246F)
+        case (.pink, true, false): Tones(fill: 0xEC5AA8, onFill: 0x17191C, text: 0xF7A0CF)
+        case (.pink, false, true): Tones(fill: 0x9E1D67, onFill: 0xFFFFFF, text: 0x9E1D67)
+        case (.pink, true, true): Tones(fill: 0xF7A0CF, onFill: 0x17191C, text: 0xF7A0CF)
         }
+    }
+
+    /// The alternate app icon in this color (asset catalog name); nil = the main (cyan) icon.
+    var iconName: String? {
+        switch self {
+        case .cyan: nil
+        case .pink: "AppIconPink"
+        }
+    }
+
+    /// Kept in the App Group, so the widgets and the Live Activity draw in the same color. A new
+    /// key: the old App color setting ("accentColor") is ignored, so every phone starts on cyan.
+    static let appGroup = "group.app.openweights.ios"
+    static let storageKey = "accent"
+
+    static var saved: Accent {
+        UserDefaults(suiteName: appGroup)?.string(forKey: storageKey).flatMap(Accent.init(rawValue:)) ?? .cyan
+    }
+
+    func save() {
+        UserDefaults(suiteName: Self.appGroup)?.set(rawValue, forKey: Self.storageKey)
     }
 }

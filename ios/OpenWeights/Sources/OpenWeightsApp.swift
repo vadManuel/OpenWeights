@@ -14,9 +14,7 @@ struct OpenWeightsApp: App {
                     .environment(model)
                     .onOpenURL { model.handle(url: $0) }
                     .task { SupportStore.shared.start() }
-                    .task { // the alternate (App color) icons are gone: back to the one cyan icon
-                        if UIApplication.shared.alternateIconName != nil { try? await UIApplication.shared.setAlternateIconName(nil) }
-                    }
+                    .task { AccentStore.shared.syncIcon() } // the icon is in the accent's color
                     .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in model.dayChanged() }
                     .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange).receive(on: RunLoop.main)) { _ in model.dayChanged() }
                     #if DEBUG
@@ -76,6 +74,10 @@ struct RootView: View {
                 #if DEBUG
                 .onAppear { // simulator checks: -OpenWeightsTab today|plan|progress|history|you|gyms|settings
                     if let name = UserDefaults.standard.string(forKey: "OpenWeightsTab") { model.open(tabNamed: name) }
+                    // -OpenWeightsAccent cyan|pink
+                    if let a = UserDefaults.standard.string(forKey: "OpenWeightsAccent").flatMap(Accent.init(rawValue:)) {
+                        AccentStore.shared.accent = a
+                    }
                 }
                 #endif
                 .tint(Palette.accentText)

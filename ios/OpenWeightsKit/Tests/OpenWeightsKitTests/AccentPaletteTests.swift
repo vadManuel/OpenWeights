@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-/// The cyan accent must stay readable and must not be mistaken for a color that already means
+/// Both accents (cyan, and pink from You › Pink app color) must stay readable and must not be mistaken for a color that already means
 /// something. `Accent` lives in ios/OpenWeights/Shared and is linked into this target
 /// (Shared/AccentPalette.swift) so the rule runs with `swift test`.
 struct AccentPaletteTests {
@@ -16,14 +16,14 @@ struct AccentPaletteTests {
                "plate blue": 0x2B4FB0, "plate green": 0x7FD9A3, "plate yellow": 0xEBC03A],
     ]
 
-    @Test func readable() {
+    @Test(arguments: Accent.allCases) func readable(accent: Accent) {
         for dark in [false, true] {
             for high in [false, true] {
-                let t = Accent.tones(dark: dark, increasedContrast: high)
-                let mode = "\(dark ? "dark" : "light")\(high ? ", Increase Contrast" : "")"
+                let t = accent.tones(dark: dark, increasedContrast: high)
+                let mode = "\(accent) \(dark ? "dark" : "light")\(high ? ", Increase Contrast" : "")"
                 // Light mode's white on bright cyan was the owner's pick (Dec 16): 3:1, so labels on
                 // the fill are big and bold. Everywhere else, and under Increase Contrast, 4.5:1.
-                let onFill = !dark && !high ? 3.0 : 4.5
+                let onFill = accent == .cyan && !dark && !high ? 3.0 : 4.5
                 #expect(ColorMath.contrast(t.fill, t.onFill) >= onFill, "\(mode): text on the fill")
                 #expect(ColorMath.contrast(t.fill, Self.floor[dark]!) >= 3, "\(mode): fill on the floor")
                 #expect(ColorMath.contrast(t.fill, Self.card[dark]!) >= 3, "\(mode): fill on a card")
@@ -36,12 +36,12 @@ struct AccentPaletteTests {
 
     /// Far from Best, errors and the plates: clearly apart in normal vision, and still apart for
     /// deuteranopes and protanopes.
-    @Test func apartFromRoles() {
+    @Test(arguments: Accent.allCases) func apartFromRoles(accent: Accent) {
         for dark in [false, true] {
             for high in [false, true] {
-                let fill = Accent.tones(dark: dark, increasedContrast: high).fill
+                let fill = accent.tones(dark: dark, increasedContrast: high).fill
                 for (role, color) in Self.roles[dark]! {
-                    let mode = "cyan vs \(role), \(dark ? "dark" : "light")\(high ? ", Increase Contrast" : "")"
+                    let mode = "\(accent) vs \(role), \(dark ? "dark" : "light")\(high ? ", Increase Contrast" : "")"
                     #expect(ColorMath.deltaE(fill, color) >= 35, "\(mode)")
                     #expect(ColorMath.deltaE(fill, color, vision: .deuteranopia) >= 20, "\(mode), deuteranopia")
                     #expect(ColorMath.deltaE(fill, color, vision: .protanopia) >= 20, "\(mode), protanopia")
@@ -51,6 +51,13 @@ struct AccentPaletteTests {
     }
 
     /// The checks catch what the canvas review rejected: dark teal next to done, orange in light mode.
+    /// Cyan is the default; a phone that never flipped the switch stays cyan.
+    @Test func cyanIsTheDefault() {
+        #expect(Accent.allCases == [.cyan, .pink])
+        #expect(Accent.cyan.iconName == nil)
+        #expect(Accent.pink.iconName == "AppIconPink")
+    }
+
     @Test func rejectsTheColorsWeLeftOut() {
         #expect(ColorMath.deltaE(0x3FD0C2, 0x4CC082) < 35) // teal vs the old done green, dark
         #expect(ColorMath.contrast(0xF2661B, 0xE9EAE7) < 3) // orange on the light floor
