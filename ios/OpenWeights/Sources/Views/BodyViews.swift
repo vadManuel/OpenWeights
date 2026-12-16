@@ -287,6 +287,18 @@ struct BodyView: View {
             if DebugFlags.bool("OpenWeightsScrollEnd") { Task { proxy.scrollTo("bodyfat", anchor: .bottom) } }
             #if DEBUG
             if let k = UserDefaults.standard.string(forKey: "OpenWeightsBodyHistory").flatMap(BodyKind.init(rawValue:)) { open = k }
+            // -OpenWeightsAssistantWeight 79: the assistant's weight (kg) for today lands as sync would (redraw check).
+            if let kg = Double(UserDefaults.standard.string(forKey: "OpenWeightsAssistantWeight") ?? "") {
+                Task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    let today = model.today
+                    try? await model.db.writer.write {
+                        try $0.execute(sql: "INSERT OR REPLACE INTO body_metric (id, type, date, value, source) VALUES (?, 'weight_kg', ?, ?, 'assistant')",
+                                       arguments: [UUID().uuidString, today, kg])
+                    }
+                    model.reload()
+                }
+            }
             // -OpenWeightsDeleteLatest tape|calipers|weight: delete the newest after a moment (redraw check).
             if let k = UserDefaults.standard.string(forKey: "OpenWeightsDeleteLatest").flatMap(BodyKind.init(rawValue:)) {
                 Task { try? await Task.sleep(for: .seconds(1.5)); if let d = model.bodyDays(k).first { model.deleteBody(k, d) } }

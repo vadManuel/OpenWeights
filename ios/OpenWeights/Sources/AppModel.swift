@@ -183,6 +183,9 @@ final class AppModel {
 
     func reload() {
         standingCache = nil
+        // Body values can change from outside the Body screens (the assistant, Apple Health):
+        // every reload makes You › Body read them again.
+        bodyRevision += 1
         do {
             account = try db.setting(.account, as: AccountSettings.self)
             units = try db.setting(.units, as: Units.self) ?? .metric
