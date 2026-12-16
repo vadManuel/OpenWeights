@@ -768,24 +768,25 @@ struct RestStepView: View {
     @ViewBuilder func nextBlock(_ w: WorkoutDraft) -> some View {
         switch w.guideStep {
         case let .set(i, j)? where w.items.indices.contains(i) && w.items[i].sets.indices.contains(j):
-            next(name: w.items[i].name, detail: setDetail(w, i, j))
+            // Where the next set sits in its exercise: "Next · Set 3 of 4, last set".
+            next(label: "Next · " + w.setLabel(item: i, set: j), name: w.items[i].name, detail: setDetail(w, i, j))
         case let .cardio(k)? where w.cardio.indices.contains(k):
-            next(name: CardioSection.label(w.cardio[k].modality), detail: w.cardio[k].plan)
+            next(label: "Next", name: CardioSection.label(w.cardio[k].modality), detail: w.cardio[k].plan)
         default:
             EmptyView()
         }
     }
 
-    func next(name: String, detail: String?) -> some View {
-        NameBlock(label: "Next", name: name, detail: detail).padding(.bottom, 20)
+    func next(label: String, name: String, detail: String?) -> some View {
+        NameBlock(label: label, name: name, detail: detail).padding(.bottom, 20)
     }
 
-    /// "Warm-up · Hold 40 s with 10 lb dumbbells"; plates only when the load changes.
+    /// "Hold 40 s with 10 lb dumbbells"; plates only when the load changes.
     func setDetail(_ w: WorkoutDraft, _ i: Int, _ j: Int) -> String {
         var sameLoad = false
         if case let .set(k, m)? = w.lastLoggedStep, k == i, w.items[k].sets.indices.contains(m) { sameLoad = w.items[k].sets[m].load == w.items[i].sets[j].load }
-        let line = w.setInWords(item: i, set: j, unit: model.units.load.rawValue, plates: !sameLoad)
-        return [w.roundName(of: .set(item: i, set: j)), line].compactMap { $0 }.joined(separator: " · ")
+        // "Warm-up" is already in the label above (setLabel).
+        return w.setInWords(item: i, set: j, unit: model.units.load.rawValue, plates: !sameLoad)
     }
 
     // MARK: Buttons

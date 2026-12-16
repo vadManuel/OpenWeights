@@ -6,15 +6,19 @@ import UserNotifications
 /// Guided mode, app side: applies changes to the draft and turns what happened into cues,
 /// notifications and the Live Activity.
 extension AppModel {
-    /// Applies a guide change. `automatic` changes (the clock running out) briefly guard
-    /// the buttons so a tap meant for the old screen doesn't land on the new one.
+    /// Applies a guide change. Any change of screen (a tap or the clock running out) briefly
+    /// guards the buttons, so a second tap meant for the old screen (a double tap on Start,
+    /// landing on Set done) doesn't act on the new one. A tap that would move on again
+    /// while guarded is dropped; pausing, ±15 and rating still go through.
     func guide(automatic: Bool = false, _ change: (inout WorkoutDraft, Date) -> [GuideEvent]) {
         guard var w = activeWorkout else { return }
         let now = Date.now
         let before = w.guide
         let events = change(&w, now)
+        let moved = w.guide?.phase != before?.phase || w.guide?.current != before?.current
+        if moved, !automatic, guideGuarded, now < guideGuardUntil { return }
         if w != activeWorkout { activeWorkout = w }
-        if automatic, w.guide?.phase != before?.phase || w.guide?.current != before?.current {
+        if moved {
             let until = now.addingTimeInterval(0.8)
             guideGuardUntil = until
             guideGuarded = true
@@ -147,13 +151,30 @@ extension AppModel {
         }
     }
 
-    /// Starts guided mode on the open workout, or picks up where it was.
+    /// Starts guided mode on the open workout, or picks up where it was. A rest the list
+    /// started carries on in guided mode, before the next set.
     func enterGuide() {
         showingList = false
         startGuideTicker()
-        guide { w, now in
+        let rest = activeWorkout?.restEndsAt.map { ($0, restTotal ?? $0.timeIntervalSinceNow) }
+        endRest()
+        guide(automatic: true) { w, now in
             if w.guide == nil { return w.startGuide(now: now) }
-            return w.resyncGuide(now: now)
+            let events = w.resyncGuide(now: now)
+            if let (end, total) = rest { w.continueRest(until: end, total: total, now: now) }
+            return w.guide?.phase == .rest ? [] : events
+        }
+    }
+
+    /// A set ticked or unticked in the list while guided mode runs. Unticking one before
+    /// where guided is takes guided back to it (the undo for an accidental Set done);
+    /// ticking one makes it the set the rest screen's Edit opens.
+    func listToggled(item i: Int, set j: Int, done: Bool) {
+        guard activeWorkout?.guide != nil else { return }
+        guide(automatic: true) { w, now in
+            if done { w.noteLogged(.set(item: i, set: j), at: now); return [] }
+            _ = w.rewind(to: .set(item: i, set: j), now: now)
+            return [] // no cue: you're looking at the list
         }
     }
 
@@ -185,6 +206,7 @@ extension AppModel {
             // The planned rest before another exercise is up; it still waits for Continue.
             player.play(.go, say: "Rested. Continue when you're ready.")
             flashCue(Palette.accent)
+            GuideActivity.update(w, units: units) // the island's countdown turns into Rested
         case .tenLeft: player.play(.tenLeft)
         case .pip: player.play(.pip)
         case .halfway(let sides): player.play(.switchSides, say: sides ? "Switch sides." : "Halfway.")

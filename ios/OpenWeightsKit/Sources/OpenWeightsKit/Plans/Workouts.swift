@@ -97,7 +97,14 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
             for k in sets.indices where k > j {
                 let s = sets[k]
                 guard !s.done, s.skipped != true, s.standIn != true, s.hold == new.hold else { continue }
-                if new.load != old.load, s.load == old.load { sets[k].load = new.load }
+                if new.load != old.load {
+                    if s.load == old.load { sets[k].load = new.load }
+                    // A set planned at another weight (a back-off, a heavier top set) moves by the
+                    // same amount, and never past zero: help stays help, added weight stays added.
+                    else if let o = old.load, let n = new.load, let l = s.load {
+                        sets[k].load = l >= 0 ? max(0, l + n - o) : min(0, l + n - o)
+                    }
+                }
                 if new.reps != old.reps, s.reps == old.reps { sets[k].reps = new.reps }
                 if new.timeS != old.timeS, s.timeS == old.timeS { sets[k].timeS = new.timeS }
                 if new.distanceM != old.distanceM, s.distanceM == old.distanceM { sets[k].distanceM = new.distanceM }

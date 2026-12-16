@@ -86,6 +86,8 @@ func phaseColor(_ p: GuideState.Phase) -> Color { p == .rest || p == .paused ? g
 
 /// Counts down by itself: the system keeps it right with the app asleep.
 struct ClockText: View {
+    /// How far a count-up clock runs: up to 9:59:59, so it's laid out no wider than that.
+    static let countUpLimit: TimeInterval = 10 * 3600 - 1
     let state: GuideState
     var body: some View {
         if let left = state.pausedLeft {
@@ -93,7 +95,10 @@ struct ClockText: View {
         } else if let start = state.clockStart, let end = state.clockEnd, end > start {
             Text(timerInterval: start...end, countsDown: true).monospacedDigit().multilineTextAlignment(.trailing)
         } else if let from = state.elapsedFrom {
-            Text(timerInterval: from...Date.distantFuture, countsDown: false).monospacedDigit().multilineTextAlignment(.trailing)
+            // A bounded range: the text is laid out as wide as the range's longest value, and to
+            // the distant future that's far wider than the island's slot, so nothing showed.
+            Text(timerInterval: from...from.addingTimeInterval(Self.countUpLimit), countsDown: false)
+                .monospacedDigit().multilineTextAlignment(.trailing)
         } else {
             Text(" ")
         }
@@ -120,7 +125,7 @@ struct LockScreenCard: View {
                 }
                 Spacer(minLength: 0)
                 if let startedAt {
-                    Text(timerInterval: startedAt...Date.distantFuture, countsDown: false)
+                    Text(timerInterval: startedAt...startedAt.addingTimeInterval(ClockText.countUpLimit), countsDown: false)
                         .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(grey)
                         .multilineTextAlignment(.trailing).frame(maxWidth: 70, alignment: .trailing)
                         .accessibilityLabel("Workout time")

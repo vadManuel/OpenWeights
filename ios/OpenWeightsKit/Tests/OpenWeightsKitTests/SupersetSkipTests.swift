@@ -89,7 +89,7 @@ struct SupersetSkipTests {
         #expect(w.guide?.endsAt == nil && w.guide?.phase == .rest) // still waits for Continue
     }
 
-    @Test func anEditCarriesDownToOpenSetsThatMatchedButNotUpOrToLoggedOnes() {
+    @Test func anEditCarriesDownToOpenSetsButNotUpOrToLoggedOnes() {
         var it = item("press", group: 0, sets: 5)
         it.sets = it.sets.map { s in var s = s; s.load = 100; s.reps = 8; return s }
         it.sets[3].load = 80 // a back-off set planned lighter
@@ -97,7 +97,8 @@ struct SupersetSkipTests {
         var edited = it.sets[1]
         edited.load = 105; edited.reps = 6
         it.update(set: 1, to: edited)
-        #expect(it.sets.map(\.load) == [100, 105, 105, 80, 100])
+        // The back-off moves by the same 5; reps only follow where they matched.
+        #expect(it.sets.map(\.load) == [100, 105, 105, 85, 100])
         #expect(it.sets.map(\.reps) == [8, 6, 6, 6, 8])
     }
 

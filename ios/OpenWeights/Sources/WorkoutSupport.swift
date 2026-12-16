@@ -65,6 +65,7 @@ extension AppModel {
     /// A set was ticked or unticked. Unticking stops the rest it started.
     func toggled(item: Int, set: Int, done: Bool) {
         if done { setDone(item: item, set: set) } else { endRest() }
+        listToggled(item: item, set: set, done: done)
     }
 
     /// Switches one set between reps and a hold (also in guided mode, before the set starts).
@@ -94,9 +95,10 @@ extension AppModel {
         activeWorkout?.items[i].sets.append(last)
     }
 
-    func removeLastSet(item i: Int) {
-        guard let sets = activeWorkout?.items[safe: i]?.sets, let j = sets.lastIndex(where: { !$0.done }) else { return }
-        activeWorkout?.items[i].sets.remove(at: j)
+    /// A set swiped away in the list. Guided mode, if it was on that set, moves to the next.
+    func removeSet(item i: Int, set j: Int) {
+        guard activeWorkout?.items[safe: i]?.sets[safe: j] != nil else { return }
+        guide(automatic: true) { w, now in _ = w.removeSet(item: i, set: j, now: now); return [] }
     }
 
     func removeExercise(_ i: Int) {

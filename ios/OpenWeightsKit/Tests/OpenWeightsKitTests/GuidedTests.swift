@@ -393,3 +393,56 @@ struct WarmupCooldownTests {
         #expect(warmups == 4 && working == 2)
     }
 }
+
+extension GuidedTests {
+    @Test func uncheckingAnEarlierSetTakesGuidedBackToIt() {
+        var w = draft([item("squat", group: 0, sets: 3), item("row", group: 1, sets: 1)])
+        _ = w.startGuide(now: at(0))
+        _ = w.completeStep(now: at(10)) // set 1
+        _ = w.skipClock(now: at(12))    // Start, then a second tap…
+        _ = w.completeStep(now: at(13)) // …logs set 2 by accident
+        #expect(w.guideStep == .set(item: 0, set: 2) && w.guide?.phase == .rest)
+        w.items[0].sets[1].done = false // unticked in the list
+        #expect(w.rewind(to: .set(item: 0, set: 1), now: at(20)) == [.go(newExercise: true)])
+        #expect(w.guideStep == .set(item: 0, set: 1) && w.guide?.phase == .set && w.guide?.endsAt == nil)
+        _ = w.completeStep(now: at(40))
+        #expect(w.guideStep == .set(item: 0, set: 2)) // then on as usual
+        // A set after where guided is: nothing moves.
+        w.items[1].sets[0].done = true; w.items[1].sets[0].done = false
+        #expect(w.rewind(to: .set(item: 1, set: 0), now: at(41)).isEmpty)
+        #expect(w.guideStep == .set(item: 0, set: 2))
+    }
+
+    @Test func uncheckingASetAfterTheEndPicksGuidedUpAgain() {
+        var w = draft([item("squat", group: 0, sets: 1)])
+        _ = w.startGuide(now: at(0))
+        _ = w.completeStep(now: at(10))
+        #expect(w.guide?.phase == .done)
+        w.items[0].sets[0].done = false
+        _ = w.rewind(to: .set(item: 0, set: 0), now: at(20))
+        #expect(w.guide?.phase == .set && w.guideStep == .set(item: 0, set: 0))
+    }
+
+    @Test func theListsRestCarriesOnInGuidedMode() {
+        var w = draft([item("squat", group: 0, sets: 3)])
+        _ = w.startGuide(now: at(0))
+        w.items[0].sets[0].done = true // ticked in the list
+        w.noteLogged(.set(item: 0, set: 0), at: at(5))
+        _ = w.resyncGuide(now: at(5))
+        w.continueRest(until: at(95), total: 90, now: at(30))
+        #expect(w.guide?.phase == .rest && w.guide?.endsAt == at(95) && w.guideStep == .set(item: 0, set: 1))
+        #expect(w.tick(now: at(96)).contains(.go(newExercise: false)))
+        #expect(w.guide?.phase == .set)
+    }
+
+    @Test func swipingAwayTheSetGuidedIsOnMovesItToTheNext() {
+        var w = draft([item("squat", group: 0, sets: 3), item("row", group: 1, sets: 1)])
+        _ = w.startGuide(now: at(0))
+        _ = w.completeStep(now: at(10))
+        #expect(w.guide?.phase == .rest && w.guideStep == .set(item: 0, set: 1))
+        _ = w.removeSet(item: 0, set: 1, now: at(20))
+        #expect(w.items[0].sets.count == 2 && w.guideStep == .set(item: 0, set: 1) && w.guide?.phase == .rest)
+        _ = w.removeSet(item: 0, set: 0, now: at(21)) // a logged one: guided stays put
+        #expect(w.items[0].sets.count == 1 && w.guideStep == .set(item: 0, set: 0))
+    }
+}

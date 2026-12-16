@@ -430,6 +430,61 @@ extension WorkoutDraft {
         return goTo(next, at: now, from: nil)
     }
 
+    /// A set was unticked in the list. If it comes before where guided mode is (or guided
+    /// mode is done), guided goes back to it and carries on from there: the way to undo an
+    /// accidental Set done. Sets after it that are done stay done and are passed over.
+    /// A running hold or interval isn't cut short for it.
+    public mutating func rewind(to step: GuideStep, now: Date) -> [GuideEvent] {
+        guard let g = guide, g.phase != .hold, g.phase != .interval, isPending(step),
+              let k = guideSteps.firstIndex(of: step) else { return [] }
+        if g.phase != .done, let current = guideIndex, current <= k { return [] }
+        if g.isPaused { resumeGuide(now: now) }
+        guide?.rate = nil
+        guide?.interval = nil
+        return goTo(step, at: now, from: nil)
+    }
+
+    /// Back to guided mode from the list while its rest timer runs: the rest carries on here,
+    /// then the next set. Only in front of a set of reps (a hold has its own get-ready).
+    public mutating func continueRest(until end: Date, total: Double, now: Date) {
+        guard let g = guide, !g.isPaused, g.phase == .set, end > now else { return }
+        guide?.phase = .rest
+        guide?.endsAt = end
+        guide?.total = max(total, end.timeIntervalSince(now))
+        guide?.since = now
+        guide?.heldFrom = nil
+        guide?.cued = nil
+        guide?.restTarget = nil
+    }
+
+    /// A set swiped away in the list. If guided mode was on it (or resting before it), it
+    /// moves to the next set still to do.
+    public mutating func removeSet(item i: Int, set j: Int, now: Date) -> [GuideEvent] {
+        guard items.indices.contains(i), items[i].sets.indices.contains(j) else { return [] }
+        let removed = items[i].sets[j].id
+        let k = guideSteps.firstIndex(of: .set(item: i, set: j))
+        items[i].sets.remove(at: j)
+        guard let g = guide, g.current == removed else { return [] }
+        let steps = guideSteps
+        guard let next = k.flatMap({ steps[min($0, steps.count)...].first(where: isPending) }) ?? steps.first(where: isPending) else {
+            return finishGuide(at: now)
+        }
+        if g.phase == .rest {
+            let nextId = id(of: next)
+            guide?.current = nextId
+            return []
+        }
+        return goTo(next, at: now, from: nil)
+    }
+
+    /// A set ticked in the list counts as the one logged last (the rest screen's Edit).
+    public mutating func noteLogged(_ step: GuideStep, at t: Date) {
+        guard guide != nil else { return }
+        let logged = id(of: step)
+        guide?.lastLogged = logged
+        guide?.lastLoggedAt = t
+    }
+
     // MARK: Internals
 
     /// The clock ran out at `t`.

@@ -109,6 +109,8 @@ struct PrimaryButtonStyle: ButtonStyle {
         configuration.label
             .font(.headline)
             .foregroundStyle(Palette.onAccent)
+            // Room at the ends, so a button sized to its word (a row's Start) stays a capsule (#26).
+            .padding(.horizontal, 18)
             .frame(maxWidth: .infinity, minHeight: height)
             .background(Palette.accent.opacity(enabled ? 1 : 0.4), in: Capsule())
             .contentShape(Capsule())

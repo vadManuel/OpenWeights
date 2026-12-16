@@ -646,6 +646,8 @@ struct RankBarView: View {
     /// The plate that just landed: outlined in chalk.
     var landed: Score.Rank? = nil
     var scale: CGFloat = 1
+    /// Plates still on their way (the celebration): their place is kept, empty.
+    var hidden: Set<Score.Rank> = []
 
     var body: some View {
         let pw = 26 * scale, ph = 150 * scale
@@ -656,16 +658,10 @@ struct RankBarView: View {
             RoundedRectangle(cornerRadius: 2).fill(Palette.steel).overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(Palette.edge, lineWidth: 1) }
                 .frame(width: 8 * scale, height: 28 * scale)
             ForEach(held, id: \.self) { r in
-                RoundedRectangle(cornerRadius: 4 * scale).fill(RankPlate(rank: r).color)
-                    .overlay { RoundedRectangle(cornerRadius: 4 * scale).strokeBorder(r == landed ? Palette.text : Palette.edge, lineWidth: r == landed ? 3 : 1.5) }
-                    .overlay {
-                        if scale >= 0.6 {
-                            Text(Self.number(r.threshold)).font(.stamped(13 * scale, weight: .black))
-                                .foregroundStyle(r == .blue || r == .red ? Color.white : Color(hex: 0x17191C))
-                                .fixedSize().rotationEffect(.degrees(-90))
-                        }
-                    }
+                RankSidePlate(rank: r, landed: r == landed, scale: scale)
                     .frame(width: pw, height: ph)
+                    .opacity(hidden.contains(r) ? 0 : 1)
+                    .anchorPreference(key: RankSlots.self, value: .bounds) { [r: $0] }
                     .transition(.asymmetric(insertion: .scale(scale: 1.6).combined(with: .opacity), removal: .opacity))
             }
             if let next {
@@ -677,6 +673,7 @@ struct RankBarView: View {
                     RoundedRectangle(cornerRadius: 4 * scale).strokeBorder(color, style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
                 }
                 .frame(width: pw, height: ph)
+                .anchorPreference(key: RankSlots.self, value: .bounds) { [next: $0] }
             }
             RoundedRectangle(cornerRadius: 3).fill(Palette.steel).overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(Palette.edge, lineWidth: 1) }
                 .frame(width: 22 * scale, height: 16 * scale)
@@ -689,6 +686,74 @@ struct RankBarView: View {
     }
 
     static func number(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(0))) }
+}
+
+/// Where each rank plate sits on the bar (and the next one's dashed place), for plates
+/// carried onto it.
+struct RankSlots: PreferenceKey {
+    static let defaultValue: [Score.Rank: Anchor<CGRect>] = [:]
+    static func reduce(value: inout [Score.Rank: Anchor<CGRect>], nextValue: () -> [Score.Rank: Anchor<CGRect>]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
+/// A rank plate seen side-on, as it sits on the bar: its number stamped up the edge.
+struct RankSidePlate: View {
+    let rank: Score.Rank
+    var landed = false
+    var scale: CGFloat = 1
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 4 * scale).fill(RankPlate(rank: rank).color)
+            .overlay { RoundedRectangle(cornerRadius: 4 * scale).strokeBorder(landed ? Palette.text : Palette.edge, lineWidth: landed ? 3 : 1.5) }
+            .overlay {
+                if scale >= 0.6 {
+                    Text(RankBarView.number(rank.threshold)).font(.stamped(13 * scale, weight: .black))
+                        .foregroundStyle(rank == .blue || rank == .red ? Color.white : Color(hex: 0x17191C))
+                        .fixedSize().rotationEffect(.degrees(-90))
+                }
+            }
+    }
+}
+
+/// A rank plate on its way to the bar: it shows face-on (`appear`), turns edge-on and
+/// comes round side-on (`flip`), then is carried onto its place (`travel`), growing or
+/// shrinking to fit it. Drawn in its container's space: `face` is where the disc shows,
+/// `slot` its place on the bar.
+struct FlyingPlate: View, Animatable {
+    let rank: Score.Rank
+    var appear: Double
+    var flip: Double
+    var travel: Double
+    let face: CGRect
+    let slot: CGRect
+
+    nonisolated var animatableData: AnimatablePair<Double, AnimatablePair<Double, Double>> {
+        get { .init(appear, .init(flip, travel)) }
+        set { appear = newValue.first; flip = newValue.second.first; travel = newValue.second.second }
+    }
+
+    var body: some View {
+        let d = face.height
+        if flip < 0.5 {
+            // Face-on, turning away: narrower as it turns.
+            RankBumper(rank: rank, top: RankBarView.number(rank.threshold), diameter: d)
+                .scaleEffect(x: max(0.03, cos(flip * .pi)), y: 1)
+                .scaleEffect(0.6 + 0.4 * appear)
+                .opacity(appear)
+                .position(x: face.midX, y: face.midY)
+        } else {
+            // Side-on: the edge comes round, then the plate is carried to the bar.
+            let start = CGRect(x: face.midX - d * slot.width / slot.height / 2, y: face.minY,
+                               width: d * slot.width / slot.height, height: d)
+            let t = min(1, max(0, travel))
+            let r = CGRect(x: start.minX + (slot.minX - start.minX) * t, y: start.minY + (slot.minY - start.minY) * t,
+                           width: start.width + (slot.width - start.width) * t, height: start.height + (slot.height - start.height) * t)
+            RankSidePlate(rank: rank, scale: r.height / 150)
+                .frame(width: r.width * max(0.08, sin((flip - 0.5) * .pi)), height: r.height)
+                .position(x: r.midX, y: r.midY)
+        }
+    }
 }
 
 /// A rank plate seen face-on, small (You, the Trends card): the bumper, no lettering.

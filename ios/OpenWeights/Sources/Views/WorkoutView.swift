@@ -73,13 +73,16 @@ struct WorkoutView: View {
                     .padding(.horizontal, 12).padding(.bottom, 24)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .setSwipeContainer()
                 .screenBackground()
                 .safeAreaBar(edge: .top, spacing: 0) { ProgressHeader(done: workout.doneSetCount, total: workout.plannedSetCount) }
                 .safeAreaInset(edge: .bottom) {
                     if let ends = workout.restEndsAt {
-                        RestTimerBar(endsAt: ends, next: current.flatMap { workout.describe($0) })
+                        // Tapping the clock (not ±15 or Skip) goes back to guided mode, the rest still running.
+                        RestTimerBar(endsAt: ends, next: current.flatMap { workout.describe($0) },
+                                     toGuided: workout.guideSteps.isEmpty ? nil : { model.enterGuide() })
                     } else if !workout.guideSteps.isEmpty {
-                        Button { model.endRest(); model.enterGuide() } label: {
+                        Button { model.enterGuide() } label: {
                             Label(workout.guide == nil ? "Guide me through it" : "Back to guided", systemImage: "play.fill")
                                 .font(.headline).foregroundStyle(Palette.onAccent).frame(maxWidth: .infinity)
                         }
@@ -186,7 +189,7 @@ struct ExerciseCard: View {
                 VStack(alignment: .leading, spacing: 12) {
                     ExerciseHeader(item: item, index: index, collapse: allDone ? { expanded = false } : nil)
                     VStack(spacing: 6) {
-                        ForEach(item.sets.indices, id: \.self) { j in
+                        ForEach(Array(item.sets.enumerated()), id: \.element.id) { j, _ in
                             // Assisted: the help is entered as a positive number and stored negative.
                             SetRow(set: item.assisted == true ? model.assistedBinding(item: index, set: j) : model.binding(item: index, set: j),
                                    label: "\(j + 1)", measure: item.measure(of: item.sets[j]),
@@ -199,6 +202,7 @@ struct ExerciseCard: View {
                                    onTime: { timing = j }) { done in
                                 model.toggled(item: index, set: j, done: done)
                             }
+                            .removableSet(name: "set \(j + 1)") { model.removeSet(item: index, set: j) }
                         }
                     }
                     Button("Add set") { model.addSet(item: index) }
@@ -244,10 +248,6 @@ struct ExerciseHeader: View {
             .padding(.leading, 2)
             Spacer(minLength: 0)
             Menu {
-                Button { model.addSet(item: index) } label: { Label("Add set", systemImage: "plus") }
-                if item.sets.contains(where: { !$0.done }) {
-                    Button { model.removeLastSet(item: index) } label: { Label("Remove last set", systemImage: "minus") }
-                }
                 if item.hasOpenSets {
                     Button { swapping = true } label: { Label("Swap exercise", systemImage: "arrow.left.arrow.right") }
                 }
@@ -591,6 +591,7 @@ struct GroupCard: View {
                                        isCurrent: current == .init(item: i, set: r)) { done in
                                     model.toggled(item: i, set: r, done: done)
                                 }
+                                .removableSet(name: "\(letter)\(n + 1), round \(r + 1)") { model.removeSet(item: i, set: r) }
                             }
                         }
                     }
@@ -708,6 +709,8 @@ struct RestTimerBar: View {
     @Environment(AppModel.self) private var model
     let endsAt: Date
     let next: String?
+    /// Tapping the clock and its words: back to guided mode.
+    var toGuided: (() -> Void)? = nil
     @State private var buzzed = false
 
     var body: some View {
@@ -715,6 +718,8 @@ struct RestTimerBar: View {
             let left = max(0, Int(endsAt.timeIntervalSince(context.date).rounded(.up)))
             let total = max(1, model.restTotal ?? Double(left))
             HStack(spacing: 14) {
+              Button { toGuided?() } label: {
+               HStack(spacing: 14) {
                 ZStack {
                     Circle().stroke(Palette.well, lineWidth: 6)
                     Circle().trim(from: 0, to: CGFloat(Double(left) / total))
@@ -732,6 +737,13 @@ struct RestTimerBar: View {
                     Text(next.map { "Next: \($0)" } ?? "Rest").font(.footnote).foregroundStyle(Palette.secondary).lineLimit(2)
                 }
                 Spacer(minLength: 0)
+               }
+               .contentShape(Rectangle())
+              }
+              .buttonStyle(.plain)
+              .disabled(toGuided == nil)
+              .accessibilityLabel(left == 0 ? "Rest is over" : "Rest, \(left) seconds left")
+              .accessibilityHint(toGuided == nil ? "" : "Back to guided")
                 Button("+15s") { model.extendRest(by: 15) }
                     .buttonStyle(.glass).controlSize(.large)
                 Button(left == 0 ? "Done" : "Skip") { model.endRest() }
@@ -741,7 +753,6 @@ struct RestTimerBar: View {
             .glassEffect(.regular, in: .capsule)
             .padding(.horizontal, 12).padding(.bottom, 4)
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(left == 0 ? "Rest is over" : "Rest, \(left) seconds left")
             .onChange(of: left == 0) { _, over in
                 if over && !buzzed { buzzed = true; UINotificationFeedbackGenerator().notificationOccurred(.success) }
             }
@@ -1032,5 +1043,23 @@ struct HoldTimerSheet: View {
         }
         .presentationDetents([.medium, .large])
         .interactiveDismissDisabled(started != nil)
+    }
+}
+
+extension View {
+    /// Swipe a set away (iOS 27: rows in the workout's scroll view). Earlier systems: long-press.
+    @ViewBuilder func removableSet(name: String, remove: @escaping () -> Void) -> some View {
+        if #available(iOS 27, *) {
+            swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button(role: .destructive, action: remove) { Label("Remove", systemImage: "trash") }
+            }
+            .accessibilityAction(named: "Remove \(name)", remove)
+        } else {
+            contextMenu { Button(role: .destructive, action: remove) { Label("Remove \(name)", systemImage: "trash") } }
+        }
+    }
+
+    @ViewBuilder func setSwipeContainer() -> some View {
+        if #available(iOS 27, *) { swipeActionsContainer() } else { self }
     }
 }

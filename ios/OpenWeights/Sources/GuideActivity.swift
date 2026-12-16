@@ -16,6 +16,14 @@ enum GuideActivity {
             _ = after.tick(now: end)
             s.then = state(after).face
             staleDate = end
+        } else if let up = w.guide?.restUpAt, up > .now, w.guide?.isPaused == false {
+            // Before another exercise: the planned rest counts down, then "Rested" counts on.
+            var after = s
+            after.title = "Rested"
+            after.clockStart = nil; after.clockEnd = nil
+            after.elapsedFrom = w.guide?.since
+            s.then = after.face
+            staleDate = up
         }
         let content = ActivityContent(state: s, staleDate: staleDate)
         if Activity<GuideActivityAttributes>.activities.isEmpty {
@@ -46,8 +54,17 @@ enum GuideActivity {
         case (.rest?, _):
             s.phase = .rest
             s.title = g?.endsAt == nil && g?.pausedLeft == nil ? "Up next" : "Rest"
-            // No clock before another exercise: time since the last set counts up instead.
-            if g?.endsAt == nil, g?.pausedLeft == nil, g?.isPaused == false { s.elapsedFrom = g?.since }
+            // Before another exercise: the planned rest counts down like any rest (it moves on
+            // only with Continue); with none, or once it's up, time since the last set counts up.
+            if g?.endsAt == nil, g?.pausedLeft == nil, g?.isPaused == false {
+                if let up = g?.restUpAt, let since = g?.since, up > .now {
+                    s.title = "Rest"
+                    s.clockStart = since
+                    s.clockEnd = up
+                } else {
+                    s.elapsedFrom = g?.since
+                }
+            }
             s.detail = w.nextLine(units: .metric).map { "Next: \($0)" } ?? "Then you're done"
         case let (.ready?, .set(i, _)?):
             s.phase = .ready
@@ -102,13 +119,15 @@ extension AppModel {
     /// A button on the lock screen or in the Dynamic Island.
     func handleGuideAction(_ action: GuideAction) {
         guideTick() // catch up first: the card may be older than the workout
+        // Not held back by the tap guard: catching up may have just moved the screen on, and the
+        // card's button was pressed for what the card showed.
         switch action {
-        case .setDone: guide { w, now in w.guide?.phase == .set || w.guide?.phase == .cardio ? w.completeStep(now: now) : [] }
-        case .skipRest, .startNow: guide { w, now in w.skipClock(now: now) }
+        case .setDone: guide(automatic: true) { w, now in w.guide?.phase == .set || w.guide?.phase == .cardio ? w.completeStep(now: now) : [] }
+        case .skipRest, .startNow: guide(automatic: true) { w, now in w.skipClock(now: now) }
         case .plus15: guide { w, now in w.extendClock(by: 15, now: now); return [] }
         case .pause: guide { w, now in w.pauseGuide(now: now); return [] }
         case .resume: guide { w, now in w.resumeGuide(now: now); return [] }
-        case .stopHold: guide { w, now in w.stopHold(now: now) }
+        case .stopHold: guide(automatic: true) { w, now in w.stopHold(now: now) }
         }
         if let w = activeWorkout { GuideActivity.update(w, units: units) }
     }
