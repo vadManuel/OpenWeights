@@ -497,6 +497,30 @@ describe("programs and plan management", () => {
     expect((await callJson(client, "save_workout_plan", again)).text).toMatch(/repeats a recent line/);
   });
 
+  it("lets a resave keep its own lines of encouragement, not other plans' lines", async () => {
+    const own = "Small fix, same plan: this one still matters to you.";
+    const other = "Another plan's line that has to stay retired for now.";
+    const { client } = await setup((s) => {
+      s.recent_encouragement = [own, other];
+      s.recent_encouragement_plans = [{ plan_id: "p_old", lines: [own] }, { plan_id: "p_other", lines: [other] }];
+    });
+    const resave = upperPlan();
+    resave.sessions[0]!.encouragement = own;
+    expect((await callJson(client, "save_workout_plan", resave)).text).toMatch(/repeats a recent line/);
+    const r = await callJson(client, "save_workout_plan", { ...resave, supersedes: ["p_old"] });
+    expect(r.isError, r.text).toBe(false);
+    const borrowed = upperPlan();
+    borrowed.sessions[0]!.encouragement = other;
+    expect((await callJson(client, "save_workout_plan", { ...borrowed, supersedes: ["p_old"] })).text).toMatch(/repeats a recent line/);
+  });
+
+  it("says when the phone last synced and hides the lines-by-plan list", async () => {
+    const { client } = await setup((s) => { s.recent_encouragement_plans = [{ plan_id: "p_old", lines: ["x"] }]; });
+    const ctx = await callJson(client, "get_training_context");
+    expect(typeof ctx.body.synced_hours_ago).toBe("number");
+    expect(ctx.body.recent_encouragement_plans).toBeUndefined();
+  });
+
   it("warns when a line of encouragement reads like instructions, and leaves wordplay alone (#20)", async () => {
     const { client } = await setup();
     const save = async (text: string) => {

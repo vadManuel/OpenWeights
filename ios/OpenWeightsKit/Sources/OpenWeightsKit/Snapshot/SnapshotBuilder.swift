@@ -471,7 +471,8 @@ public struct SnapshotBuilder: Sendable {
                       secondary_muscles: $0.secondaryMuscles.nilIfEmpty, equipment: $0.equipment,
                       equipment_alternatives: $0.equipmentAlternatives.nilIfEmpty, added_by: $0.addedBy)
             },
-            recent_encouragement: Self.recentEncouragement(input.plans).nilIfEmpty
+            recent_encouragement: Self.recentEncouragement(input.plans).nilIfEmpty,
+            recent_encouragement_plans: Self.encouragementByPlan(input.plans).nilIfEmpty
         )
     }
 
@@ -485,6 +486,19 @@ public struct SnapshotBuilder: Sendable {
             return []
         }
         return Array(lines.prefix(40))
+    }
+
+    /// Recent plans' lines (the same 40 as `recentEncouragement`), by plan id, newest first.
+    static func encouragementByPlan(_ plans: [PlanRecord]) -> [Snapshot.EncouragementLines] {
+        var left = 40
+        var out: [Snapshot.EncouragementLines] = []
+        for p in plans.sorted(by: { $0.receivedAt > $1.receivedAt }) where left > 0 {
+            let lines = p.workoutPlan.map { $0.sessions.compactMap(\.encouragement) } ?? p.programPlan.map { $0.weeks.flatMap { $0.encouragement ?? [] } } ?? []
+            guard !lines.isEmpty else { continue }
+            out.append(.init(plan_id: p.id, lines: Array(lines.prefix(left))))
+            left -= lines.count
+        }
+        return out
     }
 
     static func isStretch(_ s: LoggedSession) -> Bool {

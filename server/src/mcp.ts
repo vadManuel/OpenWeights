@@ -104,8 +104,16 @@ interface PendingItem extends OutboxItem {
 interface State extends ValidationState {
   outbox: PendingItem[];
   /** Changes saved from chat that the phone hasn't picked up, already overlaid. */
-  pending: { gyms: number; constraints: number; settings: number };
+  pending: { gyms: number; constraints: number; settings: number; other: number };
+  /** Recent lines of encouragement by the plan or program they came with (synced, and waiting to sync). */
+  encouragementByPlan: Map<string, string[]>;
   units: "lb" | "kg";
+}
+
+/** The state with the replaced plans' own lines allowed again: a resave may keep them. */
+function withoutLinesOf(state: State, ids: string[]): State {
+  const own = ids.flatMap((id) => state.encouragementByPlan.get(id) ?? []);
+  return own.length ? { ...state, keepEncouragement: own } : state;
 }
 
 type Loaded = { ok: true; state: State } | { ok: false; result: CallToolResult };
@@ -178,6 +186,22 @@ async function loadState(ctx: ToolContext): Promise<Loaded> {
     ).filter((l): l is string => typeof l === "string"),
   ];
 
+  const encouragementByPlan = new Map<string, string[]>();
+  for (const e of (snapshot.recent_encouragement_plans as { plan_id?: unknown; lines?: unknown }[] | undefined) ?? []) {
+    if (typeof e?.plan_id === "string" && Array.isArray(e.lines)) {
+      encouragementByPlan.set(e.plan_id, e.lines.filter((l): l is string => typeof l === "string"));
+    }
+  }
+  for (const i of outbox) {
+    const lines = i.kind === "plan"
+      ? (i.payload.plan?.sessions ?? []).map((s: { encouragement?: string }) => s.encouragement)
+      : i.kind === "program"
+        ? (i.payload.program?.weeks ?? []).flatMap((w: { encouragement?: string[] }) => w.encouragement ?? [])
+        : [];
+    if (lines.length) encouragementByPlan.set(i.id, lines.filter((l: unknown): l is string => typeof l === "string"));
+  }
+  const handled = new Set(["gym", "constraint", "settings", "plan", "program", "cancel", "program_response"]);
+
   return {
     ok: true,
     state: {
@@ -188,7 +212,11 @@ async function loadState(ctx: ToolContext): Promise<Loaded> {
       today: localDate(ctx.now(), snapshot.timezone),
       recentEncouragement,
       outbox,
-      pending: { gyms: pendingOf("gym").length, constraints: pendingOf("constraint").length, settings: pendingOf("settings").length },
+      pending: {
+        gyms: pendingOf("gym").length, constraints: pendingOf("constraint").length, settings: pendingOf("settings").length,
+        other: outbox.filter((i) => !handled.has(i.kind)).length,
+      },
+      encouragementByPlan,
       units,
     },
   };
@@ -315,8 +343,16 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
       if (state.pending.settings) {
         notes.push("profile, goals and schedule include changes saved from chat; a units change shows after the phone syncs.");
       }
-      const body = selectSections({ ...state.snapshot, gyms: state.gyms, constraints: state.constraints } as Snapshot, sections);
-      return text({ ...(notes.length ? { note: notes.join(" ") } : {}), today: state.today, ...body });
+      if (state.pending.other) {
+        notes.push(
+          `${state.pending.other} other change(s) saved from chat (body measurements, workout edits, notes) aren't in this summary yet, ` +
+            "nor anything the phone works out from them (like the body-fat estimate): they arrive when the phone syncs, within seconds if the app is open.",
+        );
+      }
+      const { recent_encouragement_plans: _byPlan, ...snapshotOut } = state.snapshot;
+      const body = selectSections({ ...snapshotOut, gyms: state.gyms, constraints: state.constraints } as Snapshot, sections);
+      // When the phone last synced, always: values it works out only change when it syncs.
+      return text({ ...(notes.length ? { note: notes.join(" ") } : {}), today: state.today, synced_hours_ago: Math.round(stale.hours * 10) / 10, ...body });
     },
   );
 
@@ -518,7 +554,7 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     {
       title: "Save workout plan",
       description:
-        "Saves one to seven workout sessions to the user's OpenWeights app. Each session is a list of blocks (straight sets, supersets, circuits, cardio) prescribing sets, reps, and effort; the app picks the weights. Treadmill walks, runs and hikes can set incline_pct on each cardio segment; elliptical, indoor bike, stair, row and ski erg blocks can set resistance (the level, or the damper 1–10). Every session needs a short name (≤ 24 characters) and its own line of encouragement, new each time (see recent_encouragement in get_training_context). Before saving, check warm-ups for paired moves (leg swings front-to-back and side-to-side, both sides of one-sided moves). The server checks exercises, gym equipment, injuries, and recovery: errors mean nothing was saved, warnings are worth mentioning to the user.",
+        "Saves one to seven workout sessions to the user's OpenWeights app. Each session is a list of blocks (straight sets, supersets, circuits, cardio) prescribing sets, reps, and effort; the app picks the weights. Treadmill walks, runs and hikes can set incline_pct on each cardio segment; elliptical, indoor bike, stair, row and ski erg blocks can set resistance (the level, or the damper 1–10). Every session needs a short name (≤ 24 characters) and its own line of encouragement, new each time (see recent_encouragement in get_training_context). To change a plan already saved (one session or all of them), save the whole plan again with supersedes: [its plan_id] (list_plans has the ids): the phone replaces the old plan instead of adding a duplicate, and its lines of encouragement may be kept. Before saving, check warm-ups for paired moves (leg swings front-to-back and side-to-side, both sides of one-sided moves). The server checks exercises, gym equipment, injuries, and recovery: errors mean nothing was saved, warnings are worth mentioning to the user.",
       inputSchema: WorkoutPlan,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
@@ -526,7 +562,8 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
       const loaded = await loadState(ctx);
       if (!loaded.ok) return loaded.result;
       const { state } = loaded;
-      const v = validatePlan(plan, state);
+      // A resave (supersedes) may keep the replaced plan's lines of encouragement.
+      const v = validatePlan(plan, withoutLinesOf(state, plan.supersedes ?? []));
       if (v.errors.length) return rejected("Plan", v.errors);
 
       const planId = ulid(ctx.now().getTime());
@@ -554,14 +591,17 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     {
       title: "Save program",
       description:
-        "Saves a multi-week program to the user's OpenWeights app: session templates, a weekly rotation, and one row per week (phase, RPE offset, volume scale). The app generates each week from these and picks the weights. Each week carries one line of encouragement per workout, all different and none a repeat of recent_encouragement. Check warm-ups for paired moves (leg swings front-to-back and side-to-side) before saving. Cardio blocks take incline_pct per segment and resistance per block, as in save_workout_plan. Use save_workout_plan with program_id to override a single upcoming session.",
+        "Saves a multi-week program to the user's OpenWeights app: session templates, a weekly rotation, and one row per week (phase, RPE offset, volume scale). The app generates each week from these and picks the weights. Each week carries one line of encouragement per workout, all different and none a repeat of recent_encouragement, except that a new version of the current program may keep its own lines. Check warm-ups for paired moves (leg swings front-to-back and side-to-side) before saving. Cardio blocks take incline_pct per segment and resistance per block, as in save_workout_plan. Use save_workout_plan with program_id to override a single upcoming session.",
       inputSchema: ProgramPlan,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     async (program) => {
       const loaded = await loadState(ctx);
       if (!loaded.ok) return loaded.result;
-      const v = validateProgram(program, loaded.state);
+      // A new version of the program (or of one still waiting) may keep its lines of encouragement.
+      const current = (loaded.state.snapshot.program as { id?: string } | undefined)?.id;
+      const pendingPrograms = loaded.state.outbox.filter((i) => i.kind === "program").map((i) => i.id);
+      const v = validateProgram(program, withoutLinesOf(loaded.state, [...(current ? [current] : []), ...pendingPrograms]));
       if (v.errors.length) return rejected("Program", v.errors);
       const programId = ulid(ctx.now().getTime());
       await enqueue(ctx, "program", programId, { program_id: programId, created_at: nowIso(), program });

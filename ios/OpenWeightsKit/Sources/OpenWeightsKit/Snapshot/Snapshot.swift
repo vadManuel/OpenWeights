@@ -29,6 +29,14 @@ public struct Snapshot: Codable, Sendable, Equatable {
     public var custom_exercises: [CustomExerciseOut]
     /// The last lines of encouragement the phone received, newest first: the assistant writes new ones (#20).
     public var recent_encouragement: [String]? = nil
+    /// The same lines by the plan or program they came with, so a resave (`supersedes`, or a
+    /// new version of the program) may keep its own lines.
+    public var recent_encouragement_plans: [EncouragementLines]? = nil
+
+    public struct EncouragementLines: Codable, Sendable, Equatable {
+        public var plan_id: String
+        public var lines: [String]
+    }
 
     public struct ProfileOut: Codable, Sendable, Equatable {
         public var age_years: Int?

@@ -21,6 +21,8 @@ export interface ValidationState {
   today: string; // YYYY-MM-DD
   /** Lines of encouragement the user has had lately (synced, and waiting to sync). */
   recentEncouragement?: string[];
+  /** Lines of the plan or program being replaced: a resave may keep them. */
+  keepEncouragement?: string[];
 }
 
 export function formatIssues(issues: Issue[]): string {
@@ -311,10 +313,11 @@ const INSTRUCTION_SIGNS: [RegExp, string][] = [
 /** Every workout gets a line of its own (#20): none repeats a recent one or another in the call. */
 function checkEncouragement(lines: { text: string; path: string }[], state: ValidationState, out: ValidationResult) {
   const recent = (state.recentEncouragement ?? []).map(normalizeLine);
+  const keep = (state.keepEncouragement ?? []).map(normalizeLine);
   const seen: string[] = [];
   for (const l of lines) {
     const n = normalizeLine(l.text);
-    if (recent.some((r) => sameLine(r, n))) {
+    if (!keep.some((k) => sameLine(k, n)) && recent.some((r) => sameLine(r, n))) {
       out.errors.push({ path: l.path, message: `"${l.text}" repeats a recent line of encouragement; write a new one` });
     } else if (seen.some((r) => sameLine(r, n))) {
       out.errors.push({ path: l.path, message: "repeats another line in this call; each workout gets its own" });
