@@ -6,7 +6,8 @@ import UserNotifications
 /// Guided mode, app side: applies changes to the draft and turns what happened into cues,
 /// notifications and the Live Activity.
 extension AppModel {
-    /// How long a tap that would move on (or tick a set in the list) is ignored after the last one.
+    /// How long a tap that would move on is ignored after the screen changed (guided mode only;
+    /// the list has no guard, owner Dec 18).
     static let guideGuardSeconds = 2.0
 
     /// Applies a guide change. Any change of screen (a tap or the clock running out) briefly

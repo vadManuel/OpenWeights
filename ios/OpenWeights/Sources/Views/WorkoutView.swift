@@ -328,7 +328,6 @@ struct CollapsedCard: View {
 // MARK: One set
 
 struct SetRow: View {
-    @Environment(AppModel.self) private var model
     @Binding var set: WorkoutDraft.PlannedSet
     let label: String
     let measure: Measure
@@ -400,13 +399,6 @@ struct SetRow: View {
                 RPEMenu(rpe: $set.rpe, height: height)
                 DoneButton(done: set.done, height: height) {
                     let done = !set.done
-                    // A shaky second tap (#34), for 2 s after a tick: the set stays ticked, and a tap
-                    // that lands on another set (a finished exercise folds up under the finger)
-                    // doesn't tick it.
-                    let window = AppModel.guideGuardSeconds
-                    if !done, let t = model.tickedAt[set.id], Date.now.timeIntervalSince(t) < window { return }
-                    if done, let last = model.tickedAt.values.max(), Date.now.timeIntervalSince(last) < window { return }
-                    if done { model.tickedAt[set.id] = .now }
                     if done { set.fillFromTarget() }
                     set.done = done
                     onToggle(done)
