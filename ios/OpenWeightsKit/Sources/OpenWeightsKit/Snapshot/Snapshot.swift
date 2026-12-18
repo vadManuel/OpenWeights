@@ -102,7 +102,8 @@ public struct Snapshot: Codable, Sendable, Equatable {
         public var sessions_last_7d: Int
         public var sessions_last_28d: Int
         /// Stretch sessions (only stretches, no cardio): not workout days, so not in the counts above.
-        public var stretch_sessions_last_28d: Int? = nil
+        /// Always sent, 0 until the first one (optional only so older snapshots still decode).
+        public var stretch_sessions_last_28d: Int? = 0
     }
 
     public struct BodyOut: Codable, Sendable, Equatable {

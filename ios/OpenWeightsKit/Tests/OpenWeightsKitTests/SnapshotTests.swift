@@ -136,6 +136,9 @@ struct SnapshotBuilderTests {
         #expect(lower.exercises.first?.sets == ["275x5@8", "275x5@8", "275x5@8"])
         #expect(s.schedule.last_session_date == "2026-12-09")
         #expect(s.schedule.sessions_last_7d == 3)
+        // Always there, 0 before any stretch session (the assistant reads it).
+        #expect(s.schedule.stretch_sessions_last_28d == 0)
+        #expect(String(data: try JSONEncoder().encode(s.schedule), encoding: .utf8)?.contains("\"stretch_sessions_last_28d\":0") == true)
         #expect(s.gyms.by_day == ["thu": "gym_work"])
         #expect(s.constraints.first?.severity == "mild")
         #expect(s.profile.age_years == 34)

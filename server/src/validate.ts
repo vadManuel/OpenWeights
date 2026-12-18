@@ -155,7 +155,8 @@ function checkSession(
           out.errors.push({ path: `${gp}.intensity`, message: `pct_of_top needs an earlier set group with kind "top"` });
         }
         if (g.kind === "top") hasTop = true;
-        if (k === 0 || g.kind !== "drop") {
+        // Stretches aren't hard sets: they don't count against a muscle's recovery.
+        if ((k === 0 || g.kind !== "drop") && ex.pattern !== "mobility") {
           for (const m of ex.primary_muscles) setsByMuscle.set(m, (setsByMuscle.get(m) ?? 0) + g.count);
         }
       }
@@ -186,7 +187,9 @@ function checkSession(
       // Constraints: injuries and avoid lists.
       for (const c of constraints) {
         const byId = c.exercise_ids?.includes(ex.id) ?? false;
-        const byMuscle = (c.muscles ?? []).some((m) => ex.primary_muscles.includes(m));
+        // A stretch for an injured area is usually what the constraint wants (a daily hip routine):
+        // it conflicts only when the constraint names that stretch.
+        const byMuscle = ex.pattern !== "mobility" && (c.muscles ?? []).some((m) => ex.primary_muscles.includes(m));
         if (!byId && !byMuscle) continue;
         const label = c.description ? `"${c.description}"` : `${c.kind} constraint`;
         const blocking =

@@ -453,7 +453,7 @@ public struct SnapshotBuilder: Sendable {
                             // Workouts only: stretch sessions aren't workout days.
                             sessions_last_7d: sessions.filter { daysAgo($0.session.localDate) < 7 && !Self.isStretch($0) }.count,
                             sessions_last_28d: sessions.filter { daysAgo($0.session.localDate) < 28 && !Self.isStretch($0) }.count,
-                            stretch_sessions_last_28d: { let n = sessions.filter { daysAgo($0.session.localDate) < 28 && Self.isStretch($0) }.count; return n > 0 ? n : nil }()),
+                            stretch_sessions_last_28d: sessions.filter { daysAgo($0.session.localDate) < 28 && Self.isStretch($0) }.count),
             body: body,
             recovery: recoveryOut,
             training_load: trainingLoad,

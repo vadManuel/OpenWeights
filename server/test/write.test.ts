@@ -256,6 +256,23 @@ describe("save_workout_plan", () => {
     expect(r2.body.warnings.join(" ")).toMatch(/shoulder impingement/);
   });
 
+  it("doesn't flag stretches for an area a constraint covers, only ones it names", async () => {
+    const { client } = await setup((s) => {
+      s.constraints.push({ kind: "injury", description: "Tight hips: stretch daily", muscles: ["glutes", "hamstrings"], severity: "mild" });
+      s.constraints.push({ kind: "avoid_exercise", description: "No deep hip rotation", exercise_ids: ["lying_crossover"] });
+      s.recovery = [{ muscle: "hamstrings", recovery_pct: 20, last_trained: "2026-12-09", hard_sets_7d: 12 }];
+    });
+    const hold = (id: string, name: string) => ({ exercise_id: id, name, sets: [{ count: 3, time_s: 40, intensity: { bodyweight: true } }] });
+    const stretch = withBlocks([{ type: "straight", exercises: [hold("lying_glute", "Lying Glute")] }, { type: "straight", exercises: [hold("90_90_hamstring", "90/90 Hamstring")] }]);
+    const r1 = await callJson(client, "save_workout_plan", stretch);
+    expect(r1.isError, r1.text).toBe(false);
+    expect((r1.body.warnings ?? []).join(" ")).not.toMatch(/conflicts with|recovered/);
+    const named = withBlocks([{ type: "straight", exercises: [hold("lying_crossover", "Lying Crossover")] }]);
+    const r2 = await callJson(client, "save_workout_plan", named);
+    expect(r2.isError).toBe(true);
+    expect(r2.text).toMatch(/conflicts with "No deep hip rotation"/);
+  });
+
   it("warns about poor recovery, long sessions, stale data, and long text", async () => {
     const { client } = await setup((s) => {
       s.recovery = [{ muscle: "quads", recovery_pct: 30, last_trained: "2026-12-09", hard_sets_7d: 12 }];
