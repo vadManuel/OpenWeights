@@ -108,9 +108,9 @@ struct GuidedTests {
         #expect(w.guide?.phase == .done && w.guide?.isWrappingUp == false)
     }
 
-    /// Only lifts whose weight the app sets from the answer are asked: not plain bodyweight
-    /// moves or the plan's fixed weights.
-    @Test func onlyLiftsTheAppLoadsAreAsked() {
+    /// Every working exercise done in reps is asked (owner, Dec 18): fixed weights and plain
+    /// bodyweight moves too. Holds and warm-ups aren't.
+    @Test func everyRepExerciseIsAsked() {
         var press = item("press", group: 0, sets: 1, kind: "superset", between: 0, round: 90)
         var rehab = item("wrist_curl", group: 0, sets: 1, kind: "superset", between: 0, round: 90)
         rehab.fixedLoad = true
@@ -123,13 +123,34 @@ struct GuidedTests {
         _ = w.completeStep(now: at(10))
         _ = w.completeStep(now: at(20))
         #expect(w.completeStep(now: at(30)) == [.done])
-        #expect(w.guide?.rate == [w.items[0].id])
+        #expect(w.guide?.rate == w.items.map(\.id))
 
-        // Nothing to ask: straight to Workout done.
+        // A crunch on its own, the last exercise: asked on the Plan done screen.
         var only = draft([raise])
         _ = only.startGuide(now: at(0))
         _ = only.completeStep(now: at(10))
-        #expect(only.guide?.phase == .done && only.guide?.isWrappingUp == false)
+        #expect(only.guide?.rate == [only.items[0].id])
+
+        // A warm-up isn't asked: straight to Workout done.
+        var warm = raise
+        warm.phase = "warmup"
+        var w2 = draft([warm])
+        _ = w2.startGuide(now: at(0))
+        _ = w2.completeStep(now: at(10))
+        #expect(w2.guide?.phase == .done && w2.guide?.isWrappingUp == false)
+    }
+
+    /// An exercise's rest can change mid-workout (#36): between its sets, or a superset's rounds.
+    @Test func restCanChangeMidWorkout() {
+        var w = draft([item("press", group: 0, sets: 3), item("row", group: 1, sets: 2, kind: "superset", between: 0, round: 90),
+                       item("curl", group: 1, sets: 2, kind: "superset", between: 0, round: 90)])
+        w.setRest(150, item: 0)
+        #expect(w.restSetting(item: 0) == 150 && w.restAfter(item: 0, set: 0) == 150)
+        w.setRest(60, item: 2)
+        #expect(w.restSetting(item: 1) == 60 && w.restSetting(item: 2) == 60)
+        w.items[1].sets[0].done = true
+        w.items[2].sets[0].done = true
+        #expect(w.restAfter(item: 2, set: 0) == 60)
     }
 
     @Test func timedSetGetsReadyHoldsAndCuesSwitchSides() {

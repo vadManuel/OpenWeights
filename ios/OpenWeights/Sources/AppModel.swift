@@ -105,6 +105,8 @@ final class AppModel {
     var guideGuardUntil = Date.distantPast
     /// True during that window, so the guarded buttons redraw when it ends.
     var guideGuarded = false
+    /// When each set was last ticked in the list: a shaky second tap within 2 s doesn't untick it (#34).
+    @ObservationIgnored var tickedAt: [UUID: Date] = [:]
     /// The server holds lock-screen cards to push for this workout (#3).
     @ObservationIgnored var livePushScheduled = false
     /// A full-screen flash for a cue (accessibility setting).

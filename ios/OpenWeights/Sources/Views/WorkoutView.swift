@@ -255,6 +255,15 @@ struct ExerciseHeader: View {
                         Label(toHold ? "Switch remaining sets to holds" : "Switch remaining sets to reps", systemImage: "arrow.left.arrow.right.circle")
                     }
                 }
+                // Rest between its sets (a superset: between rounds), for the rest of the workout (#36).
+                if let w = model.activeWorkout {
+                    let current = w.restSetting(item: index) ?? 0
+                    let options = Set([30, 45, 60, 75, 90, 120, 150, 180, 240, 300, current]).sorted()
+                    Picker(selection: Binding(get: { current }, set: { s in model.activeWorkout?.setRest(s, item: index) })) {
+                        ForEach(options, id: \.self) { Text(String(format: "%d:%02d", $0 / 60, $0 % 60)).tag($0) }
+                    } label: { Label("Rest", systemImage: "timer") }
+                    .pickerStyle(.menu)
+                }
                 // Two of the same machine here: which one this exercise is on.
                 if let choices = model.machineChoices(for: item.exerciseId) {
                     let setup = model.setup(for: item.exerciseId)
@@ -319,6 +328,7 @@ struct CollapsedCard: View {
 // MARK: One set
 
 struct SetRow: View {
+    @Environment(AppModel.self) private var model
     @Binding var set: WorkoutDraft.PlannedSet
     let label: String
     let measure: Measure
@@ -390,6 +400,13 @@ struct SetRow: View {
                 RPEMenu(rpe: $set.rpe, height: height)
                 DoneButton(done: set.done, height: height) {
                     let done = !set.done
+                    // A shaky second tap (#34), for 2 s after a tick: the set stays ticked, and a tap
+                    // that lands on another set (a finished exercise folds up under the finger)
+                    // doesn't tick it.
+                    let window = AppModel.guideGuardSeconds
+                    if !done, let t = model.tickedAt[set.id], Date.now.timeIntervalSince(t) < window { return }
+                    if done, let last = model.tickedAt.values.max(), Date.now.timeIntervalSince(last) < window { return }
+                    if done { model.tickedAt[set.id] = .now }
                     if done { set.fillFromTarget() }
                     set.done = done
                     onToggle(done)

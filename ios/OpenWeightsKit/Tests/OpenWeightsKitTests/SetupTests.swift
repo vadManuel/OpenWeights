@@ -95,6 +95,44 @@ struct SetupTests {
         #expect(abs(help + 50) < 0.01)
     }
 
+    /// The assisted machine is assisted whatever the plan says (#33): help shows as help and is
+    /// stored negative, never as added weight. With no help logged it starts from last time at
+    /// another gym, else body weight minus what the lat pulldown says can be pulled.
+    @Test func assistedByTheExerciseWithAStartingHelp() throws {
+        let db = try db()
+        let w = Workouts(db: db, timeZone: TimeZone(identifier: "UTC")!)
+        let plan = try session("""
+            {"ref":"B","name":"Back","estimated_minutes":30,"blocks":[{"type":"straight","exercises":[
+              {"exercise_id":"assisted_pull_up_machine","name":"Assisted Pull-up","sets":[{"count":3,"reps":8,"intensity":{"rpe":8}}]}]}]}
+            """)
+        var draft = try w.draft(plan: nil, session: plan, gym: nil)
+        #expect(draft.items[0].assisted == true && draft.items[0].sets[0].suggestedLoad == nil)
+        #expect(try w.item(for: "assisted_pull_up_machine", group: 1, gym: nil).assisted == true)
+        #expect(try w.item(for: "pull_up", group: 1, gym: nil).assisted == nil)
+
+        // 200 lb body weight and a 140 × 8 lat pulldown at RPE 8: about 60 lb of help.
+        try db.saveWeight(kg: 200 * Units.kgPerLb, on: "2026-12-01")
+        var pull = w.emptyDraft(gym: nil)
+        pull.items = [try w.item(for: "lat_pulldown", group: 0, gym: nil)]
+        pull.items[0].sets[0].load = 140
+        pull.items[0].sets[0].reps = 8
+        pull.items[0].sets[0].rpe = 8
+        pull.items[0].sets[0].done = true
+        _ = try w.finish(pull, sessionRpe: nil)
+        draft = try w.draft(plan: nil, session: plan, gym: nil)
+        let estimate = try #require(draft.items[0].sets[0].suggestedLoad)
+        #expect(estimate < -50 && estimate > -70)
+
+        // Help logged at another gym comes first.
+        draft.items[0].sets[0].load = -45
+        draft.items[0].sets[0].done = true
+        draft.gymId = "elsewhere"
+        _ = try w.finish(draft, sessionRpe: nil)
+        let home = Gym(id: "home", name: "Home", items: ["assisted_pull_up_machine"])
+        let next = try w.draft(plan: nil, session: plan, gym: home)
+        #expect(abs((next.items[0].sets[0].suggestedLoad ?? 0) + 45) < 0.01)
+    }
+
     @Test func oneSideAtATimeIsStillOneTap() throws {
         // The owner: a set done one side at a time logs with one Set done (no per-side steps).
         let db = try db()

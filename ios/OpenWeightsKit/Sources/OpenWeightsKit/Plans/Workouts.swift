@@ -85,16 +85,14 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         /// progression (reps decide), so "how many more could you have done?" isn't asked.
         public var fixedLoad: Bool? = nil
 
-        /// Whether "how many more could you have done?" means anything here: the app sets this
-        /// lift's weight from the answer. Not for holds, warm-ups, plain bodyweight moves or
-        /// fixed weights. Weighted and assisted bodyweight moves are asked.
+        /// "How many more could you have done?" after every working exercise done in reps
+        /// (owner, Dec 18: skipping some looked broken): weighted, bodyweight and assisted, fixed
+        /// weights too. Where the app sets the weight from it, the answer moves the next weight;
+        /// elsewhere it's kept for the history and the assistant. Not for holds, timed or
+        /// distance moves, warm-ups or cool-downs.
         public var asksEffort: Bool {
-            guard phase == nil, fixedLoad != true, sets.contains(where: { $0.done && $0.hold != true }) else { return false }
-            switch measure {
-            case .loadReps: return true
-            case .bodyweight: return assisted == true || sets.contains { $0.done && ($0.load ?? 0) > 0 }
-            default: return false
-            }
+            guard phase == nil, sets.contains(where: { $0.done && $0.hold != true }) else { return false }
+            return measure == .loadReps || measure == .bodyweight
         }
 
         /// How one set is measured: a hold set of a rep exercise is measured in seconds.
@@ -203,6 +201,26 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
 
     /// How long to rest after set `set` of item `item` is done. Within a superset or
     /// circuit, it's the short transition until the round is complete, then the round rest.
+    /// The rest an exercise's menu shows and sets (#36): between its sets, or for a superset or
+    /// circuit, between rounds.
+    public func restSetting(item i: Int) -> Int? {
+        guard items.indices.contains(i) else { return nil }
+        return isGrouped(i) ? (items[i].roundRestS ?? items[i].restS) : items[i].restS
+    }
+
+    /// Sets that rest for the rest of the workout; a superset's moves all take the round rest.
+    /// Guided mode uses it from the next rest on.
+    public mutating func setRest(_ seconds: Int, item i: Int) {
+        guard items.indices.contains(i) else { return }
+        let s = max(0, seconds)
+        guard isGrouped(i), let run = displayGroups.first(where: { $0.contains(i) }) else { items[i].restS = s; return }
+        for k in run { items[k].roundRestS = s }
+    }
+
+    func isGrouped(_ i: Int) -> Bool {
+        items[i].groupKind != nil && (displayGroups.first { $0.contains(i) }?.count ?? 1) > 1
+    }
+
     public func restAfter(item i: Int, set j: Int) -> Int? {
         let item = items[i]
         guard item.groupKind != nil, let run = displayGroups.first(where: { $0.contains(i) }), run.count > 1 else {
@@ -599,9 +617,11 @@ public struct Workouts: Sendable {
                 var sets: [WorkoutDraft.PlannedSet] = []
                 // A circuit of N rounds is each exercise's sets, N times.
                 let rounds = block.type == "circuit" && (block.format ?? "rounds") == "rounds" ? max(1, block.rounds ?? 1) : 1
-                let assisted = i.measure == .bodyweight && p.sets.contains { $0.intensity.assisted == true }
-                // Assistance: start from the help used last time; the set screen adjusts it.
-                let lastHelp = assisted ? try lastAssistance(chosen, gymId: gym?.id, units: units) : nil
+                // Assisted by the exercise itself (the machine, a band) or because the plan says so.
+                let assisted = i.measure == .bodyweight && (Self.isAssisted(chosen) || p.sets.contains { $0.intensity.assisted == true })
+                // Assistance: start from the help used last time (or an estimate); the set screen adjusts it.
+                let lastHelp = assisted ? try startingHelp(chosen, gym: gym, units: units, reps: p.sets.first?.reps?.low,
+                                                           rpe: p.sets.first?.intensity.rpe, implement: implement, resolver: resolver) : nil
                 // Double progression: last time's weight, one step up once every set reached the
                 // top of the range. Nothing logged yet (in this program): the plan's start decides.
                 let double = p.progression == "double" && i.measure == .loadReps
@@ -611,7 +631,7 @@ public struct Workouts: Sendable {
                     : nil
                 for group in Array(repeating: p.sets, count: rounds).flatMap({ $0 }) {
                     let target = resolver.target(group.intensity, reps: group.reps, measure: i.measure, e1rmKg: e1rm, topSet: topSet)
-                    let load = double ?? (group.intensity.assisted == true ? (group.intensity.load.map { -abs($0) } ?? lastHelp)
+                    let load = double ?? (assisted ? (group.intensity.load.map { -abs($0) } ?? lastHelp)
                         : target.map { t in implement.map { resolver.round(t, with: $0) } ?? TrainingMath.roundedLoad(t) })
                     if group.kind == "top", topSet == nil { topSet = load }
                     for _ in 0..<group.count {
@@ -677,29 +697,61 @@ public struct Workouts: Sendable {
         return r
     }
 
-    /// The assistance last used for an exercise at a gym (machines differ), as a negative
-    /// load in the user's units.
-    public func lastAssistance(_ exerciseId: String, gymId: String?, units: Units) throws -> Double? {
+    /// Exercises done with help (a counterweight, a band): their loads are the help, stored
+    /// negative, whatever the plan says.
+    public static func isAssisted(_ exerciseId: String) -> Bool {
+        ["assisted_pull_up_machine", "band_assisted_pull_up"].contains(exerciseId)
+    }
+
+    /// The assistance last used for an exercise at a gym (machines differ), or at any gym, as a
+    /// negative load in the user's units.
+    public func lastAssistance(_ exerciseId: String, gymId: String?, anyGym: Bool = false, units: Units) throws -> Double? {
         try db.writer.read { db in
             try Double.fetchOne(db, sql: """
                 SELECT l.load_kg FROM set_log l JOIN session_exercise e ON e.id = l.session_exercise_id
                 JOIN session s ON s.id = e.session_id
-                WHERE e.exercise_id = ? AND s.gym_id IS ? AND l.load_kg < 0 ORDER BY s.started_at DESC, l.position DESC LIMIT 1
-                """, arguments: [exerciseId, gymId])
+                WHERE e.exercise_id = ? AND (? OR s.gym_id IS ?) AND l.load_kg < 0 ORDER BY s.started_at DESC, l.position DESC LIMIT 1
+                """, arguments: [exerciseId, anyGym, gymId])
         }.map { units.load(fromKg: $0) }
+    }
+
+    /// Where an assisted exercise starts: the help last used at this gym, else at any gym. The
+    /// machine with no history: body weight minus what the lat pulldown says can be pulled for
+    /// these reps, on the machine's steps. Nil when there's nothing to go on (pick it in Adjust).
+    public func startingHelp(_ exerciseId: String, gym: Gym?, units: Units, reps: Int?, rpe: Double?,
+                             implement: LoadResolver.Implement?, resolver: LoadResolver) throws -> Double? {
+        if let h = try lastAssistance(exerciseId, gymId: gym?.id, units: units) ?? lastAssistance(exerciseId, gymId: nil, anyGym: true, units: units) {
+            return h
+        }
+        guard exerciseId == "assisted_pull_up_machine", let reps, reps > 0 else { return nil }
+        let bodyKg = try db.writer.read { db in
+            try Double.fetchOne(db, sql: "SELECT value FROM body_metric WHERE type = 'weight_kg' ORDER BY date DESC LIMIT 1")
+        }
+        let pulldowns = ["lat_pulldown", "close_grip_lat_pulldown", "full_range_of_motion_lat_pulldown", "v_bar_pulldown", "underhand_cable_pulldowns"]
+        guard let bodyKg, let pull = try pulldowns.compactMap({ try currentE1rmKg($0) }).max() else { return nil }
+        let canPull = TrainingMath.load(forE1rm: units.load(fromKg: pull), reps: reps, rpe: rpe ?? 8)
+        let help = units.load(fromKg: bodyKg) - canPull
+        guard help > 0 else { return nil }
+        let rounded = implement.map { resolver.round(help, with: $0) } ?? TrainingMath.roundedLoad(help)
+        return rounded > 0 ? -rounded : nil
     }
 
     public func item(for exerciseId: String, group: Int, gym: Gym?) throws -> WorkoutDraft.Item {
         let units = try units()
         let custom = try db.writer.read { db in Dictionary(uniqueKeysWithValues: try CustomExercise.fetchAll(db).map { ($0.id, $0) }) }
         let i = info(exerciseId, custom: custom)
+        let assisted = i.measure == .bodyweight && Self.isAssisted(exerciseId)
+        let resolver = try resolver(units, gym: gym)
+        let implement = i.ex.map { resolver.implement(for: $0, gym: gym) }
+        let help = assisted ? try startingHelp(exerciseId, gym: gym, units: units, reps: 8, rpe: nil, implement: implement, resolver: resolver) : nil
         return .init(exerciseId: exerciseId, name: i.name, measure: i.measure,
                      restS: Self.defaultRestS(measure: i.measure, mechanic: i.ex?.mechanic), group: group,
-                     sets: [.init(targetReps: i.measure.isTimed ? nil : .exact(8), targetTimeS: i.measure.isTimed ? 30 : nil)],
+                     sets: [.init(targetReps: i.measure.isTimed ? nil : .exact(8), targetTimeS: i.measure.isTimed ? 30 : nil, suggestedLoad: help)],
                      calibrate: false, lastTime: try lastTime(exerciseId, measure: i.measure, units: units, holds: i.ex?.hold == true ? false : nil),
-                     implement: try i.ex.map { try resolver(units, gym: gym).implement(for: $0, gym: gym) },
+                     implement: implement,
                      canHold: i.ex?.hold,
-                     lastHold: i.ex?.hold == true ? try lastTime(exerciseId, measure: i.measure, units: units, holds: true) : nil)
+                     lastHold: i.ex?.hold == true ? try lastTime(exerciseId, measure: i.measure, units: units, holds: true) : nil,
+                     assisted: assisted ? true : nil)
     }
 
     /// Saves completed sets and cardio as a session and updates the plan it came from.

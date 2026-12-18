@@ -107,7 +107,11 @@ extension Workouts {
         item.lastTime = try lastTime(exerciseId, measure: info.measure, units: units)
         item.implement = info.ex.map { resolver.implement(for: $0, gym: gym) }
         item.barKind = info.ex.flatMap { resolver.barKind(for: $0, gym: gym) }
-        item.assisted = nil
+        item.assisted = info.measure == .bodyweight && Self.isAssisted(exerciseId) ? true : nil
+        let help = item.assisted == true
+            ? try startingHelp(exerciseId, gym: gym, units: units, reps: old.sets.first?.targetReps?.low ?? 8,
+                               rpe: old.sets.first?.targetRpe, implement: item.implement, resolver: resolver)
+            : nil
         item.perSide = info.ex?.unilateral == true ? true : nil
         item.alternates = ([old.substitutedFor ?? old.exerciseId] + (old.alternates ?? [])).filter { $0 != exerciseId }.nilIfEmpty
         let e1rm = info.measure == .loadReps ? try currentE1rmKg(exerciseId) : nil
@@ -122,6 +126,7 @@ extension Workouts {
                 s.targetDistanceM = info.measure == .loadDistance ? s.targetDistanceM : nil
             }
             var load: Double?
+            if item.assisted == true { load = help }
             if info.measure == .loadReps, let e1rm, let reps = s.targetReps {
                 let raw = TrainingMath.load(forE1rm: units.load(fromKg: e1rm), reps: reps.low, rpe: s.targetRpe ?? 8)
                 load = item.implement.map { resolver.round(raw, with: $0) } ?? TrainingMath.roundedLoad(raw)

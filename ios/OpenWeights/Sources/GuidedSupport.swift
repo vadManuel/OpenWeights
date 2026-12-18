@@ -6,6 +6,9 @@ import UserNotifications
 /// Guided mode, app side: applies changes to the draft and turns what happened into cues,
 /// notifications and the Live Activity.
 extension AppModel {
+    /// How long a tap that would move on (or tick a set in the list) is ignored after the last one.
+    static let guideGuardSeconds = 2.0
+
     /// Applies a guide change. Any change of screen (a tap or the clock running out) briefly
     /// guards the buttons, so a second tap meant for the old screen (a double tap on Start,
     /// landing on Set done) doesn't act on the new one. A tap that would move on again
@@ -19,11 +22,12 @@ extension AppModel {
         if moved, !automatic, guideGuarded, now < guideGuardUntil { return }
         if w != activeWorkout { activeWorkout = w }
         if moved {
-            let until = now.addingTimeInterval(0.8)
+            // 2 s: hands shake at the gym, and a second tap must not land on the next screen (#34).
+            let until = now.addingTimeInterval(Self.guideGuardSeconds)
             guideGuardUntil = until
             guideGuarded = true
             Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(800))
+                try? await Task.sleep(for: .seconds(Self.guideGuardSeconds))
                 if self?.guideGuardUntil == until { self?.guideGuarded = false } // a later guard keeps its own
             }
         }

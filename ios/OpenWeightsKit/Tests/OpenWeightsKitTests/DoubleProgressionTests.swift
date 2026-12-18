@@ -28,7 +28,7 @@ struct DoubleProgressionTests {
         let (first, next) = try next(after: nil)
         #expect(first.sets.map(\.suggestedLoad) == [20, 20, 20])
         #expect(next.sets.map(\.suggestedLoad) == [20, 20, 20])
-        #expect(first.asksEffort == false) // reps decide the weight, not how hard it felt
+        #expect(first.asksEffort == false) // nothing logged yet
     }
 
     @Test func goesUpOnceEverySetHitsTheTop() throws {
