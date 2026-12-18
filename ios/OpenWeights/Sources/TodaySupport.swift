@@ -19,10 +19,12 @@ extension AppModel {
         }
     }
 
-    /// The one session to put first: today's, else the next one coming up, else the newest plan.
+    /// The one session to put first: today's (a workout before a stretch), else the next one
+    /// coming up, else the newest plan.
     var upNext: Startable? {
         let all = startables
-        let datedToday = all.first { $0.session.date == today || $0.entry?.date == today }
+        let todays = all.filter { $0.session.date == today || $0.entry?.date == today }
+        let datedToday = todays.first { !$0.session.isStretch } ?? todays.first
         if let datedToday { return datedToday }
         let upcoming = all.filter { ($0.entry?.date ?? $0.session.date ?? today) >= today }
             .sorted { ($0.entry?.date ?? $0.session.date ?? today) < ($1.entry?.date ?? $1.session.date ?? today) }
@@ -70,7 +72,9 @@ extension AppModel {
     /// Monday to Sunday of this week: trained, planned, or rest.
     var weekDays: [WeekDay] {
         let monday = calendar.weekStart(today)
-        let trained = Set(history.map(\.localDate))
+        // Workouts only: a stretch-only day isn't a trained day.
+        let stretchIds = (try? db.writer.read { try Stretching.sessionIds($0, among: history.map(\.id)) }) ?? []
+        let trained = Set(history.filter { !stretchIds.contains($0.id) }.map(\.localDate))
         var planned = Set(thisWeek.filter { !programDone.contains($0.id) }.map(\.date))
         for p in inbox { for s in p.workoutPlan?.sessions ?? [] { if let d = s.date { planned.insert(d) } } }
         let letters = ["M", "T", "W", "T", "F", "S", "S"]
@@ -79,6 +83,23 @@ extension AppModel {
             let state: WeekDay.State = trained.contains(day) ? .done : planned.contains(day) ? .planned : .rest
             return WeekDay(day: day, letter: letters[i], isToday: day == today, state: state)
         }
+    }
+
+    /// Stretch sessions dated today other than `except` (Today's Also today).
+    func stretchesToday(except: Startable?) -> [Startable] {
+        startables.filter { ($0.session.date == today || $0.entry?.date == today) && $0.session.isStretch && $0.id != except?.id }
+    }
+
+    /// The assistant's stretch sessions not done yet (the Stretch sheet's From your plan).
+    var plannedStretches: [Startable] { startables.filter { $0.session.isStretch } }
+
+    /// A ready routine (or any stretch session) started from the Stretch sheet.
+    func startStretch(_ session: SessionPlan) {
+        do {
+            showingList = false
+            activeWorkout = try workouts.draft(plan: nil, session: session, gym: todaysGym)
+            workoutOpen = true
+        } catch { message = "Couldn't start: \(error.localizedDescription)" }
     }
 
     func start(_ s: Startable, gym: Gym?) {
@@ -90,6 +111,7 @@ extension AppModel {
 extension SessionPlan {
     /// Today's one line: "About 55 min, 6 exercises", "About 40 min, 4 exercises + cardio".
     var glance: String {
+        if isStretch { let n = Stretching.stretchCount(self); return "About \(estimated_minutes) min, \(n) \(n == 1 ? "stretch" : "stretches")" }
         let main = blocks.filter { $0.phase != "warmup" && $0.phase != "cooldown" }
         let n = main.reduce(0) { $0 + ($1.exercises?.count ?? 0) }
         let cardio = main.contains { $0.exercises == nil && $0.modality != nil }

@@ -5124,7 +5124,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "hamstrings"
    ],
@@ -5330,7 +5330,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "intermediate",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "quads"
    ],
@@ -5800,7 +5800,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "glutes"
    ],
@@ -9269,7 +9269,7 @@
    "measure": "time",
    "mechanic": "isolation",
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "calves"
    ],
@@ -9300,7 +9300,7 @@
    "measure": "time",
    "mechanic": "isolation",
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "calves"
    ],
@@ -9649,7 +9649,7 @@
    "measure": "time",
    "mechanic": "isolation",
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "hamstrings"
    ],
@@ -9789,7 +9789,7 @@
    "measure": "time",
    "mechanic": "isolation",
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "chest"
    ],
@@ -10885,7 +10885,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "intermediate",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "lower_back"
    ],
@@ -11097,7 +11097,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "lower_back"
    ],
@@ -14382,7 +14382,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "hamstrings"
    ],
@@ -14881,7 +14881,7 @@
    "measure": "time",
    "mechanic": "isolation",
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "hamstrings"
    ],
@@ -16209,7 +16209,7 @@
    "measure": "time",
    "mechanic": "isolation",
    "level": "intermediate",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "hamstrings"
    ],
@@ -16239,7 +16239,7 @@
    "measure": "time",
    "mechanic": "compound",
    "level": "intermediate",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "quads"
    ],
@@ -17554,7 +17554,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "glutes"
    ],
@@ -17904,7 +17904,7 @@
    "measure": "time",
    "mechanic": "isolation",
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "quads"
    ],
@@ -18301,7 +18301,8 @@
     "Stand with your feet wide, toes forward or slightly out.",
     "Shift your weight to one side, bending that knee and keeping the other leg straight, until you feel a stretch along the inner thigh of the straight leg.",
     "Hold, breathing slowly, then switch sides."
-   ]
+   ],
+   "unilateral": true
   },
   {
    "id": "lateral_raise_with_bands",
@@ -18516,7 +18517,7 @@
    "measure": "time",
    "mechanic": "isolation",
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "hamstrings"
    ],
@@ -19484,7 +19485,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "expert",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "abductors"
    ],
@@ -19623,7 +19624,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "expert",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "glutes"
    ],
@@ -19657,7 +19658,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "expert",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "hamstrings"
    ],
@@ -19802,7 +19803,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "expert",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "quads"
    ],
@@ -20752,7 +20753,7 @@
    "measure": "time",
    "mechanic": "isolation",
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "quads"
    ],
@@ -20782,7 +20783,7 @@
    "measure": "time",
    "mechanic": "isolation",
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "quads"
    ],
@@ -21113,7 +21114,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "quads"
    ],
@@ -21182,7 +21183,7 @@
    "measure": "time",
    "mechanic": "compound",
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "glutes"
    ],
@@ -22272,7 +22273,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "expert",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "triceps"
    ],
@@ -22573,7 +22574,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "intermediate",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "calves"
    ],
@@ -22997,7 +22998,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "intermediate",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "calves"
    ],
@@ -23705,7 +23706,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "intermediate",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "quads"
    ],
@@ -23878,7 +23879,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "quads"
    ],
@@ -25017,7 +25018,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "hamstrings"
    ],
@@ -25770,7 +25771,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "expert",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "glutes"
    ],
@@ -26507,7 +26508,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "rear_delts"
    ],
@@ -26666,7 +26667,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "adductors"
    ],
@@ -26697,7 +26698,7 @@
    "measure": "time",
    "mechanic": "isolation",
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "adductors"
    ],
@@ -26730,7 +26731,7 @@
    "measure": "time",
    "mechanic": "isolation",
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "neck"
    ],
@@ -26875,7 +26876,7 @@
    "measure": "time",
    "mechanic": "isolation",
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "side_delts"
    ],
@@ -26908,7 +26909,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "lats"
    ],
@@ -30021,7 +30022,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "quads"
    ],
@@ -30088,7 +30089,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "calves"
    ],
@@ -30186,7 +30187,7 @@
    "measure": "time",
    "mechanic": "isolation",
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "quads"
    ],
@@ -30254,7 +30255,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "abs"
    ],
@@ -30802,7 +30803,7 @@
    "measure": "time",
    "mechanic": "isolation",
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "calves"
    ],
@@ -31976,7 +31977,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "triceps"
    ],
@@ -32076,7 +32077,7 @@
    "measure": "time",
    "mechanic": "isolation",
    "level": "beginner",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "triceps"
    ],
@@ -33361,7 +33362,7 @@
    "measure": "time",
    "mechanic": null,
    "level": "intermediate",
-   "unilateral": false,
+   "unilateral": true,
    "primary_muscles": [
     "hamstrings"
    ],

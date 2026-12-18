@@ -80,7 +80,8 @@ public struct HealthWorkoutToSave: Sendable, Equatable {
     public var sessionId: String
     public var start: Date
     public var end: Date
-    /// nil: strength training. Else the modality of its only kind of cardio.
+    /// nil: strength training. "stretch": a stretch session (Flexibility). Else the modality of
+    /// its only kind of cardio.
     public var modality: String?
     public var indoor: Bool?
     public var distanceM: Double?
@@ -307,10 +308,14 @@ public enum HealthSync {
             .order(Column("started_at")).fetchAll(db)
         return try sessions.compactMap { s in
             guard let end = s.endedAt, end > s.startedAt else { return nil }
-            let lifts = try SessionExercise.filter(Column("session_id") == s.id).fetchCount(db)
+            let exercises = try String.fetchAll(db, sql: "SELECT exercise_id FROM session_exercise WHERE session_id = ?", arguments: [s.id])
+            let lifts = exercises.count
             let cardio = try CardioLog.filter(Column("session_id") == s.id).fetchAll(db)
             guard lifts > 0 || !cardio.isEmpty else { return nil }
             let kinds = Set(cardio.map(\.modality))
+            if Stretching.isStretchSession(exerciseIds: exercises, hasCardio: !cardio.isEmpty) {
+                return HealthWorkoutToSave(sessionId: s.id, start: s.startedAt, end: end, modality: "stretch", name: s.name)
+            }
             let modality = lifts == 0 && kinds.count == 1 ? kinds.first : nil
             let meters = modality == nil ? nil : cardio.compactMap(\.distanceM).reduce(0, +)
             return HealthWorkoutToSave(sessionId: s.id, start: s.startedAt, end: end, modality: modality,

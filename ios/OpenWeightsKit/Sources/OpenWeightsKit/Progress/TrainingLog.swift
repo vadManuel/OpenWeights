@@ -14,6 +14,8 @@ public struct TrainingLog: Sendable {
         public var cardio: [Cardio]
         /// Active calories: measured, else estimated; nil without either.
         public var kcal: Double? = nil
+        /// Only stretches, no cardio: a stretch session, not a workout (set from the exercises).
+        public var stretch = false
     }
 
     public struct WorkSet: Sendable, Equatable {
@@ -52,7 +54,6 @@ public struct TrainingLog: Sendable {
 
     public init(sessions: [Session], bodyWeights: [(day: String, kg: Double)] = [], programsDone: [String] = [],
                 info: [String: ExerciseInfo] = [:], catalog: Catalog = .shared) {
-        self.sessions = sessions.sorted { $0.startedAt < $1.startedAt }
         self.bodyWeights = bodyWeights
         self.programsDone = programsDone
         var all = info
@@ -63,6 +64,11 @@ public struct TrainingLog: Sendable {
             }
         } }
         self.info = all
+        self.sessions = sessions.sorted { $0.startedAt < $1.startedAt }.map { s in
+            var s = s
+            s.stretch = s.cardio.isEmpty && !s.sets.isEmpty && s.sets.allSatisfy { all[$0.exerciseId]?.pattern == "mobility" }
+            return s
+        }
     }
 
     public static func load(_ db: AppDatabase, catalog: Catalog = .shared) throws -> TrainingLog {

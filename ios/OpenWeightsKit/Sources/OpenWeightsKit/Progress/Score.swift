@@ -176,7 +176,8 @@ public struct Score: Sendable, Equatable {
         var byDay: [String: [String: Double]] = [:]
         var sessionItems: [(day: String, items: Set<String>)] = []
         var names: [String: String] = [:], areas: [String: Area] = [:]
-        for s in log.sessions where s.day <= today {
+        // Stretch sessions aren't workouts: no point on the line.
+        for s in log.sessions where s.day <= today && !s.stretch {
             var items: [String: Double] = [:]
             for set in s.sets where set.counts {
                 guard let v = measure(set, info: log.exercise(set.exerciseId)) else { continue }

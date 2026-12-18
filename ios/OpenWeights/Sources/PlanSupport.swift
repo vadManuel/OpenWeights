@@ -12,21 +12,34 @@ extension AppModel {
             var id: String { startable.id }
         }
         enum Mark {
-            case done, planned, missed, rest
+            case done, planned, missed, rest, stretched, stretchPlanned
             var spoken: String {
-                switch self { case .done: "done"; case .planned: "planned"; case .missed: "missed"; case .rest: "rest" }
+                switch self {
+                case .done: "done"; case .planned: "planned"; case .missed: "missed"; case .rest: "rest"
+                case .stretched: "stretched"; case .stretchPlanned: "stretch planned"
+                }
             }
         }
 
         var day: String
         var done: [WorkoutSession]
         var open: [Open]
+        /// Logged sessions that were stretch sessions (not workouts).
+        var stretchIds: Set<String> = []
         var id: String { day }
 
+        /// Workouts only (stretch sessions aren't workout days).
+        var doneWorkouts: [WorkoutSession] { done.filter { !stretchIds.contains($0.id) } }
+        var openWorkouts: [Open] { open.filter { !$0.startable.session.isStretch } }
+
+        /// A workout's mark wins; a stretch-only day gets its own small mark, and a stretch
+        /// that wasn't done is never missed.
         func mark(today: String) -> Mark {
-            if !done.isEmpty { return .done }
-            if open.isEmpty { return .rest }
-            return day < today ? .missed : .planned
+            if !doneWorkouts.isEmpty { return .done }
+            if !openWorkouts.isEmpty { return day < today ? .missed : .planned }
+            if !done.isEmpty { return .stretched }
+            if !open.isEmpty { return .stretchPlanned }
+            return .rest
         }
     }
 
@@ -40,6 +53,7 @@ extension AppModel {
         let logged = (try? db.writer.read { db in
             try WorkoutSession.filter(Column("local_date") >= monday && Column("local_date") <= sunday).order(Column("started_at")).fetchAll(db)
         }) ?? []
+        let stretchIds = (try? db.writer.read { try Stretching.sessionIds($0, among: logged.map(\.id)) }) ?? []
         return (0..<7).map { i in
             let day = calendar.adding(days: i, to: monday)
             let done = logged.filter { $0.localDate == day }
@@ -47,7 +61,9 @@ extension AppModel {
             open += plans.filter { $0.session.date == day }.map { s in
                 PlanDay.Open(startable: s, isNew: (s.plan?.receivedAt).map { $0 > newSince } ?? false)
             }
-            return PlanDay(day: day, done: done, open: open)
+            // A stretch not done by its day just goes: it's never missed.
+            if day < today { open.removeAll { $0.startable.session.isStretch } }
+            return PlanDay(day: day, done: done, open: open, stretchIds: stretchIds)
         }
     }
 
@@ -56,8 +72,11 @@ extension AppModel {
         guard !sessions.isEmpty else { return [:] }
         let ids = sessions.map(\.id)
         let marks = databaseQuestionMarks(count: ids.count)
-        var sets: [String: Int] = [:], meters: [String: Double] = [:]
+        var sets: [String: Int] = [:], meters: [String: Double] = [:], stretches: [String: Int] = [:]
         try? db.writer.read { db in
+            for id in try Stretching.sessionIds(db, among: ids) {
+                stretches[id] = try Int.fetchOne(db, sql: "SELECT COUNT(DISTINCT exercise_id) FROM session_exercise WHERE session_id = ?", arguments: [id])
+            }
             for r in try Row.fetchAll(db, sql: """
                 SELECT e.session_id AS id, COUNT(l.id) AS n FROM set_log l JOIN session_exercise e ON e.id = l.session_exercise_id
                 WHERE e.session_id IN (\(marks)) GROUP BY e.session_id
@@ -72,7 +91,8 @@ extension AppModel {
                 let m = max(1, Int((end.timeIntervalSince(s.startedAt) - Double(s.pausedS ?? 0)) / 60))
                 parts.append("\(m) min")
             }
-            if let n = sets[s.id], n > 0 { parts.append("\(n) \(n == 1 ? "set" : "sets")") }
+            if let n = stretches[s.id] { parts.append("\(n) \(n == 1 ? "stretch" : "stretches")") }
+            else if let n = sets[s.id], n > 0 { parts.append("\(n) \(n == 1 ? "set" : "sets")") }
             if let d = meters[s.id], d > 0 { parts.append("\(TrainingMath.number(d / (km ? 1000 : 1609.344), places: 1)) \(km ? "km" : "mi")") }
             return (s.id, parts.joined(separator: " · "))
         })

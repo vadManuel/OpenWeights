@@ -128,6 +128,7 @@ enum HealthBridge {
         case .climbing: ("climb", "Climbing")
         case .traditionalStrengthTraining, .functionalStrengthTraining, .coreTraining: (nil, "Strength training")
         case .yoga: ("other", "Yoga")
+        case .flexibility: ("other", "Stretching")
         case .pilates: ("other", "Pilates")
         case .highIntensityIntervalTraining: ("other", "HIIT")
         case .mixedCardio: ("other", "Cardio")
@@ -218,6 +219,7 @@ enum HealthBridge {
     static func activity(_ modality: String?) -> HKWorkoutActivityType {
         switch modality {
         case nil: .traditionalStrengthTraining
+        case "stretch": .flexibility
         case "run": .running
         case "walk": .walking
         case "hike": .hiking

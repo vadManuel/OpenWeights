@@ -13,6 +13,7 @@ struct TodayView: View {
     @Environment(AppModel.self) private var model
     @State private var preview: Startable?
     @State private var startingEmpty = false
+    @State private var stretching = false
     /// The gym picked in the toolbar for the session up next (else the plan's or the day's gym).
     @State private var gym: Gym?
 
@@ -29,9 +30,9 @@ struct TodayView: View {
         return .empty
     }
 
-    /// + (empty workout) in the toolbar, unless the footer already offers it.
+    /// + in the toolbar: an empty workout, or a stretch. Not before the assistant is connected.
     var showsPlus: Bool {
-        switch mode { case .planned, .rest: true; case .empty, .connect: false }
+        switch mode { case .planned, .rest, .empty: true; case .connect: false }
     }
 
     var body: some View {
@@ -40,7 +41,7 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if let h = model.pendingHistory { HistoryAwardsCard(c: h).padding(.bottom, 28) }
                     switch mode {
-                    case .planned(let next): PlannedToday(item: next) { preview = next }
+                    case .planned(let next): PlannedToday(item: next, open: { preview = next }, openOther: { preview = $0 })
                     case .rest(let next): RestToday(next: next) { preview = next }
                     case .empty: NothingPlanned()
                     case .connect: ConnectSteps()
@@ -64,14 +65,19 @@ struct TodayView: View {
                 }
                 if showsPlus {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { startingEmpty = true } label: { Image(systemName: "plus") }
-                            .accessibilityLabel("Empty workout")
+                        Menu {
+                            Button { startingEmpty = true } label: { Label("Empty workout", systemImage: "dumbbell") }
+                            Button { stretching = true } label: { Label("Stretch", systemImage: "figure.flexibility") }
+                        } label: { Image(systemName: "plus") }
+                        .accessibilityLabel("Add")
                     }
                 }
             }
             .safeAreaInset(edge: .bottom) { footer }
             .refreshable { await model.syncNow() }
-            .sheet(item: $preview) { SessionPreview(item: $0) }
+            .sheet(item: $preview) { StartablePreview(item: $0) }
+            .sheet(isPresented: $stretching) { StretchSheet() }
+            .task { if DebugFlags.bool("OpenWeightsStretch") { stretching = true } } // simulator screenshots
             .task { if DebugFlags.bool("OpenWeightsPreview"), preview == nil { preview = model.upNext } }
             .confirmationDialog("Where are you training?", isPresented: $startingEmpty, titleVisibility: .visible) {
                 ForEach(model.gyms) { g in Button(g.id == model.todaysGym?.id ? "\(g.name) (today)" : g.name) { model.startEmpty(gym: g) } }
@@ -119,6 +125,7 @@ struct PlannedToday: View {
     @Environment(AppModel.self) private var model
     let item: Startable
     let open: () -> Void
+    var openOther: (Startable) -> Void = { _ in }
 
     var body: some View {
         let date = item.entry?.date ?? item.session.date
@@ -126,7 +133,7 @@ struct PlannedToday: View {
             StateLine(lead: date.map { model.relativeDay($0) } ?? "Up next", rest: model.weekPart(item))
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 10) {
-                    HeroTitle(item.session.name)
+                    HeroTitle(item.session.isStretch ? Stretching.shortName(item.session.name) : item.session.name)
                     Text(item.session.glance).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -135,8 +142,30 @@ struct PlannedToday: View {
             .buttonStyle(.plain)
             .accessibilityHint("Shows the exercises")
             .padding(.top, 14)
-            Button(action: open) { LinkLabel("See the exercises") }.buttonStyle(.plain).padding(.top, 8)
+            Button(action: open) { LinkLabel(item.session.isStretch ? "See the stretches" : "See the exercises") }.buttonStyle(.plain).padding(.top, 8)
             TodayWeek().padding(.top, 44)
+            // A stretch planned for later today; or, with the stretch up next, today's workout.
+            let also = model.stretchesToday(except: item)
+            if !also.isEmpty {
+                CardGroup(heading: "Also today") {
+                    ForEach(also) { s in
+                        Button { openOther(s) } label: { CardRow(title: s.session.name, subtitle: s.session.glance) }.buttonStyle(.plain)
+                    }
+                }
+                .padding(.top, 32)
+            }
+            let done = model.history.filter { $0.localDate == model.today }
+            if item.session.isStretch, !done.isEmpty {
+                CardGroup(heading: "Done today") {
+                    ForEach(done) { s in
+                        NavigationLink { SessionDetail(session: s, gymName: model.gyms.first { $0.id == s.gymId }?.name) } label: {
+                            CardRow(title: ExerciseName.plain(s.displayName), subtitle: s.minutes.map { "\($0) min" }) { DoneMark(size: 28) } trailing: { EmptyView() }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.top, 32)
+            }
         }
     }
 }
@@ -187,13 +216,18 @@ struct WorkoutStats: View {
     @State private var sets = 0
     @State private var meters = 0.0
     @State private var calories: Calories.Estimate?
+    @State private var stretches: Int?
 
     var body: some View {
         WorkoutStatsRow(minutes: session.minutes, sets: sets, meters: meters, effort: session.sessionRpe,
-                        kcal: calories?.shown, kcalMeasured: calories?.isMeasured ?? false)
+                        kcal: calories?.shown, kcalMeasured: calories?.isMeasured ?? false, stretches: stretches)
             // Again when Health brings the Watch's number in.
             .task(id: "\(session.id) \(session.measuredKcal ?? 0) \(session.sessionRpe ?? 0)") {
                 let id = session.id
+                stretches = try? model.db.writer.read { db in
+                    try Stretching.sessionIds(db, among: [id]).isEmpty ? nil
+                        : Int.fetchOne(db, sql: "SELECT COUNT(DISTINCT exercise_id) FROM session_exercise WHERE session_id = ?", arguments: [id])
+                } ?? nil
                 (sets, meters, calories) = (try? model.db.writer.read { db in
                     let n = try Int.fetchOne(db, sql: """
                         SELECT COUNT(l.id) FROM set_log l JOIN session_exercise e ON e.id = l.session_exercise_id WHERE e.session_id = ?

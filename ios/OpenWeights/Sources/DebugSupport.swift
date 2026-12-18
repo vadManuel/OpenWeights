@@ -7,6 +7,9 @@ import GRDB
 ///   -OpenWeightsNoPrompts YES       never ask for notification permission (simulator screenshots)
 ///   -OpenWeightsDemo YES            onboard with a demo profile and nine weeks of history
 ///   -OpenWeightsStartFirstPlan YES  open the first planned session at its gym
+///   -OpenWeightsStartStretch hips   start a ready stretch routine (full-body, hips, shoulders, run, lower-back);
+///                                   -OpenWeightsStretchAt N marks its first N stretches done
+///   -OpenWeightsStretch YES         open Today's Stretch sheet
 ///   -OpenWeightsDemoPlan YES        put a sample plan (barbell, superset, rowing) in the inbox
 ///   -OpenWeightsDemoPlan cardio     …or a cardio-only one (rowing intervals + an easy run)
 ///   -OpenWeightsDemoPlan superset   …or one that starts with a superset
@@ -91,6 +94,16 @@ extension AppModel {
                 // -OpenWeightsTab plan|progress|you: open on a tab (screenshots).
         if let t = defaults.string(forKey: "OpenWeightsTab").flatMap(AppTab.init(rawValue:)) { tab = t }
         if let kind = defaults.string(forKey: "OpenWeightsDemoPlan"), onboarded, inbox.isEmpty { seedDemoPlan(kind: kind) }
+        // -OpenWeightsStartStretch hips [-OpenWeightsStretchAt 2]: a ready routine, its first stretches done.
+        if let ref = defaults.string(forKey: "OpenWeightsStartStretch"), activeWorkout == nil,
+           let r = Stretching.routines.first(where: { $0.ref == "stretch-\(ref)" }) {
+            startStretch(r)
+            let at = defaults.integer(forKey: "OpenWeightsStretchAt")
+            if at > 0, var w = activeWorkout {
+                for k in 0..<min(at, w.items.count) { for j in w.items[k].sets.indices { w.items[k].sets[j].done = true; w.items[k].sets[j].fillFromTarget() } }
+                activeWorkout = w
+            }
+        }
         if defaults.bool(forKey: "OpenWeightsStartFirstPlan"), activeWorkout == nil,
            let plan = inbox.first, let session = plan.workoutPlan?.sessions.first {
             start(plan: plan, session: session, gym: gymFor(session: session))

@@ -233,7 +233,9 @@ extension AppModel {
             var text: String?
             if case let .set(i, j)? = w.guideStep {
                 let secs = w.items[i].sets[j].targetTimeS ?? w.items[i].sets[j].timeS ?? 30
-                text = "\(w.items[i].name), \(Self.spoken(seconds: secs)). Get ready."
+                text = w.items[i].twoSides
+                    ? "\(w.items[i].name), \(Self.spoken(seconds: secs)) each side. Left side first. Get ready."
+                    : "\(w.items[i].name), \(Self.spoken(seconds: secs)). Get ready."
             }
             player.play(.rest, say: text)
         case .rested:
@@ -244,6 +246,9 @@ extension AppModel {
         case .tenLeft: player.play(.tenLeft)
         case .pip: player.play(.pip)
         case .halfway(let sides): player.play(.switchSides, say: sides ? "Switch sides." : "Halfway.")
+        case .secondSide:
+            player.play(.go, say: "Go.")
+            flashCue(Palette.accent)
         case let .interval(index, push):
             var text: String?
             if case let .cardio(k)? = w.guideStep, let it = w.cardio[k].intervals?[safe: index] {

@@ -18,7 +18,7 @@ public struct Award: Sendable, Identifiable, Equatable {
         case secret
     }
 
-    public enum Icon: String, Sendable { case grid, compass, mountain, clipboard, scale, car, bus, train, jet, ship }
+    public enum Icon: String, Sendable { case grid, compass, mountain, clipboard, scale, car, bus, train, jet, ship, stretch }
 
     /// The tiers' finish. The shape says what, the metal says how far.
     public enum Metal: String, CaseIterable, Sendable { case bronze, silver, gold, platinum, obsidian }
@@ -85,7 +85,8 @@ public enum AwardBook {
                                calendar: LocalCalendar, sex: String? = nil) -> [Award] {
         let b = Builder(log: log, units: units, calendar: calendar, today: today, female: sex == "female")
         let awards = b.all(score: score, target: max(1, targetPerWeek))
-        let byDay = Dictionary(grouping: b.sessions, by: \.day)
+        // Stretch sessions too: the Stretching and Calories awards were earned in them.
+        let byDay = Dictionary(grouping: log.sessions.filter { $0.day <= today }, by: \.day)
         let ordered = b.sessions.sorted { $0.startedAt < $1.startedAt }
         return awards.map { a in
             var a = a
@@ -114,6 +115,7 @@ public enum AwardBook {
         case "longrun": { $0.cardio.contains { $0.modality == "run" } }
         case "climb": { $0.cardio.contains { $0.modality.contains("climb") || $0.modality.contains("boulder") } }
         case "kcal": { ($0.kcal ?? 0) > 0 }
+        case "stretch": { $0.stretch }
         case "rank": { $0.sets.contains { $0.counts && ($0.reps ?? 0) > 0 } }
         case "bests", "plates", "dumbbell", "memory", "bodyweight", "moved", "explorer", "fullhouse": { !$0.sets.isEmpty }
         case "hold": { $0.sets.contains { Builder.isHold($0, log?.exercise($0.exerciseId)) } }
@@ -137,7 +139,9 @@ public enum AwardBook {
         let today: String
         /// Weight awards on the women's ladder. Shown as plain numbers, with no label saying so.
         var female = false
-        var sessions: [TrainingLog.Session] { log.sessions.filter { $0.day <= today } }
+        /// Workouts: stretch sessions aren't workout days (they have their own award).
+        var sessions: [TrainingLog.Session] { log.sessions.filter { $0.day <= today && !$0.stretch } }
+        var stretches: [TrainingLog.Session] { log.sessions.filter { $0.day <= today && $0.stretch } }
         var lb: Bool { units.load == .lb }
         var mi: Bool { units.distance == .mi }
 
@@ -419,7 +423,8 @@ public enum AwardBook {
                             tiers: [1, 10, 25, 50].map { (Double($0), "×\($0)", $0 == 1 ? "On the wall" : "\($0) climbs") },
                             timeline: cumulative(climbs.map { ($0.day, 1) }), text: { n($0) }))
             // Calories: every workout's (measured, else estimated), added up. Foods to scale.
-            let kcal = s.compactMap { x in x.kcal.map { (x.day, $0) } }
+            // Stretching counts too (owner, Dec 18).
+            let kcal = log.sessions.filter { $0.day <= today }.compactMap { x in x.kcal.map { (x.day, $0) } }
             let foods: [(Double, String)] = [(2_000, "a large pizza"), (5_000, "a birthday cake"), (10_000, "a whole turkey"),
                                              (50_000, "a wedding cake"), (200_000, "a bathtub of ice cream")]
             var burned = make("kcal", "Calories burned", .moving, .label,
@@ -428,6 +433,11 @@ public enum AwardBook {
                               timeline: cumulative(kcal), text: { "\(n($0)) kcal" })
             burned.hidden = kcal.isEmpty
             out.append(burned)
+
+            // Stretching: sessions of only stretches (owner, Dec 18).
+            out.append(make("stretch", "Stretching", .moving, .patch(.stretch), rule: "Stretch sessions.",
+                            tiers: [10, 25, 50, 100].map { (Double($0), "\($0)", "\($0) stretch sessions") },
+                            timeline: cumulative(stretches.map { ($0.day, 1) }), text: { n($0) }))
 
             // Exploring.
             var houses: [(String, Double)] = []

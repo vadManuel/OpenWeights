@@ -101,6 +101,8 @@ public struct Snapshot: Codable, Sendable, Equatable {
         public var last_session_date: String?
         public var sessions_last_7d: Int
         public var sessions_last_28d: Int
+        /// Stretch sessions (only stretches, no cardio): not workout days, so not in the counts above.
+        public var stretch_sessions_last_28d: Int? = nil
     }
 
     public struct BodyOut: Codable, Sendable, Equatable {

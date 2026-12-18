@@ -84,6 +84,12 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         /// The weight isn't set from effort: the plan gave fixed weights (rehab, tests) or double
         /// progression (reps decide), so "how many more could you have done?" isn't asked.
         public var fixedLoad: Bool? = nil
+        /// A stretch (catalog pattern mobility): one-side holds run left, a switch, then right;
+        /// a session of only stretches is a stretch session.
+        public var stretch: Bool? = nil
+
+        /// Holds of a one-side stretch: each side for the set's time, with a switch between.
+        public var twoSides: Bool { stretch == true && perSide == true }
 
         /// "How many more could you have done?" after every working exercise done in reps
         /// (owner, Dec 18: skipping some looked broken): weighted, bodyweight and assisted, fixed
@@ -91,7 +97,7 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
         /// elsewhere it's kept for the history and the assistant. Not for holds, timed or
         /// distance moves, warm-ups or cool-downs.
         public var asksEffort: Bool {
-            guard phase == nil, sets.contains(where: { $0.done && $0.hold != true }) else { return false }
+            guard phase == nil, stretch != true, sets.contains(where: { $0.done && $0.hold != true }) else { return false }
             return measure == .loadReps || measure == .bodyweight
         }
 
@@ -170,6 +176,9 @@ public struct WorkoutDraft: Codable, Sendable, Equatable {
     public var startedAt: Date
     public var intent: String?
     public var items: [Item]
+    /// Only stretches and no cardio: a stretch session (not a workout day, no effort question,
+    /// no score), saved to Apple Health as Flexibility.
+    public var isStretch: Bool { cardio.isEmpty && !items.isEmpty && items.allSatisfy { $0.stretch == true } }
     private var cardioItems: [CardioItem]? // optional on disk: drafts saved before cardio existed still load
     /// When the current rest period ends, if one is running.
     public var restEndsAt: Date?
@@ -645,7 +654,9 @@ public struct Workouts: Sendable {
                 let needsHistory = i.measure == .loadReps && e1rm == nil && p.sets.contains { $0.intensity.rpe != nil && $0.intensity.load == nil }
                 let phase = WorkoutDraft.optionalPhase(block.phase)
                 // Warm-up and cool-down moves flow one into the next unless the plan says otherwise.
-                let restS = p.rest_s ?? (phase == nil ? Self.defaultRestS(measure: i.measure, mechanic: i.ex?.mechanic) : 0)
+                // Stretches flow one into the next, like warm-up and cool-down moves.
+                let isStretch = custom[chosen] == nil && Stretching.isStretch(chosen, catalog: catalog)
+                let restS = p.rest_s ?? (phase == nil && !isStretch ? Self.defaultRestS(measure: i.measure, mechanic: i.ex?.mechanic) : 0)
                 let grouped = block.type == "superset" || block.type == "circuit"
                 // A round's rest: circuits say so; supersets use the longest rest among their exercises.
                 let roundRest = block.type == "circuit"
@@ -664,7 +675,8 @@ public struct Workouts: Sendable {
                                    lastHold: i.ex?.hold == true ? try lastTime(chosen, measure: i.measure, units: units, holds: true) : nil,
                                    barKind: i.ex.flatMap { resolver.barKind(for: $0, gym: gym) },
                                    assisted: assisted ? true : nil,
-                                   fixedLoad: p.progression == "double" || (!assisted && !p.sets.isEmpty && p.sets.allSatisfy { $0.intensity.load != nil && $0.intensity.rpe == nil }) ? true : nil))
+                                   fixedLoad: p.progression == "double" || (!assisted && !p.sets.isEmpty && p.sets.allSatisfy { $0.intensity.load != nil && $0.intensity.rpe == nil }) ? true : nil,
+                                   stretch: isStretch ? true : nil))
             }
         }
         // Each session of a plan is tracked on its own ("plan:A"), like program sessions, so
@@ -741,17 +753,19 @@ public struct Workouts: Sendable {
         let custom = try db.writer.read { db in Dictionary(uniqueKeysWithValues: try CustomExercise.fetchAll(db).map { ($0.id, $0) }) }
         let i = info(exerciseId, custom: custom)
         let assisted = i.measure == .bodyweight && Self.isAssisted(exerciseId)
+        let stretch = custom[exerciseId] == nil && Stretching.isStretch(exerciseId, catalog: catalog)
         let resolver = try resolver(units, gym: gym)
         let implement = i.ex.map { resolver.implement(for: $0, gym: gym) }
         let help = assisted ? try startingHelp(exerciseId, gym: gym, units: units, reps: 8, rpe: nil, implement: implement, resolver: resolver) : nil
         return .init(exerciseId: exerciseId, name: i.name, measure: i.measure,
-                     restS: Self.defaultRestS(measure: i.measure, mechanic: i.ex?.mechanic), group: group,
+                     restS: stretch ? 0 : Self.defaultRestS(measure: i.measure, mechanic: i.ex?.mechanic), group: group,
                      sets: [.init(targetReps: i.measure.isTimed ? nil : .exact(8), targetTimeS: i.measure.isTimed ? 30 : nil, suggestedLoad: help)],
                      calibrate: false, lastTime: try lastTime(exerciseId, measure: i.measure, units: units, holds: i.ex?.hold == true ? false : nil),
                      implement: implement,
+                     perSide: i.ex?.unilateral == true ? true : nil,
                      canHold: i.ex?.hold,
                      lastHold: i.ex?.hold == true ? try lastTime(exerciseId, measure: i.measure, units: units, holds: true) : nil,
-                     assisted: assisted ? true : nil)
+                     assisted: assisted ? true : nil, stretch: stretch ? true : nil)
     }
 
     /// Saves completed sets and cardio as a session and updates the plan it came from.

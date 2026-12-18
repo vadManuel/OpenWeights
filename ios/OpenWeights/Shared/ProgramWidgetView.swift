@@ -211,6 +211,10 @@ struct DayCell: View {
                 Circle().fill(WColor.done).widgetAccentable()
                 Image(systemName: "checkmark").font(.system(size: size * 0.5, weight: .heavy)).foregroundStyle(WColor.onAccent)
             case "m": Circle().strokeBorder(WColor.secondary, style: StrokeStyle(lineWidth: 1.2, dash: [2, 1.5]))
+            case "s":
+                // Stretched, no workout: a small dot, as in the app.
+                if isToday { Circle().strokeBorder(WColor.accent, lineWidth: max(2.5, size * 0.16)).widgetAccentable() }
+                Circle().fill(WColor.accent).frame(width: size * 0.4, height: size * 0.4).widgetAccentable()
             case "p" where isToday: Circle().strokeBorder(WColor.accent, lineWidth: max(2.5, size * 0.16)).widgetAccentable()
             case "p": Circle().strokeBorder(WColor.text, lineWidth: 1.5)
             default:

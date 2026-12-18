@@ -1183,7 +1183,8 @@
     "Stand with your feet wide, toes forward or slightly out.",
     "Shift your weight to one side, bending that knee and keeping the other leg straight, until you feel a stretch along the inner thigh of the straight leg.",
     "Hold, breathing slowly, then switch sides."
-   ]
+   ],
+   "unilateral": true
   },
   {
    "id": "dumbbell_grip_hold",

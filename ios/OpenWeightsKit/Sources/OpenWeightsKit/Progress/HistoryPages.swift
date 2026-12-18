@@ -9,6 +9,8 @@ public struct SessionStats: Sendable, Equatable {
     /// Active calories as shown (measured exactly, estimates to the nearest 10); nil: none.
     public var kcal: Int? = nil
     public var kcalMeasured = false
+    /// A stretch session: how many stretches (nil for a workout).
+    public var stretches: Int? = nil
     public init(sets: Int = 0, distanceM: Double = 0, cardioS: Int = 0, kcal: Int? = nil, kcalMeasured: Bool = false) {
         self.sets = sets; self.distanceM = distanceM; self.cardioS = cardioS; self.kcal = kcal; self.kcalMeasured = kcalMeasured
     }
@@ -72,6 +74,13 @@ public enum HistoryPages {
                 """).fetchAll(db) {
                 stats[r["id"], default: .init()].distanceM = r["d"] ?? 0
                 stats[r["id"], default: .init()].cardioS = r["t"] ?? 0
+            }
+            let stretchIds = try Stretching.sessionIds(db, among: ids)
+            if !stretchIds.isEmpty {
+                for r in try SQLRequest<Row>(literal: """
+                    SELECT session_id AS id, COUNT(DISTINCT exercise_id) AS n FROM session_exercise
+                    WHERE session_id IN \(Array(stretchIds)) GROUP BY session_id
+                    """).fetchAll(db) { stats[r["id"], default: .init()].stretches = r["n"] }
             }
             for (id, e) in try Calories.all(db, ids: ids) {
                 stats[id, default: .init()].kcal = e.shown

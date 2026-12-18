@@ -369,6 +369,9 @@ struct AwardArt: View {
             return Path { p in p.addLines([at(60, 16 + inset * 1.6), at(112 - inset * 1.4, 118 - inset), at(8 + inset * 1.4, 118 - inset)]); p.closeSubpath() }
         case .clipboard:
             return Path(roundedRect: CGRect(x: 14 + inset, y: 22 + inset, width: 92 - 2 * inset, height: 96 - 2 * inset), cornerRadius: 16)
+        case .stretch:
+            // A stadium, stood on end: a mat rolled out.
+            return Path(roundedRect: CGRect(x: 22 + inset, y: 14 + inset, width: 76 - 2 * inset, height: 112 - 2 * inset), cornerRadius: 38 - inset)
         default:
             return Path { p in
                 for (i, a) in stride(from: -90.0, to: 270, by: 60).enumerated() {
@@ -404,6 +407,7 @@ struct AwardArt: View {
         case .train: "tram.fill"
         case .jet: "airplane"
         case .ship: "ferry.fill"
+        case .stretch: "figure.flexibility"
         }
     }
 

@@ -119,6 +119,13 @@ extension AppModel {
         let last = s.score?.lastWorkout
         let rose = (last?.change ?? 0) >= 0.5 && s.score?.points.last?.day == today
         let items = Achievement.ordered(bests: bests, awards: list)
+        // A stretch session: no bar (the score is strength), only awards it earned.
+        if w.isStretch {
+            guard !list.isEmpty else { return }
+            celebration = Celebration(workoutName: w.name, score: nil, change: nil, movers: [], sessionId: sessionId,
+                                      achievements: Achievement.ordered(bests: [], awards: list))
+            return
+        }
         // Every save with a score shows the bar (a quiet day: just the bar filling).
         guard s.score != nil || !items.isEmpty else { return }
         let regained = rose ? s.score?.plates.filter { $0.reached == today && $0.lostOn != nil }.last?.rank : nil

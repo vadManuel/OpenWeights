@@ -3,9 +3,10 @@ import SwiftUI
 
 /// Done, planned and missed, by shape (no words): the same everywhere a day or a session shows
 /// its state. Done is a cyan disc with a tick, today a thick cyan ring, planned a thin ink ring,
-/// missed a dashed ring, a rest day a dot (inside the ring when it's today).
+/// missed a dashed ring, a rest day a dot (inside the ring when it's today). A stretch-only day
+/// is a small cyan dot, a planned stretch a small ring (inside today's ring on the day).
 enum DayMark {
-    case done, planned, missed, today, rest, restToday
+    case done, planned, missed, today, rest, restToday, stretched, stretchPlanned, stretchToday
 
     @MainActor @ViewBuilder func view(size: CGFloat = 28) -> some View {
         switch self {
@@ -18,6 +19,14 @@ enum DayMark {
         case .planned: Circle().strokeBorder(Palette.text, lineWidth: 2).frame(width: size, height: size)
         case .missed: Circle().strokeBorder(Palette.secondary, style: StrokeStyle(lineWidth: 2, dash: [3, 3])).frame(width: size, height: size)
         case .today: Circle().strokeBorder(Palette.accent, lineWidth: max(3, size * 0.14)).frame(width: size, height: size)
+        case .stretched:
+            Circle().fill(Palette.accent).frame(width: 12, height: 12).frame(width: size, height: size)
+        case .stretchPlanned, .stretchToday:
+            ZStack {
+                if self == .stretchToday { Circle().strokeBorder(Palette.accent, lineWidth: max(3, size * 0.14)) }
+                Circle().strokeBorder(Palette.text, lineWidth: 2).frame(width: 14, height: 14)
+            }
+            .frame(width: size, height: size)
         case .rest, .restToday:
             ZStack {
                 if self == .restToday { Circle().strokeBorder(Palette.accent, lineWidth: max(3, size * 0.14)) }

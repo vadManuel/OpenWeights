@@ -1019,6 +1019,29 @@ struct RestClock: View {
     }
 }
 
+/// A one-side stretch's clock: the side's own countdown (or the switch's), and the side in big
+/// words under it, readable from the mat (canvas page "Stretching").
+struct StretchSideClock: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+            if let p = model.activeWorkout?.stretchSide(now: ctx.date) {
+                let whole = Int(p.left.rounded(.up))
+                let words = switch p.side { case .first: "Left side"; case .switching: "Switch sides"; case .second: "Right side" }
+                VStack(spacing: 18) {
+                    ClockFace(seconds: whole, fraction: p.of > 0 ? min(1, p.left / p.of) : 0, size: 150)
+                    Text(words).font(.largeTitle.weight(.heavy))
+                        .foregroundStyle(p.side == .switching ? Palette.accentText : Palette.text)
+                        .frame(maxWidth: .infinity)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(words), \(Duration.seconds(whole).formatted(.units(allowed: [.minutes, .seconds], width: .wide))) left")
+            }
+        }
+    }
+}
+
 /// An outlined button (rest ±15, holds): ink edge, 2 pt.
 struct InkOutlineButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -1050,12 +1073,16 @@ struct ClockStepView: View {
             let seconds = s.targetTimeS ?? s.timeS ?? 30
             let switchAt = Duration.seconds((seconds + 1) / 2).formatted(.time(pattern: .minuteSecond))
             StepLayout(spacing: 0) {
-                StepStateLine(ready ? "Get ready" : "Hold")
+                StepStateLine(ready ? "Get ready" : it.stretch == true ? "Stretch" : "Hold")
                 let picture = LoadPicture(implement: it.implement, load: s.load, unit: unit, barKind: it.barKind,
                                           bodyweight: it.measure == .bodyweight, oneDumbbell: it.oneDumbbell)
                 let drawn: Bool = { if case .none = picture.kind { return false }; return true }()
-                RestClock(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft, what: ready ? "Get ready" : "Hold")
-                    .padding(.top, 16)
+                if !ready, it.twoSides {
+                    StretchSideClock().padding(.top, 16)
+                } else {
+                    RestClock(endsAt: g.endsAt, total: g.total, pausedLeft: g.pausedLeft, what: ready ? "Get ready" : "Hold")
+                        .padding(.top, 16)
+                }
                 Spacer(minLength: 16)
                 // What's in your hands, drawn as on the set screen; the words then needn't say it.
                 if drawn {
@@ -1064,10 +1091,12 @@ struct ClockStepView: View {
                         .padding(.horizontal, -20)
                         .padding(.bottom, 16)
                 }
-                NameBlock(label: w.setLabel(item: item, set: set), name: it.name,
-                          detail: ready ? (drawn ? "Hold " + WorkoutDraft.heldWords(seconds) : w.setInWords(item: item, set: set, unit: unit, plates: false))
+                // A stretch's place is in the pill ("3 of 7"); one hold needs no "Set 1 of 1".
+                NameBlock(label: it.stretch == true && it.sets.count == 1 ? nil : w.setLabel(item: item, set: set), name: it.name,
+                          detail: ready && it.twoSides ? "\(WorkoutDraft.heldWords(seconds)) each side, left first"
+                                : ready ? (drawn ? "Hold " + WorkoutDraft.heldWords(seconds) : w.setInWords(item: item, set: set, unit: unit, plates: false))
                                         : (drawn ? nil : w.gearInWords(item: item, set: set, unit: unit).map { "with " + $0 }),
-                          note: adjusting ? nil : [it.perSide == true ? "Switch sides at \(switchAt)." : nil, ready ? nil : it.cue].compactMap { $0 }.joined(separator: " "))
+                          note: adjusting ? nil : [it.perSide == true && !it.twoSides ? "Switch sides at \(switchAt)." : nil, ready ? nil : it.cue].compactMap { $0 }.joined(separator: " "))
                     .padding(.bottom, adjusting ? 0 : 20)
                 if adjusting { Steppers(item: item, set: set).padding(.top, 16).padding(.bottom, 12).transition(.opacity) }
             } bottom: {
@@ -1189,15 +1218,17 @@ struct GuideDoneView: View {
 
     var body: some View {
         if let w = model.activeWorkout {
+            let stretch = w.isStretch
             let stats = [(value: "\(minutes(w))", label: "min")] + cells(w)
             StepLayout(spacing: 12) {
                 HStack(spacing: 12) {
                     DoneMark(size: 44)
-                    Text("Workout done").font(.stamped(titleSize)).foregroundStyle(Palette.text)
+                    // A stretch session: Stretched, no effort question (canvas page "Stretching").
+                    Text(stretch ? "Stretched" : "Workout done").font(.stamped(titleSize)).foregroundStyle(Palette.text)
                         .lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
                 }
                 .padding(.top, 12)
-                Text([ExerciseName.plain(w.name), model.gyms.first { $0.id == w.gymId }?.name].compactMap { $0 }.joined(separator: ", "))
+                Text([ExerciseName.plain(stretch ? Stretching.shortName(w.name) : w.name), stretch ? nil : model.gyms.first { $0.id == w.gymId }?.name].compactMap { $0 }.joined(separator: ", "))
                     .font(.subheadline.weight(.medium)).foregroundStyle(Palette.secondary)
                 // Minutes, the one number every session has, then only what applies: one row.
                 HStack(alignment: .top, spacing: 22) {
@@ -1210,14 +1241,16 @@ struct GuideDoneView: View {
                     }
                 }
                 .padding(.top, 6)
-                EffortPicker(rpe: $rpe).padding(.top, 18)
+                if !stretch { EffortPicker(rpe: $rpe).padding(.top, 18) }
             } bottom: {
                 Button { model.showingList = true } label: { Label("Add exercise", systemImage: "plus").frame(maxWidth: .infinity) }
                     .buttonStyle(TextActionStyle(font: .body.weight(.semibold)))
                 HStack(spacing: 10) {
-                    Button("Save") { if let rpe { model.finishWorkout(rpe: Double(rpe)) } }
-                        .buttonStyle(PrimaryButtonStyle(height: 68))
-                        .disabled(rpe == nil)
+                    Button("Save") {
+                        if stretch { model.finishWorkout(rpe: nil) } else if let rpe { model.finishWorkout(rpe: Double(rpe)) }
+                    }
+                    .buttonStyle(PrimaryButtonStyle(height: 68))
+                    .disabled(!stretch && rpe == nil)
                     Menu {
                         Button(role: .destructive) { confirmDiscard = true } label: { Label("Discard workout", systemImage: "trash") }
                     } label: {
@@ -1244,6 +1277,10 @@ struct GuideDoneView: View {
     /// Sets and weight moved for strength; distance for cardio (per unit, if they differ).
     func cells(_ w: WorkoutDraft) -> [(value: String, label: String)] {
         var out: [(value: String, label: String)] = []
+        if w.isStretch {
+            let done = w.items.filter { $0.sets.contains(where: \.done) }.count
+            return [(done == w.items.count ? "\(done)" : "\(done) of \(w.items.count)", w.items.count == 1 ? "stretch" : "stretches")]
+        }
         if w.plannedSetCount > 0 {
             out.append(("\(w.doneSetCount) of \(w.plannedSetCount)", "sets"))
             let moved = w.weightMoved

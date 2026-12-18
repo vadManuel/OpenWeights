@@ -113,6 +113,7 @@ extension Workouts {
                                rpe: old.sets.first?.targetRpe, implement: item.implement, resolver: resolver)
             : nil
         item.perSide = info.ex?.unilateral == true ? true : nil
+        item.stretch = custom[exerciseId] == nil && Stretching.isStretch(exerciseId, catalog: catalog) ? true : nil
         item.alternates = ([old.substitutedFor ?? old.exerciseId] + (old.alternates ?? [])).filter { $0 != exerciseId }.nilIfEmpty
         let e1rm = info.measure == .loadReps ? try currentE1rmKg(exerciseId) : nil
         item.calibrate = info.measure == .loadReps && e1rm == nil

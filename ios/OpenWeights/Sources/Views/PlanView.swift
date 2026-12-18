@@ -37,7 +37,7 @@ struct PlanView: View {
             .screenBackground()
             .navigationTitle("Plan")
             .refreshable { await model.syncNow() }
-            .sheet(item: $preview) { SessionPreview(item: $0) }
+            .sheet(item: $preview) { StartablePreview(item: $0) }
             .navigationDestination(isPresented: $showProgram) {
                 if let p = model.activeProgram?.programPlan, let s = model.schedule { ProgramDetail(program: p, schedule: s) }
             }
@@ -176,8 +176,9 @@ struct WeekList: View {
 
     /// "2 of 6 done", "5 done", or nothing.
     static func count(_ days: [AppModel.PlanDay]) -> String {
-        let done = days.reduce(0) { $0 + $1.done.count }
-        let total = done + days.reduce(0) { $0 + $1.open.count }
+        // Workouts only: stretch sessions don't count toward the week.
+        let done = days.reduce(0) { $0 + $1.doneWorkouts.count }
+        let total = done + days.reduce(0) { $0 + $1.openWorkouts.count }
         if total == 0 { return "" }
         return total > done ? "\(done) of \(total) done" : "\(done) done"
     }
@@ -217,7 +218,7 @@ struct WeekDetail: View {
         .screenBackground()
         .navigationTitle(Self.range(model, monday))
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $preview) { SessionPreview(item: $0) }
+        .sheet(item: $preview) { StartablePreview(item: $0) }
     }
 
     /// "Dec 21 to 27", "Dec 28 to Jan 3"
@@ -246,6 +247,8 @@ struct DayDots: View {
                     case .planned: (today ? DayMark.today : .planned).view(size: size)
                     case .missed: DayMark.missed.view(size: size)
                     case .rest: (today ? DayMark.restToday : .rest).view(size: size)
+                    case .stretched: DayMark.stretched.view(size: size)
+                    case .stretchPlanned: (today ? DayMark.stretchToday : .stretchPlanned).view(size: size)
                     }
                     Text(model.calendar.date(d.day)?.formatted(.dateTime.weekday(.narrow)) ?? "")
                         .font(.caption.weight(today ? .heavy : .semibold))
@@ -320,7 +323,8 @@ struct PlanDayRows: View {
                     DateColumn(day: day)
                 } trailing: {
                     if item.isNew { TapeTag("New") }
-                    (missed ? DayMark.missed : day == model.today ? .today : .planned).view()
+                    if s.session.isStretch { DayMark.stretchPlanned.view() }
+                    else { (missed ? DayMark.missed : day == model.today ? .today : .planned).view() }
                 }
             }
             .buttonStyle(.plain)

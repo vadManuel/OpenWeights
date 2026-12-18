@@ -272,7 +272,9 @@ public enum Calories {
         let cardioRequest = wanted == nil ? CardioLog.all() : CardioLog.filter(ids!.contains(Column("session_id")))
         for c in try cardioRequest.order(Column("position")).fetchAll(db) { cardio[c.sessionId, default: []].append(c) }
         let setRequest = wanted == nil ? SessionExercise.all() : SessionExercise.filter(ids!.contains(Column("session_id")))
-        let withSets = Set(try String.fetchAll(db, setRequest.select(Column("session_id"), as: String.self).distinct()))
+        var exercises: [String: [String]] = [:]
+        for r in try Row.fetchAll(db, setRequest.select(Column("session_id"), Column("exercise_id"))) { exercises[r[0], default: []].append(r[1]) }
+        let withSets = Set(exercises.keys)
         var out: [String: Estimate] = [:]
         for s in sessions {
             let blocks = cardio[s.id] ?? []
@@ -288,7 +290,10 @@ public enum Calories {
                 let activeMin = (s.activeSeconds ?? 0) / 60
                 let cardioMin = Double(blocks.reduce(0) { $0 + $1.durationS }) / 60
                 let strengthMin = hasSets ? max(0, activeMin - cardioMin) : 0
-                let strength = body.activeKcal(met: strengthMET(sessionRpe: s.sessionRpe), minutes: strengthMin).rounded()
+                // A stretch session burns at stretching's rate, not lifting's.
+                let stretch = blocks.isEmpty && Stretching.isStretchSession(exerciseIds: exercises[s.id] ?? [], hasCardio: false)
+                let met = stretch ? Stretching.met : strengthMET(sessionRpe: s.sessionRpe)
+                let strength = body.activeKcal(met: met, minutes: strengthMin).rounded()
                 e = Estimate(strengthKcal: strength, cardio: cardioKcal)
             } else {
                 guard s.measuredKcal != nil else { continue }

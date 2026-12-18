@@ -86,6 +86,8 @@ public enum GuideEvent: Equatable, Sendable {
     case pip(Int)
     /// Halfway through a hold; `switchSides` for one-sided exercises.
     case halfway(switchSides: Bool)
+    /// A one-side stretch's second side starts (after the switch).
+    case secondSide
     /// A cardio interval starts. `push`: harder than the one before (or the first).
     case interval(index: Int, push: Bool)
     /// The last cardio interval ended; log the block.
@@ -383,6 +385,20 @@ extension WorkoutDraft {
         return RepsLeft(rpe: set.rpe)
     }
 
+    public enum StretchSide: Sendable, Equatable { case first, switching, second }
+
+    /// Where a one-side stretch's hold is: the side (or the switch), the seconds left in it, and
+    /// how long that part is. Paused: where it stopped.
+    public func stretchSide(now: Date) -> (side: StretchSide, left: Double, of: Double)? {
+        guard let g = guide, g.phase == .hold, case let .set(i, j)? = guideStep, items[i].twoSides,
+              let left = g.pausedLeft ?? g.endsAt.map({ max(0, $0.timeIntervalSince(now)) }) else { return nil }
+        let side = Double(items[i].sets[j].targetTimeS ?? items[i].sets[j].timeS ?? 30)
+        let gap = Stretching.switchSeconds(items[i].exerciseId)
+        if left > side + gap { return (.first, left - side - gap, side) }
+        if left > side { return (.switching, left - side, gap) }
+        return (.second, left, side)
+    }
+
     /// Runs the clock: transitions whose time has come (even long ago, while the app was
     /// suspended) and countdown cues. Cues for transitions more than 2 s late are dropped.
     public mutating func tick(now: Date) -> [GuideEvent] {
@@ -410,6 +426,13 @@ extension WorkoutDraft {
             events.append(.pip(left))
         } else if left == 10, g.phase == .rest {
             events.append(.tenLeft)
+        } else if g.phase == .hold, case let .set(i, j)? = guideStep, items[i].twoSides {
+            // Left, switch, right: "Switch sides" as the first side ends, pips into the second, "Go".
+            let side = items[i].sets[j].targetTimeS ?? items[i].sets[j].timeS ?? 30
+            let gap = Int(Stretching.switchSeconds(items[i].exerciseId))
+            if left == side + gap { events.append(.halfway(switchSides: true)) }
+            else if (side + 1...side + 3).contains(left) { events.append(.pip(left - side)) }
+            else if left == side { events.append(.secondSide) }
         } else if g.phase == .hold, let total = g.total, total >= 20, left == Int((total / 2).rounded(.up)),
                   case let .set(i, _)? = guideStep {
             events.append(.halfway(switchSides: items[i].perSide == true))
@@ -505,7 +528,9 @@ extension WorkoutDraft {
         case .ready:
             if case let .cardio(k) = step { return startInterval(0, of: k, at: t, from: t) }
             guard case let .set(i, j) = step else { return [] }
-            let seconds = Double(items[i].sets[j].targetTimeS ?? items[i].sets[j].timeS ?? 30)
+            let side = Double(items[i].sets[j].targetTimeS ?? items[i].sets[j].timeS ?? 30)
+            // A one-side stretch: the left side, a switch, then the right side, as one hold.
+            let seconds = items[i].twoSides ? 2 * side + Stretching.switchSeconds(items[i].exerciseId) : side
             guide?.phase = .hold
             guide?.heldFrom = t
             guide?.endsAt = t.addingTimeInterval(seconds)
@@ -581,6 +606,7 @@ extension WorkoutDraft {
         let nextItem: Int? = { if case let .set(k, _) = next { return k } else { return nil } }()
         // Flowing: the same exercise again, or a superset/circuit partner in the workout itself.
         let flows = nextItem == i || (nextItem.map { run.contains($0) } == true && items[i].groupKind != nil && items[i].phase == nil)
+            || (items[i].stretch == true && nextItem.map { items[$0].stretch == true } == true)
         let exerciseDone = run.allSatisfy { k in !items[k].sets.indices.contains { isPending(.set(item: k, set: $0)) } }
         let roundDone = run.count > 1 && run.allSatisfy { k in items[k].sets.count <= j || !isPending(.set(item: k, set: j)) }
         let rate = exerciseDone ? rateAfter(item: i) : nil
@@ -638,7 +664,7 @@ extension WorkoutDraft {
         case let .set(i, j):
             let s = items[i].sets[j]
             if items[i].measure(of: s).isTimed, (s.targetTimeS ?? s.timeS ?? 0) > 0 {
-                let lead = items[i].phase == nil ? Self.getReadySeconds : Self.roundGetReadySeconds
+                let lead = items[i].phase == nil && items[i].stretch != true ? Self.getReadySeconds : Self.roundGetReadySeconds
                 guide?.phase = .ready
                 guide?.endsAt = t.addingTimeInterval(lead)
                 guide?.total = lead

@@ -791,18 +791,21 @@ struct FinishSheet: View {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(workout.name).font(.title2.weight(.heavy)).foregroundStyle(Palette.text).lineLimit(2)
-                    Text("\(max(1, Int(Date.now.timeIntervalSince(workout.startedAt) / 60))) min · \(workout.doneSetCount) of \(workout.plannedSetCount) sets")
+                    Text("\(max(1, Int(Date.now.timeIntervalSince(workout.startedAt) / 60))) min · \(workout.doneSetCount) of \(workout.plannedSetCount) \(workout.isStretch ? "stretches" : "sets")")
                         .font(.subheadline).foregroundStyle(Palette.secondary)
                 }
-                EffortPicker(rpe: $rpe)
+                if !workout.isStretch { EffortPicker(rpe: $rpe) }
                 if nothingDone {
                     Text("Tick at least one set to save this workout, or discard it.")
                         .font(.footnote).foregroundStyle(Palette.warning)
                 }
                 Spacer(minLength: 0)
-                Button("Save") { if let rpe { dismiss(); model.finishWorkout(rpe: Double(rpe)) } }
-                    .buttonStyle(PrimaryButtonStyle(height: 68))
-                    .disabled(nothingDone || rpe == nil)
+                Button("Save") {
+                    if workout.isStretch { dismiss(); model.finishWorkout(rpe: nil) }
+                    else if let rpe { dismiss(); model.finishWorkout(rpe: Double(rpe)) }
+                }
+                .buttonStyle(PrimaryButtonStyle(height: 68))
+                .disabled(nothingDone || (!workout.isStretch && rpe == nil))
             }
             .padding(20)
             .screenBackground()

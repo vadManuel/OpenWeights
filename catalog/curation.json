@@ -1047,6 +1047,282 @@
    "source_id": "Power_Clean",
    "id": "power_clean",
    "staple": true
+  },
+  {
+   "source_id": "90_90_Hamstring",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "All_Fours_Quad_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Ankle_On_The_Knee",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Calf_Stretch_Elbows_Against_Wall",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Calf_Stretch_Hands_Against_Wall",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Chair_Leg_Extended_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Chest_And_Front_Of_Shoulder_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Crossover_Reverse_Lunge",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Dancers_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Hamstring_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Intermediate_Hip_Flexor_and_Quad_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Intermediate_Groin_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Knee_Across_The_Body",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Kneeling_Hip_Flexor",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Leg-Up_Hamstring_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Lying_Crossover",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Lying_Glute",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Lying_Hamstring",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Lying_Prone_Quadriceps",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "On_Your_Side_Quad_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "On-Your-Back_Quad_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "One_Arm_Against_Wall",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "One_Half_Locust",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "One_Knee_To_Chest",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Overhead_Triceps",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Peroneals_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Posterior_Tibialis_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Quad_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Runners_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Seated_Glute",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Shoulder_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Side_Lying_Groin_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Side_Neck_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Side_Wrist_Pull",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Side-Lying_Floor_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Standing_Elevated_Quad_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Standing_Gastrocnemius_Calf_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Standing_Hip_Flexors",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Standing_Lateral_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Standing_Soleus_And_Achilles_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Tricep_Side_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Triceps_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Worlds_Greatest_Stretch",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Front_Leg_Raises",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Rear_Leg_Raises",
+   "override": {
+    "unilateral": true
+   }
+  },
+  {
+   "source_id": "Side_Leg_Raises",
+   "override": {
+    "unilateral": true
+   }
   }
  ],
  "exclude": [

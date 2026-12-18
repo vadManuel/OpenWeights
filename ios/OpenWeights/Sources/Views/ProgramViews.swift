@@ -79,7 +79,7 @@ struct ProgramDetail: View {
         .screenBackground()
         .navigationTitle("Program")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $preview) { SessionPreview(item: $0) }
+        .sheet(item: $preview) { StartablePreview(item: $0) }
     }
 
     /// Sessions done, week, last day.

@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import OpenWeightsKit
 import WidgetKit
 
@@ -59,7 +60,8 @@ extension AppModel {
     }
 
     /// The Program widget's grid: the program's calendar weeks (or the last 8 weeks without
-    /// one), one letter a day: d done (a workout was logged), m missed, p planned, r rest.
+    /// one), one letter a day: d done (a workout was logged), m missed, p planned, s stretched
+    /// (only stretching), r rest.
     func widgetGrid(next: String?) -> WidgetSummary.Grid? {
         let thisMonday = calendar.weekStart(today)
         let first: String, last: String
@@ -68,13 +70,17 @@ extension AppModel {
         } else {
             first = calendar.adding(days: -49, to: thisMonday); last = calendar.adding(days: 6, to: thisMonday)
         }
-        let logged = Set((try? db.writer.read { db in
-            try String.fetchAll(db, sql: "SELECT DISTINCT local_date FROM session WHERE local_date >= ? AND local_date <= ?", arguments: [first, last])
-        }) ?? [])
+        // A day with a workout is d; a day with only stretching is s (a small dot, not a workout).
+        var logged = Set<String>(), stretched = Set<String>()
+        try? db.writer.read { db in
+            let rows = try Row.fetchAll(db, sql: "SELECT id, local_date FROM session WHERE local_date >= ? AND local_date <= ?", arguments: [first, last])
+            let stretchIds = try Stretching.sessionIds(db, among: rows.map { $0["id"] })
+            for r in rows { if stretchIds.contains(r["id"]) { stretched.insert(r["local_date"]) } else { logged.insert(r["local_date"]) } }
+        }
         let open = Dictionary(grouping: (schedule?.entries ?? []).filter { !programDone.contains($0.id) }, by: \.date)
         var days = "", day = first
         while day <= last {
-            days += logged.contains(day) ? "d" : open[day] != nil ? (day < today ? "m" : "p") : "r"
+            days += logged.contains(day) ? "d" : open[day] != nil ? (day < today ? "m" : "p") : stretched.contains(day) ? "s" : "r"
             day = calendar.adding(days: 1, to: day)
         }
         guard let s = schedule, let program = activeProgram?.programPlan else {

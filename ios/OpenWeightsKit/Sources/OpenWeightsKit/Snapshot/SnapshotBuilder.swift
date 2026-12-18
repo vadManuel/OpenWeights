@@ -242,7 +242,7 @@ public struct SnapshotBuilder: Sendable {
         let recent: [Snapshot.SessionSummary] = sessions.filter { daysAgo($0.session.localDate) < 14 }.prefix(12).map { s in
             .init(id: s.session.id, date: s.session.localDate, name: s.session.name,
                   duration_min: Int(Self.minutes(s).rounded()),
-                  kind: s.exercises.isEmpty ? "cardio" : s.cardio.isEmpty ? "strength" : "mixed",
+                  kind: Self.isStretch(s) ? "stretch" : s.exercises.isEmpty ? "cardio" : s.cardio.isEmpty ? "strength" : "mixed",
                   source: s.session.source, plan_id: s.session.planId, session_rpe: s.session.sessionRpe,
                   notes: s.session.notes.map { String($0.prefix(280)) },
                   active_kcal: input.activeKcal[s.session.id],
@@ -450,8 +450,10 @@ public struct SnapshotBuilder: Sendable {
                             preferred_days: input.schedule.preferred_days.nilIfEmpty,
                             session_minutes: input.schedule.session_minutes,
                             last_session_date: allDays.last,
-                            sessions_last_7d: sessions.filter { daysAgo($0.session.localDate) < 7 }.count,
-                            sessions_last_28d: sessions.filter { daysAgo($0.session.localDate) < 28 }.count),
+                            // Workouts only: stretch sessions aren't workout days.
+                            sessions_last_7d: sessions.filter { daysAgo($0.session.localDate) < 7 && !Self.isStretch($0) }.count,
+                            sessions_last_28d: sessions.filter { daysAgo($0.session.localDate) < 28 && !Self.isStretch($0) }.count,
+                            stretch_sessions_last_28d: { let n = sessions.filter { daysAgo($0.session.localDate) < 28 && Self.isStretch($0) }.count; return n > 0 ? n : nil }()),
             body: body,
             recovery: recoveryOut,
             training_load: trainingLoad,
@@ -483,6 +485,10 @@ public struct SnapshotBuilder: Sendable {
             return []
         }
         return Array(lines.prefix(40))
+    }
+
+    static func isStretch(_ s: LoggedSession) -> Bool {
+        Stretching.isStretchSession(exerciseIds: s.exercises.map(\.record.exerciseId), hasCardio: !s.cardio.isEmpty)
     }
 
     static func minutes(_ s: LoggedSession) -> Double {

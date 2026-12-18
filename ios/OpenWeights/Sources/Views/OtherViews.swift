@@ -167,7 +167,11 @@ struct HistoryView: View {
         let minutes = sessions.compactMap(\.minutes).reduce(0, +)
         let time = minutes >= 60 ? "\(minutes / 60) h\(minutes % 60 > 0 ? " \(minutes % 60) min" : "")" : "\(minutes) min"
         let kcal = sessions.compactMap { stats[$0.id]?.kcal }
-        return "\(sessions.count) \(sessions.count == 1 ? "workout" : "workouts")" + (minutes > 0 ? ", \(time)" : "")
+        // Workouts and stretches counted apart: a stretch isn't a workout.
+        let stretches = sessions.filter { stats[$0.id]?.stretches != nil }.count, workouts = sessions.count - stretches
+        let counts = [workouts > 0 || stretches == 0 ? "\(workouts) \(workouts == 1 ? "workout" : "workouts")" : nil,
+                      stretches > 0 ? "\(stretches) \(stretches == 1 ? "stretch" : "stretches")" : nil].compactMap { $0 }
+        return counts.joined(separator: ", ") + (minutes > 0 ? ", \(time)" : "")
             + (kcal.isEmpty ? "" : ", \(kcal.reduce(0, +).formatted()) kcal")
     }
 
@@ -205,7 +209,8 @@ struct HistoryView: View {
         var parts: [String] = []
         // A run or a row: its own time, not the whole session's.
         if let m = (st?.sets ?? 0) == 0 && (st?.cardioS ?? 0) > 0 ? max(1, (st?.cardioS ?? 0) / 60) : s.minutes { parts.append("\(m) min") }
-        if let n = st?.sets, n > 0 { parts.append("\(n) \(n == 1 ? "set" : "sets")") }
+        if let n = st?.stretches { parts.append("\(n) \(n == 1 ? "stretch" : "stretches")") }
+        else if let n = st?.sets, n > 0 { parts.append("\(n) \(n == 1 ? "set" : "sets")") }
         if let d = st?.distanceM, d > 0 {
             let u = model.units.distance == .km
             parts.append("\(TrainingMath.number(d / (u ? 1000 : 1609.344), places: 1)) \(u ? "km" : "mi")")
